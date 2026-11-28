@@ -153,8 +153,9 @@ pub async fn create_system_tray<R: Runtime>(
 
             if id_str == "show" || id_str == "custom-显示窗口" || id_str == "显示主页面" || id_str == "显示主界面" {
                 if let Some(window) = app_handle.get_webview_window("main") {
-                    let _ = window.show();
+                    // 顺序：先解除最小化再显示，否则最小化窗口回不到前台
                     let _ = window.unminimize();
+                    let _ = window.show();
                     let _ = window.set_focus();
                 }
             } else if id_str == "exit" || id_str == "custom-退出应用" || id_str == "退出程序" || id_str == "退出玩机管家" {

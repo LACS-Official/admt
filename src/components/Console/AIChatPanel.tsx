@@ -1745,7 +1745,7 @@ ${slicedLogs}
       if (!selectedDevice) {
         setStatusBarMessage({
           type: "warning",
-          message: "未检测到已连接手机，已为您预设 Logcat 崩溃诊断排查提示词"
+          message: "未检测到已连接手机，已预设 Logcat 崩溃诊断排查提示词"
         });
         setInputValue("请帮我诊断手机应用闪退或系统崩溃故障。如何通过 adb logcat 抓取 FATAL EXCEPTION、Crash 堆栈，并定位具体报错根因？");
         if (textareaRef.current) textareaRef.current.focus();

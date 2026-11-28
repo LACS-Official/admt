@@ -395,9 +395,9 @@ const DisplaySettingsPanel: React.FC = () => {
                   onTabSelect={(_, d) => setCornerRadius(d.value as 'small' | 'medium' | 'large')}
                   appearance="subtle"
                 >
-                  <Tab value="small">{t('settings.radius_small', '较小 8px')}</Tab>
-                  <Tab value="medium">{t('settings.radius_medium', '适中 14px')}</Tab>
-                  <Tab value="large">{t('settings.radius_large', '较大 20px')}</Tab>
+                  <Tab value="small">{t('settings.radius_small', 'Fluent 小圆角')}</Tab>
+                  <Tab value="medium">{t('settings.radius_medium', '标准')}</Tab>
+                  <Tab value="large">{t('settings.radius_large', 'iOS 大圆角')}</Tab>
                 </TabList>
               </div>
             </div>

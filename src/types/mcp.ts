@@ -5,7 +5,6 @@ export interface McpServerConfig {
   authToken?: string;
   autoStart: boolean;
   allowDeviceCommands: boolean;
-  allowFileOperations: boolean;
   logLevel: "debug" | "info" | "warn" | "error";
 }
 

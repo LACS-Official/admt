@@ -42,16 +42,12 @@ interface DetailedDeviceFingerprint {
 export class UsageTrackingService {
   private static instance: UsageTrackingService | null = null;
   private isInitialized = false;
-  private sessionId: string;
   private hasTrackedThisSession = false;
   private isTrackingInProgress = false; // 新向：平衡并发请求
   private deviceFingerprint: string | null = null;
   private osPlatform: string | null = null; // 运行系统（来自设备指纹）
-  private lastRequestTimes: Map<string, number> = new Map(); // IP级别频率限制
 
-  private constructor() {
-    this.sessionId = this.generateSessionId();
-  }
+  private constructor() {}
 
   /**
    * 获取服务实例（单例模式）
@@ -335,61 +331,6 @@ export class UsageTrackingService {
     return Math.abs(hash).toString(36);
   }
 
-  /**
-   * 生成会话ID
-   */
-  private generateSessionId(): string {
-    return `session_${Date.now()}_${Math.random().toString(36).substring(2)}`;
-  }
-
-
-  /**
-   * 重置会话状态（用于测试或重新启动）
-   */
-  public resetSession(): void {
-    this.sessionId = this.generateSessionId();
-    this.hasTrackedThisSession = false;
-    console.log(' 会话状态已重置');
-  }
-
-  /**
-   * 获取当前会话状态
-   */
-  public getSessionInfo() {
-    return {
-      sessionId: this.sessionId,
-      hasTrackedThisSession: this.hasTrackedThisSession,
-      isInitialized: this.isInitialized,
-      canCollectData: this.canCollectData()
-    };
-  }
-
-  /**
-   * 检查是否可以发送请求（IP级别频率限制）
-   * @param endpoint API端点标识符
-   * @returns 是否可以发送请求
-   */
-  private canSendRequest(endpoint: string): boolean {
-    const now = Date.now();
-    const lastRequestTime = this.lastRequestTimes.get(endpoint);
-
-    if (!lastRequestTime) {
-      return true; // 首次请求
-    }
-
-    const timeDiff = now - lastRequestTime;
-    const rateLimitMs = 10 * 1000; // 10秒
-
-    return timeDiff >= rateLimitMs;
-  }
-
-  /**
-   * 记录请求时间
-   * @param endpoint API端点标识符
-   */
-  private recordRequestTime(endpoint: string): void {
-    this.lastRequestTimes.set(endpoint, Date.now());
-  }
 }
 
 // 导出服务实例

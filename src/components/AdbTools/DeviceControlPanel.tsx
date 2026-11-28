@@ -263,10 +263,10 @@ const useStyles = makeStyles({
   chipActive: {
     backgroundColor: "var(--colorBrandForeground1)",
     ...shorthands.borderColor("var(--colorBrandForeground1)"),
-    color: "#ffffff",
+    color: "var(--colorNeutralForegroundOnBrand)",
     "&:hover": {
       backgroundColor: "var(--colorBrandForeground2)",
-      color: "#ffffff",
+      color: "var(--colorNeutralForegroundOnBrand)",
     },
   },
 
@@ -299,9 +299,9 @@ const useStyles = makeStyles({
   emptyBanner: {
     padding: "16px",
     borderRadius: "var(--admt-radius-control)",
-    backgroundColor: "rgba(234, 179, 8, 0.08)",
-    border: "1px solid rgba(234, 179, 8, 0.25)",
-    color: "#d97706",
+    backgroundColor: "var(--colorStatusWarningBackground1)",
+    border: "1px solid var(--colorStatusWarningBorder1)",
+    color: "var(--colorStatusWarningForeground1)",
     fontSize: "12px",
     display: "flex",
     alignItems: "center",

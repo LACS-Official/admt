@@ -19,14 +19,17 @@ import {
   Dropdown,
   Option,
 } from "@fluentui/react-components";
-import {Search24Regular, ArrowReset24Regular, BrainCircuit24Regular, ArrowDownload24Regular, Delete24Regular, Play24Regular, Flash24Regular, Info24Regular, Copy24Regular, Checkmark24Regular, Power24Regular, Dismiss24Regular, Wrench24Regular, Box24Regular} from "@fluentui/react-icons";
+import {Search24Regular, ArrowReset24Regular, BrainCircuit24Regular, ArrowDownload24Regular, Delete24Regular, Play24Regular, Flash24Regular, Copy24Regular, Checkmark24Regular, Power24Regular, Wrench24Regular, Box24Regular} from "@fluentui/react-icons";
 import { DeviceInfo } from "../../types/device";
 import {
   FastbootPartitionItem,
   PartitionImageInspection,
 } from "../../types/fastbootPartition";
 import { fastbootPartitionService } from "../../services/fastbootPartitionService";
+import { deviceService } from "../../services/deviceService";
+import { logService } from "../../services/logService";
 import { AIImageInspectorModal } from "./AIImageInspectorModal";
+import OperationLogDialog from "../Common/OperationLogDialog";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../../stores/appStore";
 
@@ -35,7 +38,7 @@ const useStyles = makeStyles({
     height: "100%",
     display: "flex",
     flexDirection: "column",
-    gap: "12px",
+    gap: "16px",
     overflow: "hidden",
   },
   guidanceContainer: {
@@ -58,13 +61,12 @@ const useStyles = makeStyles({
     alignItems: "center",
     textAlign: "center",
     gap: "18px",
-    boxShadow: "0 4px 20px rgba(0, 0, 0, 0.04)",
   },
   guidanceIcon: {
     width: "60px",
     height: "60px",
     borderRadius: "var(--admt-radius-card)",
-    backgroundColor: "rgba(0, 113, 227, 0.1)",
+    backgroundColor: "var(--colorBrandBackground2)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -82,88 +84,93 @@ const useStyles = makeStyles({
     gap: "12px",
     boxSizing: "border-box",
   },
-  topHeaderCard: {
-    padding: "12px 16px",
+  headerCard: {
+    padding: "14px 18px",
     display: "flex",
+    alignItems: "center",
     justifyContent: "space-between",
-    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "12px 16px",
+    flexShrink: 0,
     backgroundColor: "var(--colorNeutralBackground1)",
-    borderRadius: "var(--admt-radius-control)",
+    borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    boxShadow: "0 2px 8px rgba(0, 0, 0, 0.04)",
   },
-  headerInfo: {
+  headerTitleBlock: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    minWidth: 0,
+  },
+  headerTitleRow: {
     display: "flex",
     alignItems: "center",
-    gap: "12px",
+    gap: "10px",
+    flexWrap: "wrap",
+  },
+  headerSubtitle: {
+    fontSize: "12px",
+    color: "var(--colorNeutralForeground2)",
   },
   headerActions: {
     display: "flex",
     alignItems: "center",
+    justifyContent: "flex-end",
     gap: "10px",
+    flex: 1,
+    minWidth: "280px",
   },
-  modeBanner: {
-    padding: "8px 14px",
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: "var(--colorNeutralBackground2)",
-    border: "1px solid var(--colorNeutralStroke2)",
-    borderRadius: "var(--admt-radius-panel)",
-    fontSize: "12px",
-    gap: "12px",
-    flexShrink: 0,
+  headerSearch: {
+    flex: 1,
+    maxWidth: "360px",
   },
   mainLayout: {
     flex: 1,
     display: "grid",
-    gridTemplateColumns: "1.15fr 1.05fr",
-    gap: "12px",
+    gridTemplateColumns: "minmax(0, 1.2fr) minmax(0, 1fr)",
+    gap: "16px",
     minHeight: 0,
     overflow: "hidden",
   },
   leftPanel: {
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
+    gap: "14px",
     backgroundColor: "var(--colorNeutralBackground1)",
-    borderRadius: "var(--admt-radius-control)",
+    borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    padding: "14px",
+    padding: "16px 18px",
     minHeight: 0,
     overflow: "hidden",
   },
   rightPanel: {
     display: "flex",
     flexDirection: "column",
-    gap: "12px",
+    gap: "14px",
     backgroundColor: "var(--colorNeutralBackground1)",
-    borderRadius: "var(--admt-radius-control)",
+    borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    padding: "14px",
+    padding: "16px 18px",
     minHeight: 0,
     overflowY: "auto",
   },
-  filterBar: {
-    display: "flex",
-    gap: "8px",
-    alignItems: "center",
-  },
   categoryChips: {
     display: "flex",
-    gap: "6px",
+    gap: "8px",
     overflowX: "auto",
-    paddingBottom: "4px",
+    paddingBottom: "2px",
+    flexShrink: 0,
   },
   categoryChip: {
-    fontSize: "11px",
-    padding: "4px 10px",
-    borderRadius: "var(--admt-radius-card)",
+    fontSize: "12px",
+    lineHeight: "1",
+    padding: "8px 14px",
+    borderRadius: "var(--admt-radius-pill)",
     cursor: "pointer",
     border: "1px solid var(--colorNeutralStroke2)",
     backgroundColor: "var(--colorNeutralBackground2)",
     color: "var(--colorNeutralForeground2)",
-    transition: "all 0.2s",
+    transition: "background-color 0.2s, color 0.2s",
     whiteSpace: "nowrap",
     "&:hover": {
       backgroundColor: "var(--colorNeutralBackground1Hover)",
@@ -180,29 +187,27 @@ const useStyles = makeStyles({
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    padding: "6px 10px",
-    backgroundColor: "var(--colorNeutralBackground2)",
-    borderRadius: "var(--admt-radius-fine)",
-    border: "1px solid var(--colorNeutralStroke3)",
-    fontSize: "12px",
+    gap: "12px",
+    flexShrink: 0,
   },
   partitionListContainer: {
     flex: 1,
+    minHeight: 0,
     overflowY: "auto",
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
+    gap: "8px",
     paddingRight: "4px",
   },
   partitionRow: {
     display: "flex",
     alignItems: "center",
-    gap: "8px",
-    padding: "8px 10px",
+    gap: "14px",
+    padding: "12px 14px",
     borderRadius: "var(--admt-radius-control)",
     backgroundColor: "var(--colorNeutralBackground2)",
-    border: "1px solid var(--colorNeutralStroke3)",
-    transition: "all 0.15s ease",
+    border: "1px solid var(--colorNeutralStroke2)",
+    transition: "background-color 0.15s ease, border-color 0.15s ease",
     cursor: "pointer",
     "&:hover": {
       backgroundColor: "var(--colorNeutralBackground1Hover)",
@@ -213,49 +218,86 @@ const useStyles = makeStyles({
     backgroundColor: "var(--colorBrandBackground2)",
     ...shorthands.borderColor("var(--colorBrandStroke1)"),
   },
-  partitionRowChecked: {
-    borderLeft: "3px solid var(--colorBrandForeground1)",
-  },
   partitionMainInfo: {
     display: "flex",
     flexDirection: "column",
-    gap: "2px",
+    gap: "3px",
     flex: 1,
     minWidth: 0,
   },
-  partitionTitleRow: {
+  partitionName: {
+    fontSize: "14px",
+    fontWeight: 600,
+    color: "var(--colorNeutralForeground1)",
+  },
+  partitionDesc: {
+    fontSize: "12px",
+    color: "var(--colorNeutralForeground2)",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  partitionMeta: {
     display: "flex",
     alignItems: "center",
     gap: "6px",
-    flexWrap: "wrap",
+    flexShrink: 0,
+  },
+  partitionSize: {
+    fontSize: "12px",
+    color: "var(--colorNeutralForeground2)",
+    fontVariantNumeric: "tabular-nums",
+    minWidth: "72px",
+    textAlign: "right",
+    flexShrink: 0,
   },
   partitionActions: {
     display: "flex",
     alignItems: "center",
     gap: "2px",
+    flexShrink: 0,
   },
   sectionCard: {
     backgroundColor: "var(--colorNeutralBackground2)",
-    borderRadius: "var(--admt-radius-control)",
-    padding: "12px",
-    border: "1px solid var(--colorNeutralStroke3)",
+    borderRadius: "var(--admt-radius-panel)",
+    padding: "16px 18px",
+    border: "1px solid var(--colorNeutralStroke2)",
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
+    gap: "14px",
+    flexShrink: 0,
   },
-  activePartitionHeader: {
+  sectionHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: "12px",
+  },
+  sectionHeading: {
     display: "flex",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingBottom: "8px",
-    borderBottom: "1px solid var(--colorNeutralStroke3)",
+    gap: "8px",
+    flexWrap: "wrap",
   },
   sectionTitle: {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
     fontWeight: 600,
-    fontSize: "13px",
+    fontSize: "14px",
+    color: "var(--colorNeutralForeground1)",
+  },
+  sectionSubtitle: {
+    fontSize: "12px",
+    color: "var(--colorNeutralForeground2)",
+    marginTop: "2px",
+  },
+  sectionIcon: {
+    color: "var(--colorBrandForeground1)",
+    flexShrink: 0,
+  },
+  fieldLabel: {
+    fontSize: "12px",
+    color: "var(--colorNeutralForeground2)",
+    display: "block",
+    marginBottom: "6px",
   },
   filePickRow: {
     display: "flex",
@@ -265,31 +307,48 @@ const useStyles = makeStyles({
   actionGrid: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr",
-    gap: "8px",
+    gap: "10px",
+  },
+  optionStack: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "12px",
   },
   batchChipsContainer: {
     display: "flex",
     flexWrap: "wrap",
-    gap: "6px",
-    maxHeight: "120px",
+    gap: "8px",
+    maxHeight: "140px",
     overflowY: "auto",
-    padding: "4px",
+    padding: "8px 10px",
     backgroundColor: "var(--colorNeutralBackground1)",
-    borderRadius: "var(--admt-radius-fine)",
-    border: "1px solid var(--colorNeutralStroke3)",
+    borderRadius: "var(--admt-radius-control)",
+    border: "1px solid var(--colorNeutralStroke2)",
+  },
+  logSection: {
+    flex: 1,
+    minHeight: 0,
   },
   logBox: {
-    fontFamily: "Consolas, 'Courier New', monospace",
-    fontSize: "11px",
-    backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-fine)",
-    padding: "10px",
-    border: "1px solid var(--colorNeutralStroke3)",
-    maxHeight: "110px",
+    flex: 1,
+    minHeight: 0,
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, Consolas, "Cascadia Code", monospace',
+    fontSize: "12px",
+    backgroundColor: "var(--colorNeutralBackground1)",
+    borderRadius: "var(--admt-radius-control)",
+    padding: "12px 14px",
+    border: "1px solid var(--colorNeutralStroke2)",
     overflowY: "auto",
     whiteSpace: "pre-wrap",
     wordBreak: "break-all",
-    lineHeight: "1.4",
+    lineHeight: "1.6",
+    color: "var(--colorNeutralForeground2)",
+  },
+  listEmpty: {
+    textAlign: "center",
+    padding: "48px 16px",
+    color: "var(--colorNeutralForeground3)",
+    fontSize: "13px",
   },
 });
 
@@ -352,6 +411,10 @@ export const FastbootPartitionManagerCard: React.FC<
   const [disableVerity, setDisableVerity] = useState<boolean>(false);
   const [disableVerification, setDisableVerification] = useState<boolean>(false);
 
+  // 操作日志弹窗状态
+  const [logDialogOpen, setLogDialogOpen] = useState(false);
+  const [logDialogTitle, setLogDialogTitle] = useState("");
+
   // 执行状态与日志
   const [isExecuting, setIsExecuting] = useState<boolean>(false);
   const [executionLogs, setExecutionLogs] = useState<string>("");
@@ -390,7 +453,95 @@ export const FastbootPartitionManagerCard: React.FC<
   const appendLog = useCallback((msg: string) => {
     const time = new Date().toLocaleTimeString();
     setExecutionLogs((prev) => `${prev ? prev + "\n" : ""}[${time}] ${msg}`);
+    // 同步写入日志查看器「刷写/固件」分类，便于回看与导出
+    const level = /失败|错误|error|Error|Unable|denied/.test(msg) ? "error" : "info";
+    logService.logStructured({
+      level,
+      category: "firmware",
+      message: msg,
+      source: "分区管理",
+    });
   }, []);
+
+  /** 打开操作日志弹窗（同线刷弹窗样式） */
+  const openLogDialog = (title: string) => {
+    setLogDialogTitle(title);
+    setLogDialogOpen(true);
+  };
+
+  /** fetch 失败后的自动回退：必要时重启至系统，等待 ADB 上线后用 ADB+Root 提取 */
+  const extractViaAdb = async (partition: string, savePath: string): Promise<boolean> => {
+    if (!deviceSerial) {
+      appendLog(" 未连接设备，无法使用 ADB 提取");
+      return false;
+    }
+
+    if (!isAdbMode) {
+      appendLog(" 设备不支持 fastboot fetch，自动重启至系统后改用 ADB+Root 提取（需已 Root）...");
+      try {
+        await invoke("reboot_device", { serial: deviceSerial, mode: "system" });
+      } catch (e: any) {
+        appendLog(` 重启至系统失败: ${e?.message || e}`);
+        return false;
+      }
+
+      // 等待设备以 ADB 模式上线（同序列号优先；否则取唯一在线 ADB 设备）
+      let adbSerial: string | null = null;
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const list = await deviceService.scanDevices().catch(() => []);
+        const same = list.find(
+          (d) => d.connected && d.serial === deviceSerial && (d.mode === "sys" || d.mode === "rec"),
+        );
+        if (same) {
+          adbSerial = same.serial;
+          break;
+        }
+        const adbDevices = list.filter((d) => d.connected && (d.mode === "sys" || d.mode === "rec"));
+        if (adbDevices.length === 1) {
+          adbSerial = adbDevices[0].serial;
+          break;
+        }
+      }
+      if (!adbSerial) {
+        appendLog(" 等待设备重启至系统超时，请稍后重试或手动连接");
+        return false;
+      }
+      appendLog(` 设备已回到系统 (ADB: ${adbSerial})，开始提取...`);
+      const res = await fastbootPartitionService.extractPartitionViaAdb(adbSerial, partition, savePath);
+      if (res.success) {
+        appendLog(` ADB 提取成功: ${savePath}`);
+        appendLog(" 提示：设备当前处于系统模式，可使用重启入口重新进入 Fastboot");
+        return true;
+      }
+      appendLog(` ADB 提取失败: ${res.error || "未知错误"}`);
+      return false;
+    }
+
+    // 设备已在 ADB 模式：直接提取
+    const res = await fastbootPartitionService.extractPartitionViaAdb(deviceSerial, partition, savePath);
+    if (res.success) {
+      appendLog(` ADB 提取成功: ${savePath}`);
+      return true;
+    }
+    appendLog(` ADB 提取失败: ${res.error || "未知错误"}`);
+    return false;
+  };
+
+  /** 统一提取入口：优先 fastboot fetch，失败自动回退 ADB+Root 提取 */
+  const fetchPartitionSmart = async (partition: string, savePath: string): Promise<boolean> => {
+    if (isFastbootMode && deviceSerial) {
+      setIsExecuting(true);
+      appendLog(` 正在从设备提取分区 [${partition}] (fastboot fetch)...`);
+      const res = await fastbootPartitionService
+        .fetchPartition(deviceSerial, partition, savePath)
+        .catch((e: any) => ({ success: false, error: String(e?.message || e) }));
+      setIsExecuting(false);
+      if (res.success) return true;
+      appendLog(` fastboot fetch 失败：${(res as any).error || "未知错误"}`);
+    }
+    return extractViaAdb(partition, savePath);
+  };
 
   // 加载分区列表
   const loadPartitions = useCallback(async () => {
@@ -532,18 +683,13 @@ export const FastbootPartitionManagerCard: React.FC<
         return null;
       }
 
-      setIsExecuting(true);
-      const res = await fastbootPartitionService.fetchPartition(deviceSerial, partName, savePath);
-      setIsExecuting(false);
-
-      if (res.success) {
+      const ok = await fetchPartitionSmart(partName, savePath);
+      if (ok) {
         appendLog(` 分区 [${partName}] 提取成功: ${savePath}`);
         setLocalInspectPath(savePath);
         return savePath;
-      } else {
-        appendLog(` 分区提取失败: ${res.error || "未知错误"}`);
-        return null;
       }
+      return null;
     } catch (e: any) {
       setIsExecuting(false);
       appendLog(` 提取异常: ${e?.message || e}`);
@@ -555,6 +701,7 @@ export const FastbootPartitionManagerCard: React.FC<
   const handleAutoUnpackSelected = async () => {
     if (!activePartition) return;
     const part = activePartition.name;
+    openLogDialog(`一键解包 [${part}]`);
     setIsUnpacking(true);
 
     try {
@@ -598,6 +745,7 @@ export const FastbootPartitionManagerCard: React.FC<
   const handleAutoInspectSelected = async () => {
     if (!activePartition) return;
     const part = activePartition.name;
+    openLogDialog(`一键解析 [${part}]`);
     setIsInspecting(true);
 
     try {
@@ -639,6 +787,7 @@ export const FastbootPartitionManagerCard: React.FC<
       return;
     }
 
+    openLogDialog(`刷入镜像到 [${part}]`);
     setIsExecuting(true);
     appendLog(` 开始向分区 [${part}] 刷入镜像: ${flashImagePath}...`);
 
@@ -681,20 +830,12 @@ export const FastbootPartitionManagerCard: React.FC<
 
       if (!savePath) return;
 
-      setIsExecuting(true);
-      appendLog(` 正在从设备提取分区 [${partItem.name}] 到: ${savePath}...`);
+      if (!savePath) return;
 
-      const res = await fastbootPartitionService.fetchPartition(
-        deviceSerial,
-        partItem.name,
-        savePath
-      );
-
-      if (res.success) {
+      const ok = await fetchPartitionSmart(partItem.name, savePath);
+      if (ok) {
         appendLog(` 分区 [${partItem.name}] 提取成功并已保存！`);
         setLocalInspectPath(savePath);
-      } else {
-        appendLog(` 分区提取失败: ${res.error || "未知错误"}`);
       }
     } catch (e: any) {
       appendLog(` 提取异常: ${e?.message || e}`);
@@ -710,6 +851,7 @@ export const FastbootPartitionManagerCard: React.FC<
       return;
     }
 
+    openLogDialog(`批量提取备份 (${selectedPartitionNames.size})`);
     try {
       const selectedDir = await open({
         directory: true,
@@ -749,6 +891,7 @@ export const FastbootPartitionManagerCard: React.FC<
     setBatchEraseDialogOpen(false);
     if (selectedPartitionNames.size === 0) return;
 
+    openLogDialog(`批量擦除 (${selectedPartitionNames.size})`);
     setIsExecuting(true);
     const list = Array.from(selectedPartitionNames);
     appendLog(` 开始批量擦除 ${list.length} 个分区...`);
@@ -791,6 +934,7 @@ export const FastbootPartitionManagerCard: React.FC<
   const handleEraseConfirm = async () => {
     if (!partitionToErase) return;
     setEraseDialogOpen(false);
+    openLogDialog(`擦除分区 [${partitionToErase.name}]`);
     setIsExecuting(true);
     appendLog(` 正在擦除分区 [${partitionToErase.name}]...`);
 
@@ -862,90 +1006,94 @@ export const FastbootPartitionManagerCard: React.FC<
     return filteredPartitions.every((p) => selectedPartitionNames.has(p.name));
   }, [filteredPartitions, selectedPartitionNames]);
 
+  const modeBadgeText = !device || !device.connected
+    ? "演示模式"
+    : device.mode === "fastboot"
+      ? "Fastboot 模式"
+      : device.mode === "fastbootd"
+        ? "Fastbootd 模式"
+        : device.mode === "rec"
+          ? "Recovery 模式"
+          : device.mode === "sys"
+            ? "系统模式 (ADB)"
+            : device.mode;
+  const modeBadgeColor = isFastbootMode ? "success" : device?.connected ? "warning" : "informative";
+  const selectedCount = selectedPartitionNames.size;
+
   return (
     <div className={styles.container}>
-      {/* 顶部模式提示横条 (非 Fastboot 模式下轻量展示) */}
-      {!isFastbootMode && (
-        <div className={styles.modeBanner}>
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-            <Info24Regular style={{ color: "var(--colorBrandForeground1)", flexShrink: 0 }} />
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", minWidth: 0 }}>
-              <Badge
-                appearance="tint"
-                color={device && device.connected ? "warning" : "informative"}
-              >
-                {device && device.connected
-                  ? device.mode === "sys"
-                    ? "系统开机模式 (ADB)"
-                    : device.mode === "rec"
-                    ? "Recovery 模式"
-                    : device.mode
-                  : "演示模式"}
+      {/* 头部：标题、设备状态、搜索与刷新 */}
+      <div className={styles.headerCard}>
+        <div className={styles.headerTitleBlock}>
+          <div className={styles.headerTitleRow}>
+            <Text weight="semibold" size={400}>
+              分区管理
+            </Text>
+            <Badge appearance="tint" color={modeBadgeColor}>
+              {modeBadgeText}
+            </Badge>
+            {isAbDevice && currentSlot && (
+              <Badge appearance="outline" size="small">
+                当前 Slot {currentSlot.toUpperCase()}
               </Badge>
-              <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>
-                {device && device.connected
-                  ? "已载入标准核心分区表，支持镜像预选、解包与离线分析；执行刷写、备份或擦除等底层操作时需切换至 Fastboot。"
-                  : "当前为演示模式：显示预置标准核心分区表，连接真实设备并进入 Fastboot 后将自动切换为实时分区。"}
-              </Text>
-            </div>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
-            {device && device.connected && isAdbMode ? (
-              <Button
-                size="small"
-                appearance="subtle"
-                icon={<Power24Regular />}
-                onClick={() => handleRebootToFastboot("bootloader")}
-                disabled={isRebooting}
-              >
-                {isRebooting ? "正在重启..." : "重启至 Fastboot"}
-              </Button>
-            ) : (
-              <Button
-                size="small"
-                appearance="subtle"
-                icon={<ArrowReset24Regular />}
-                onClick={loadPartitions}
-                disabled={isLoading}
-              >
-                刷新设备
-              </Button>
             )}
           </div>
+          <Text className={styles.headerSubtitle}>
+            {deviceDisplayName} · 共 {partitions.length} 个分区
+            {!isFastbootMode && " · 刷写、备份与擦除需进入 Fastboot"}
+          </Text>
         </div>
-      )}
 
-      {/* 主工作区 */}
+        <div className={styles.headerActions}>
+          <Input
+            className={styles.headerSearch}
+            placeholder="搜索分区"
+            contentBefore={<Search24Regular />}
+            value={searchQuery}
+            onChange={(_, d) => setSearchQuery(d.value)}
+          />
+          {device && device.connected && isAdbMode ? (
+            <Button
+              appearance="secondary"
+              icon={<Power24Regular />}
+              onClick={() => handleRebootToFastboot("bootloader")}
+              disabled={isRebooting}
+            >
+              {isRebooting ? "正在重启..." : "重启至 Fastboot"}
+            </Button>
+          ) : (
+            <Button
+              appearance="secondary"
+              icon={<ArrowReset24Regular />}
+              onClick={loadPartitions}
+              disabled={isLoading}
+            >
+              刷新
+            </Button>
+          )}
+        </div>
+      </div>
+
       <div className={styles.mainLayout}>
-        {/* 左侧：分区列表区 (内置多选框) */}
+        {/* 左侧：分区列表 */}
         <div className={styles.leftPanel}>
-          {/* 搜索与分类栏 */}
-          <div className={styles.filterBar}>
-            <Input
-              style={{ flex: 1 }}
-              placeholder="搜索分区 (如 boot, vbmeta, super, modem...)"
-              contentBefore={<Search24Regular />}
-              value={searchQuery}
-              onChange={(_, d) => setSearchQuery(d.value)}
-            />
-          </div>
-
           <div className={styles.categoryChips}>
             {[
               { id: "all", label: "全部" },
-              { id: "boot", label: "启动引导 (Boot)" },
-              { id: "system", label: "系统数据 (System)" },
-              { id: "security", label: "安全与AVB (Security)" },
-              { id: "communication", label: "通信基带 (Modem)" },
-              { id: "hardware", label: "芯片底层 (Hardware)" },
-              { id: "debug", label: "调试日志 (Debug)" },
-              { id: "recovery", label: "备份恢复 (Recovery)" },
-              { id: "other", label: "其他分区" },
+              { id: "boot", label: "启动引导" },
+              { id: "system", label: "系统数据" },
+              { id: "security", label: "安全与 AVB" },
+              { id: "communication", label: "通信基带" },
+              { id: "hardware", label: "芯片底层" },
+              { id: "debug", label: "调试日志" },
+              { id: "recovery", label: "备份恢复" },
+              { id: "other", label: "其他" },
             ].map((cat) => (
               <div
                 key={cat.id}
-                className={`${styles.categoryChip} ${selectedCategory === cat.id ? styles.categoryChipActive : ""
-                  }`}
+                className={`${styles.categoryChip} ${
+                  selectedCategory === cat.id ? styles.categoryChipActive : ""
+                }`}
                 onClick={() => setSelectedCategory(cat.id)}
               >
                 {cat.label}
@@ -953,46 +1101,30 @@ export const FastbootPartitionManagerCard: React.FC<
             ))}
           </div>
 
-          {/* 多选控制与统计栏 */}
           <div className={styles.selectionBar}>
             <Checkbox
-              checked={isAllFilteredSelected ? true : selectedPartitionNames.size > 0 ? "mixed" : false}
+              checked={isAllFilteredSelected ? true : selectedCount > 0 ? "mixed" : false}
               onChange={toggleSelectAllFiltered}
-              label={`全选当前分类 (${filteredPartitions.length})`}
+              label={`全选（${filteredPartitions.length}）`}
             />
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-              <Badge appearance="filled" color={selectedPartitionNames.size > 0 ? "brand" : "informative"}>
-                已勾选 {selectedPartitionNames.size} 项
-              </Badge>
-              {selectedPartitionNames.size > 0 && (
-                <Button
-                  size="small"
-                  appearance="subtle"
-                  icon={<Dismiss24Regular />}
-                  onClick={() => setSelectedPartitionNames(new Set())}
-                >
-                  清空
-                </Button>
-              )}
-            </div>
+            {selectedCount > 0 && (
+              <Button
+                size="small"
+                appearance="subtle"
+                onClick={() => setSelectedPartitionNames(new Set())}
+              >
+                清空已选 {selectedCount} 项
+              </Button>
+            )}
           </div>
 
-          {/* 分区列表 */}
           <div className={styles.partitionListContainer}>
             {isLoading ? (
-              <div style={{ display: "flex", justifyContent: "center", padding: "40px" }}>
+              <div style={{ display: "flex", justifyContent: "center", padding: "48px" }}>
                 <Spinner label="正在获取设备分区列表..." />
               </div>
             ) : filteredPartitions.length === 0 ? (
-              <div
-                style={{
-                  textAlign: "center",
-                  padding: "40px",
-                  color: "var(--colorNeutralForeground3)",
-                }}
-              >
-                未找到匹配的分区
-              </div>
+              <div className={styles.listEmpty}>未找到匹配的分区</div>
             ) : (
               filteredPartitions.map((p) => {
                 const isActive = activePartition?.name === p.name;
@@ -1002,8 +1134,7 @@ export const FastbootPartitionManagerCard: React.FC<
                 return (
                   <div
                     key={p.name}
-                    className={`${styles.partitionRow} ${isActive ? styles.partitionRowActive : ""
-                      } ${isChecked ? styles.partitionRowChecked : ""}`}
+                    className={`${styles.partitionRow} ${isActive ? styles.partitionRowActive : ""}`}
                     onClick={() => {
                       setActivePartition(p);
                       if (selectedPartitionNames.size === 0) {
@@ -1011,7 +1142,6 @@ export const FastbootPartitionManagerCard: React.FC<
                       }
                     }}
                   >
-                    {/* 多选框 */}
                     <div onClick={(e) => e.stopPropagation()}>
                       <Checkbox
                         checked={isChecked}
@@ -1020,33 +1150,26 @@ export const FastbootPartitionManagerCard: React.FC<
                     </div>
 
                     <div className={styles.partitionMainInfo}>
-                      <div className={styles.partitionTitleRow}>
-                        <Text weight="semibold" size={300}>
-                          {p.name}
-                        </Text>
-                        {p.slot && (
-                          <Badge appearance="outline" size="small">
-                            Slot {p.slot.toUpperCase()}
-                          </Badge>
-                        )}
-                        {p.sizeFormatted && (
-                          <Badge appearance="tint" size="small">
-                            {p.sizeFormatted}
-                          </Badge>
-                        )}
-                        {p.isCritical && (
-                          <Badge color="warning" appearance="tint" size="small">
-                            关键
-                          </Badge>
-                        )}
-                      </div>
-                      <Text
-                        size={100}
-                        style={{ color: "var(--colorNeutralForeground3)", marginTop: "2px" }}
-                      >
+                      <Text className={styles.partitionName}>{p.name}</Text>
+                      <Text className={styles.partitionDesc} title={p.description}>
                         {p.description}
                       </Text>
                     </div>
+
+                    <div className={styles.partitionMeta}>
+                      {p.isCritical && (
+                        <Badge color="warning" appearance="tint" size="small">
+                          关键
+                        </Badge>
+                      )}
+                      {p.slot && (
+                        <Badge appearance="outline" size="small">
+                          Slot {p.slot.toUpperCase()}
+                        </Badge>
+                      )}
+                    </div>
+
+                    <Text className={styles.partitionSize}>{p.sizeFormatted || "—"}</Text>
 
                     <div className={styles.partitionActions} onClick={(e) => e.stopPropagation()}>
                       <Tooltip content="复制分区名称" relationship="label">
@@ -1057,21 +1180,12 @@ export const FastbootPartitionManagerCard: React.FC<
                           onClick={(e) => handleCopyPartitionName(p.name, e)}
                         />
                       </Tooltip>
-                      <Tooltip content="从设备提取备份该分区 (Fetch)" relationship="label">
+                      <Tooltip content="提取备份该分区" relationship="label">
                         <Button
                           size="small"
                           appearance="subtle"
                           icon={<ArrowDownload24Regular />}
                           onClick={() => handleFetchSingle(p)}
-                          disabled={isExecuting}
-                        />
-                      </Tooltip>
-                      <Tooltip content="擦除该分区数据" relationship="label">
-                        <Button
-                          size="small"
-                          appearance="subtle"
-                          icon={<Delete24Regular style={{ color: "var(--colorPaletteRedForeground1)" }} />}
-                          onClick={() => handleRequestErase(p)}
                           disabled={isExecuting}
                         />
                       </Tooltip>
@@ -1083,22 +1197,20 @@ export const FastbootPartitionManagerCard: React.FC<
           </div>
         </div>
 
-        {/* 右侧：功能操作区 */}
+        {/* 右侧：操作区 */}
         <div className={styles.rightPanel}>
-          {/* 模式 A：多选批量操作模式 */}
-          {selectedPartitionNames.size > 1 ? (
+          {selectedCount > 1 ? (
+            /* 批量模式 */
             <div className={styles.sectionCard}>
-              <div className={styles.activePartitionHeader}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Wrench24Regular style={{ color: "var(--colorBrandForeground1)" }} />
-                  <div>
-                    <Text weight="bold" size={300}>
-                      批量提取与维护
-                    </Text>
-                    <Text size={100} style={{ color: "var(--colorNeutralForeground3)", display: "block" }}>
-                      已勾选 {selectedPartitionNames.size} 个分区
-                    </Text>
+              <div className={styles.sectionHeader}>
+                <div>
+                  <div className={styles.sectionHeading}>
+                    <Wrench24Regular className={styles.sectionIcon} />
+                    <Text className={styles.sectionTitle}>批量操作</Text>
                   </div>
+                  <Text className={styles.sectionSubtitle}>
+                    已勾选 {selectedCount} 个分区
+                  </Text>
                 </div>
                 <Button
                   size="small"
@@ -1113,7 +1225,6 @@ export const FastbootPartitionManagerCard: React.FC<
                 </Button>
               </div>
 
-              {/* 已选分区标签列表 */}
               <div className={styles.batchChipsContainer}>
                 {Array.from(selectedPartitionNames).map((name) => (
                   <Badge
@@ -1131,145 +1242,144 @@ export const FastbootPartitionManagerCard: React.FC<
                 ))}
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "6px" }}>
+              <div className={styles.actionGrid}>
                 <Button
                   appearance="primary"
                   icon={<ArrowDownload24Regular />}
                   onClick={handleBatchFetch}
-                  disabled={isExecuting || selectedPartitionNames.size === 0}
+                  disabled={isExecuting}
                 >
-                  批量提取备份勾选的 {selectedPartitionNames.size} 个分区到文件夹
+                  批量提取备份
                 </Button>
-
                 <Button
                   appearance="secondary"
                   icon={<Delete24Regular style={{ color: "var(--colorPaletteRedForeground1)" }} />}
                   onClick={handleRequestBatchErase}
-                  disabled={isExecuting || selectedPartitionNames.size === 0}
+                  disabled={isExecuting}
                 >
-                  批量擦除勾选的 {selectedPartitionNames.size} 个分区
+                  批量擦除
                 </Button>
               </div>
             </div>
           ) : (
-            /* 模式 B：单分区精细操作 (解包与解析独立两按钮自动操作) */
+            /* 单分区模式 */
             <>
-              {/* 模块 1：分区提取、解包与维护 */}
               <div className={styles.sectionCard}>
-                <div className={styles.activePartitionHeader}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <Wrench24Regular style={{ color: "var(--colorBrandForeground1)" }} />
-                    <div>
-                      <Text weight="bold" size={300}>
-                        分区提取与维护: [{activePartition?.name || "未选择"}]
+                <div className={styles.sectionHeader}>
+                  <div>
+                    <div className={styles.sectionHeading}>
+                      <Text className={styles.sectionTitle}>
+                        {activePartition?.name || "未选择分区"}
                       </Text>
-                      <Text size={100} style={{ color: "var(--colorNeutralForeground3)", display: "block" }}>
-                        {activePartition?.description || "点击左侧分区列表即可直接绑定"}
-                      </Text>
+                      {activePartition?.sizeFormatted && (
+                        <Badge appearance="outline" size="small">
+                          {activePartition.sizeFormatted}
+                        </Badge>
+                      )}
                     </div>
+                    <Text className={styles.sectionSubtitle}>
+                      {activePartition?.description || "点击左侧列表选择分区"}
+                    </Text>
                   </div>
-                  {activePartition?.sizeFormatted && (
-                    <Badge color="informative" appearance="tint">
-                      {activePartition.sizeFormatted}
-                    </Badge>
-                  )}
+                  <Tooltip content="擦除该分区数据" relationship="label">
+                    <Button
+                      size="small"
+                      appearance="subtle"
+                      icon={<Delete24Regular style={{ color: "var(--colorPaletteRedForeground1)" }} />}
+                      onClick={() => activePartition && handleRequestErase(activePartition)}
+                      disabled={isExecuting || !activePartition}
+                    >
+                      擦除
+                    </Button>
+                  </Tooltip>
                 </div>
 
-                {/* 核心功能按钮区：解包与解析独立双按钮 */}
                 <div className={styles.actionGrid}>
-                  <Tooltip content="自动提取并深度解包 Kernel/Ramdisk/DTB 组件" relationship="label">
+                  <Tooltip content="提取并解包 Kernel / Ramdisk / DTB 组件" relationship="label">
                     <Button
                       appearance="primary"
                       icon={<Box24Regular />}
                       onClick={handleAutoUnpackSelected}
                       disabled={isUnpacking || isExecuting || !activePartition}
                     >
-                      {isUnpacking ? "正在解包中..." : `一键解包 [${activePartition?.name || "此分区"}]`}
+                      {isUnpacking ? "正在解包..." : "一键解包"}
                     </Button>
                   </Tooltip>
-
-                  <Tooltip content="自动提取并逆向解析 OS/Root补丁/AVB签名" relationship="label">
+                  <Tooltip content="提取并解析系统版本、Root 补丁与 AVB 签名" relationship="label">
                     <Button
                       appearance="primary"
                       icon={<BrainCircuit24Regular />}
                       onClick={handleAutoInspectSelected}
                       disabled={isInspecting || isExecuting || !activePartition}
                     >
-                      {isInspecting ? "正在解析中..." : `一键解析 [${activePartition?.name || "此分区"}]`}
+                      {isInspecting ? "正在解析..." : "一键解析"}
                     </Button>
                   </Tooltip>
                 </div>
 
-                {/* 辅助维护与擦除按钮 */}
-                <div className={styles.actionGrid}>
-                  <Button
-                    appearance="secondary"
-                    icon={<ArrowDownload24Regular />}
-                    onClick={() => activePartition && handleFetchSingle(activePartition)}
-                    disabled={isExecuting || !activePartition}
-                  >
-                    提取备份到文件 (Fetch)
-                  </Button>
-                  <Button
-                    appearance="secondary"
-                    icon={<Delete24Regular style={{ color: "var(--colorPaletteRedForeground1)" }} />}
-                    onClick={() => activePartition && handleRequestErase(activePartition)}
-                    disabled={isExecuting || !activePartition}
-                  >
-                    擦除此分区 (Erase)
-                  </Button>
-                </div>
+                <Button
+                  appearance="secondary"
+                  icon={<ArrowDownload24Regular />}
+                  onClick={() => activePartition && handleFetchSingle(activePartition)}
+                  disabled={isExecuting || !activePartition}
+                >
+                  提取备份
+                </Button>
 
-                {/* 可选：本地自选镜像路径覆盖 */}
-                <div style={{ display: "flex", gap: "6px", alignItems: "center", marginTop: "2px" }}>
-                  <Input
-                    size="small"
-                    style={{ flex: 1 }}
-                    placeholder="可选：使用本地镜像覆盖自动提取..."
-                    value={localInspectPath}
-                    onChange={(_, d) => setLocalInspectPath(d.value)}
-                  />
-                  <Button
-                    size="small"
-                    appearance="subtle"
-                    onClick={async () => {
-                      const res = await open({
-                        multiple: false,
-                        filters: [{ name: "镜像文件 (*.img;*.bin)", extensions: ["img", "bin", "raw"] }],
-                      });
-                      if (res && typeof res === "string") setLocalInspectPath(res);
-                    }}
-                  >
-                    自选镜像
-                  </Button>
+                <div>
+                  <Text className={styles.fieldLabel}>镜像来源（留空则自动从设备提取）</Text>
+                  <div className={styles.filePickRow}>
+                    <Input
+                      size="small"
+                      style={{ flex: 1 }}
+                      placeholder="本地镜像路径"
+                      value={localInspectPath}
+                      onChange={(_, d) => setLocalInspectPath(d.value)}
+                    />
+                    <Button
+                      size="small"
+                      appearance="secondary"
+                      onClick={async () => {
+                        const res = await open({
+                          multiple: false,
+                          filters: [{ name: "镜像文件 (*.img;*.bin)", extensions: ["img", "bin", "raw"] }],
+                        });
+                        if (res && typeof res === "string") setLocalInspectPath(res);
+                      }}
+                    >
+                      选择文件
+                    </Button>
+                  </div>
                 </div>
               </div>
 
-              {/* 模块 2：镜像刷入 */}
               <div className={styles.sectionCard}>
-                <div className={styles.sectionTitle}>
-                  <Flash24Regular />
-                  <span>刷入镜像到 [{activePartition?.name || "当前分区"}]</span>
+                <div className={styles.sectionHeading}>
+                  <Flash24Regular className={styles.sectionIcon} />
+                  <Text className={styles.sectionTitle}>刷入镜像</Text>
+                  {activePartition?.name && (
+                    <Badge appearance="tint" color="brand" size="small">
+                      {activePartition.name}
+                    </Badge>
+                  )}
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                <div className={styles.optionStack}>
                   <div className={styles.filePickRow}>
                     <Input
                       style={{ flex: 1 }}
-                      placeholder={`请选择要刷入到 [${activePartition?.name || "此分区"}] 的镜像文件...`}
+                      placeholder="选择要刷入的镜像文件"
                       value={flashImagePath}
                       onChange={(_, d) => setFlashImagePath(d.value)}
                     />
                     <Button appearance="secondary" onClick={handleSelectFlashImage}>
-                      浏览...
+                      浏览
                     </Button>
                   </div>
 
                   {isAbDevice && (
                     <div>
-                      <Text size={200} style={{ display: "block", marginBottom: "4px" }}>
-                        目标 Slot 槽位
-                      </Text>
+                      <Text className={styles.fieldLabel}>目标槽位</Text>
                       <Dropdown
                         value={
                           targetSlot === "current"
@@ -1287,16 +1397,16 @@ export const FastbootPartitionManagerCard: React.FC<
                     </div>
                   )}
 
-                  <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                  <div className={styles.optionStack} style={{ gap: "8px" }}>
                     <Checkbox
                       checked={disableVerity}
                       onChange={(_, d) => setDisableVerity(!!d.checked)}
-                      label="禁用 DM-Verity 校验 (--disable-verity)"
+                      label="禁用 DM-Verity 校验"
                     />
                     <Checkbox
                       checked={disableVerification}
                       onChange={(_, d) => setDisableVerification(!!d.checked)}
-                      label="禁用 AVB 签名验证 (--disable-verification)"
+                      label="禁用 AVB 签名验证"
                     />
                   </div>
 
@@ -1306,29 +1416,24 @@ export const FastbootPartitionManagerCard: React.FC<
                     size="large"
                     onClick={handleFlashActive}
                     disabled={isExecuting || !flashImagePath || !activePartition?.name}
-                    style={{ marginTop: "4px" }}
                   >
-                    {isExecuting
-                      ? "正在刷入中..."
-                      : `立即刷入镜像到 [${activePartition?.name || "未指定"}] 分区`}
+                    {isExecuting ? "正在刷入..." : "刷入"}
                   </Button>
                 </div>
               </div>
             </>
           )}
-
-          {/* 终端执行日志 */}
-          <div className={styles.sectionCard}>
-            <div className={styles.sectionTitle}>
-              <Info24Regular />
-              <span>操作执行日志</span>
-            </div>
-            <div className={styles.logBox}>
-              {executionLogs || "等待执行指令..."}
-            </div>
-          </div>
         </div>
       </div>
+
+      {/* 操作日志弹窗（同线刷弹窗样式） */}
+      <OperationLogDialog
+        open={logDialogOpen}
+        title={logDialogTitle}
+        logs={executionLogs}
+        running={isExecuting || isUnpacking || isInspecting}
+        onClose={() => setLogDialogOpen(false)}
+      />
 
       {/* 深度解包弹窗 */}
       <AIImageInspectorModal
@@ -1338,8 +1443,17 @@ export const FastbootPartitionManagerCard: React.FC<
         onFlashToPartition={(part) => {
           const found = partitions.find((p) => p.name === part);
           if (found) setActivePartition(found);
-          appendLog(` 已自动为您将目标刷写分区锁定为 [${part}]`);
+          appendLog(` 已将目标刷写分区锁定为 [${part}]`);
         }}
+      />
+
+      {/* 操作日志弹窗（同线刷弹窗样式） */}
+      <OperationLogDialog
+        open={logDialogOpen}
+        title={logDialogTitle}
+        logs={executionLogs}
+        running={isExecuting || isUnpacking || isInspecting}
+        onClose={() => setLogDialogOpen(false)}
       />
 
       {/* 单分区擦除确认对话框 */}

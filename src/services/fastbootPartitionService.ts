@@ -68,6 +68,26 @@ class FastbootPartitionService {
   }
 
   /**
+   * 通过 ADB + Root (dd) 提取分区 —— 用于不支持 fastboot fetch 的设备（需系统模式且已 Root）
+   */
+  async extractPartitionViaAdb(serial: string, partition: string, outputPath: string): Promise<CommandResult> {
+    try {
+      logService.info(
+        `ADB 提取分区: serial=${serial}, part=${partition}, out=${outputPath}`,
+        "FastbootPartitionService"
+      );
+      return await invoke<CommandResult>("extract_partition_via_adb", {
+        serial,
+        partition,
+        outputPath,
+      });
+    } catch (error: any) {
+      logService.error(`ADB 提取分区失败: ${error?.message || error}`, "FastbootPartitionService");
+      throw error;
+    }
+  }
+
+  /**
    * 擦除指定分区 (fastboot erase)
    */
   async erasePartition(serial: string, partition: string, slot?: string): Promise<CommandResult> {

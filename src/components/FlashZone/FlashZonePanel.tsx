@@ -1,12 +1,12 @@
 import React, { useState } from "react";
 import {makeStyles, TabList, Tab} from "@fluentui/react-components";
-import {LockOpen24Regular, Flash24Regular, Archive24Regular, Layer24Regular} from "@fluentui/react-icons";
+import {LockOpen24Regular, Flash24Regular, Layer24Regular, Wrench24Regular} from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { useDeviceStore } from "../../stores/deviceStore";
 import XiaomiUnlockCard from "../Tools/XiaomiUnlockCard";
 import UnifiedFlashCard from "../Tools/UnifiedFlashCard";
-import { RomManagerCard } from "./RomManagerCard";
 import { FastbootPartitionManagerCard } from "./FastbootPartitionManagerCard";
+import DeepFlashPanel from "./DeepFlashPanel";
 import { useAppStore } from "../../stores/appStore";
 
 const useStyles = makeStyles({
@@ -168,9 +168,9 @@ const useStyles = makeStyles({
 
 type FlashZoneView =
   | "partition-manager"
-  | "rom-manager"
   | "unified-flash"
-  | "unlock-tools";
+  | "unlock-tools"
+  | "deep-flash";
 
 const FlashZonePanel: React.FC = () => {
   const styles = useStyles();
@@ -210,11 +210,6 @@ const FlashZonePanel: React.FC = () => {
       icon: <Layer24Regular />,
     },
     {
-      id: "rom-manager" as FlashZoneView,
-      label: t("flash.tab_rom_manager", "ROM 管理"),
-      icon: <Archive24Regular />,
-    },
-    {
       id: "unified-flash" as FlashZoneView,
       label: t("flash.tab_unified_flash", "刷写工具 (镜像/线刷包)"),
       icon: <Flash24Regular />,
@@ -223,6 +218,11 @@ const FlashZonePanel: React.FC = () => {
       id: "unlock-tools" as FlashZoneView,
       label: t("flash.tab_unlock", "解锁工具"),
       icon: <LockOpen24Regular />,
+    },
+    {
+      id: "deep-flash" as FlashZoneView,
+      label: t("flash.tab_deep_flash", "深度刷机"),
+      icon: <Wrench24Regular />,
     },
   ];
 
@@ -237,12 +237,12 @@ const FlashZonePanel: React.FC = () => {
     switch (currentView) {
       case "partition-manager":
         return <FastbootPartitionManagerCard device={deviceToUse} />;
-      case "rom-manager":
-        return <RomManagerCard />;
       case "unified-flash":
         return <UnifiedFlashCard device={deviceToUse} />;
       case "unlock-tools":
         return <XiaomiUnlockCard device={deviceToUse} />;
+      case "deep-flash":
+        return <DeepFlashPanel />;
       default:
         return <FastbootPartitionManagerCard device={deviceToUse} />;
     }

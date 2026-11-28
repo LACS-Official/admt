@@ -341,41 +341,13 @@ fn find_adb_path() -> PathBuf {
         EXE_SUFFIX
     );
 
-    // 1. 生产环境：可执行文件目录下的 tools/adb 文件夹
-    if let Ok(exe_dir) = std::env::current_exe() {
-        if let Some(parent) = exe_dir.parent() {
-            // 生产环境的多个可能路径
-            let production_paths = [
-                parent.join("tools").join("adb-bin").join(&adb_filename),
-                parent
-                    .join("resources")
-                    .join("tools")
-                    .join("adb-bin")
-                    .join(&adb_filename),
-                parent
-                    .join("tools")
-                    .join("adb")
-                    .join(platform_dir)
-                    .join(&adb_filename),
-                parent
-                    .join("resources")
-                    .join("tools")
-                    .join("adb")
-                    .join(platform_dir)
-                    .join(&adb_filename),
-                parent.join("tools").join("adb").join(&adb_filename), // 兼容老路径
-                parent.join("adb").join(&adb_filename),               // 兼容老路径
-            ];
-
-            for path in &production_paths {
-                if path.exists() {
-                    log::info!(" Found ADB at production path: {}", path.display());
-                    // 确保具有执行权限 (针对 Linux)
-                    let _ = crate::utils::ensure_executable(path);
-                    return path.clone();
-                }
-            }
-        }
+    // 1. 生产环境：Tauri 资源根目录（Windows 与 exe 同级，Linux deb 在 /usr/lib/<name>）
+    //    统一由 paths 模块解析，避免只查 current_exe().parent() 漏掉 Linux 的 /usr/lib 布局。
+    if let Some(path) = crate::paths::find_tool(&adb_filename) {
+        log::info!(" Found ADB at production path: {}", path.display());
+        // 确保具有执行权限 (针对 Linux)
+        let _ = crate::utils::ensure_executable(&path);
+        return path;
     }
 
     // 2. 开发环境
@@ -428,40 +400,13 @@ fn find_fastboot_path() -> PathBuf {
         EXE_SUFFIX
     );
 
-    // 1. 生产环境
-    if let Ok(exe_dir) = std::env::current_exe() {
-        if let Some(parent) = exe_dir.parent() {
-            let production_paths = [
-                parent.join("tools").join("adb-bin").join(&fb_filename),
-                parent
-                    .join("resources")
-                    .join("tools")
-                    .join("adb-bin")
-                    .join(&fb_filename),
-                parent
-                    .join("tools")
-                    .join("adb")
-                    .join(platform_dir)
-                    .join(&fb_filename),
-                parent
-                    .join("resources")
-                    .join("tools")
-                    .join("adb")
-                    .join(platform_dir)
-                    .join(&fb_filename),
-                parent.join("tools").join("adb").join(&fb_filename), // 兼容老路径
-                parent.join("adb").join(&fb_filename),               // 兼容老路径
-            ];
-
-            for path in &production_paths {
-                if path.exists() {
-                    log::info!(" Found Fastboot at production path: {}", path.display());
-                    // 确保具有执行权限 (针对 Linux)
-                    let _ = crate::utils::ensure_executable(path);
-                    return path.clone();
-                }
-            }
-        }
+    // 1. 生产环境：Tauri 资源根目录（Windows 与 exe 同级，Linux deb 在 /usr/lib/<name>）
+    //    统一由 paths 模块解析，避免只查 current_exe().parent() 漏掉 Linux 的 /usr/lib 布局。
+    if let Some(path) = crate::paths::find_tool(&fb_filename) {
+        log::info!(" Found Fastboot at production path: {}", path.display());
+        // 确保具有执行权限 (针对 Linux)
+        let _ = crate::utils::ensure_executable(&path);
+        return path;
     }
 
     // 2. 开发环境

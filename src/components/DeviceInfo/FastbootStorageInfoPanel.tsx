@@ -575,18 +575,18 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
               width: '100%',
               padding: '8px 12px',
               borderRadius: 'var(--admt-radius-fine)',
-              border: '1px solid #ccc',
-              backgroundColor: '#fff',
+              border: '1px solid var(--colorNeutralStroke2)',
+              backgroundColor: 'var(--colorNeutralBackground1)',
               fontSize: '14px',
               fontFamily: 'Segoe UI, system-ui, -apple-system, sans-serif',
-              color: '#242424',
+              color: 'var(--colorNeutralForeground1)',
               cursor: 'pointer',
               outline: 'none',
               transition: 'border-color 0.2s',
               maxWidth: '100px',
             }}
-            onFocus={(e) => e.target.style.borderColor = '#0078d4'}
-            onBlur={(e) => e.target.style.borderColor = '#ccc'}
+            onFocus={(e) => e.target.style.borderColor = 'var(--colorBrandStroke1)'}
+            onBlur={(e) => e.target.style.borderColor = 'var(--colorNeutralStroke2)'}
           >
             <option value="all">{t('fastboot_storage.all_types')}</option>
             {partitionCategories.map(category => (
@@ -603,18 +603,18 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
             width: '100%',
             padding: '8px 12px',
             borderRadius: 'var(--admt-radius-fine)',
-            border: '1px solid #ccc',
-            backgroundColor: '#fff',
+            border: '1px solid var(--colorNeutralStroke2)',
+            backgroundColor: 'var(--colorNeutralBackground1)',
             fontSize: '14px',
             fontFamily: 'Segoe UI, system-ui, -apple-system, sans-serif',
-            color: '#242424',
+            color: 'var(--colorNeutralForeground1)',
             cursor: 'pointer',
             outline: 'none',
             transition: 'border-color 0.2s',
             maxWidth: '150px',
           }}
-          onFocus={(e) => e.target.style.borderColor = '#0078d4'}
-          onBlur={(e) => e.target.style.borderColor = '#ccc'}
+          onFocus={(e) => e.target.style.borderColor = 'var(--colorBrandStroke1)'}
+          onBlur={(e) => e.target.style.borderColor = 'var(--colorNeutralStroke2)'}
         >
           <option value="name">{t('fastboot_storage.sort_name_az')}</option>
           <option value="name-reverse">{t('fastboot_storage.sort_name_za')}</option>
@@ -650,7 +650,7 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
       )}
 
       {error && (
-        <Card style={{ marginBottom: '16px', backgroundColor: '#fee', borderColor: '#fcc' }}>
+        <Card style={{ marginBottom: '16px', backgroundColor: 'var(--colorStatusDangerBackground1)', borderColor: 'var(--colorStatusDangerBorder1)' }}>
           <Text color="red">{error}</Text>
         </Card>
       )}

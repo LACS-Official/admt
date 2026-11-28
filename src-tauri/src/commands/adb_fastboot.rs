@@ -125,6 +125,22 @@ pub async fn diagnose_adb_fastboot_paths() -> Result<serde_json::Value> {
         "fastboot_exists": relative_tools.join(&fb_filename).exists()
     }));
 
+    // 4. Tauri 资源根目录候选（Linux deb/rpm 位于 /usr/lib/<name>，与 exe 不同级）
+    diagnosis.insert(
+        "resource_roots".to_string(),
+        serde_json::Value::Array(
+            crate::paths::resource_roots()
+                .iter()
+                .map(|p| {
+                    serde_json::json!({
+                        "path": p.display().to_string(),
+                        "exists": p.exists(),
+                    })
+                })
+                .collect(),
+        ),
+    );
+
     diagnosis.insert(
         "resource_directories".to_string(),
         serde_json::Value::Array(resource_paths),

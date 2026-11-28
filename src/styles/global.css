@@ -18,12 +18,12 @@ body {
   position: relative;
 }
 
-/* 圆角变量：默认「标准 14px」，运行时由显示设置实时覆盖 */
+/* 圆角变量：默认「Fluent 小圆角」，运行时由显示设置实时覆盖 */
 :root {
-  --admt-radius-card: 14px;
-  --admt-radius-panel: 12px;
-  --admt-radius-control: 8px;
-  --admt-radius-fine: 4px;
+  --admt-radius-card: 8px;
+  --admt-radius-panel: 6px;
+  --admt-radius-control: 4px;
+  --admt-radius-fine: 2px;
   --admt-radius-pill: 9999px;
 }
 
@@ -240,13 +240,14 @@ body {
 }
 
 .fui-Button,
-.fui-Dropdown > button,
 .fui-Tab,
 .fui-Input,
-.fui-Input > input,
-.fui-Listbox {
+.fui-Input > input {
   border-radius: var(--admt-radius-pill) !important;
 }
+
+/* 下拉框/选择框的弹出列表（Dropdown/Combobox 的 Listbox）不参与圆角档位：
+   胶囊圆角会裁切弹出列表两侧的选项文字，保持 Fluent 默认圆角保证选项显示完整 */
 
 .fui-Textarea,
 .fui-Textarea > textarea {

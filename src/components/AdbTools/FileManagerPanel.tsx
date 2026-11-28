@@ -312,25 +312,25 @@ const getFileIcon = (fileName: string, type: 'file' | 'directory') => {
     return <Image24Regular style={{ color: '#34c759' }} />;
   }
   if (['mp4', 'mkv', 'avi', 'mov', 'flv', 'wmv'].includes(ext)) {
-    return <Video24Regular style={{ color: '#ff9500' }} />;
+    return <Video24Regular style={{ color: 'var(--colorPaletteDarkOrangeForeground1)' }} />;
   }
   if (['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a'].includes(ext)) {
-    return <Mic24Regular style={{ color: '#af52de' }} />;
+    return <Mic24Regular style={{ color: 'var(--colorPalettePurpleForeground2)' }} />;
   }
   if (['pdf'].includes(ext)) {
-    return <DocumentPdf24Regular style={{ color: '#ff3b30' }} />;
+    return <DocumentPdf24Regular style={{ color: 'var(--colorPaletteRedForeground1)' }} />;
   }
   if (['zip', 'rar', '7z', 'tar', 'gz', 'bz2'].includes(ext)) {
-    return <Archive24Regular style={{ color: '#8e8e93' }} />;
+    return <Archive24Regular style={{ color: 'var(--colorNeutralForeground3)' }} />;
   }
   if (['apk', 'xapk', 'apks'].includes(ext)) {
-    return <Apps24Regular style={{ color: '#5856d6' }} />;
+    return <Apps24Regular style={{ color: 'var(--colorPaletteGrapeForeground2)' }} />;
   }
   if (['js', 'ts', 'jsx', 'tsx', 'py', 'json', 'xml', 'html', 'css', 'sh', 'bat', 'c', 'cpp', 'rs', 'java'].includes(ext)) {
     return <Code24Regular style={{ color: 'var(--colorBrandForeground1)' }} />;
   }
   if (['txt', 'log', 'md', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) {
-    return <DocumentText24Regular style={{ color: '#ff9500' }} />;
+    return <DocumentText24Regular style={{ color: 'var(--colorPaletteDarkOrangeForeground1)' }} />;
   }
   return <Document24Regular style={{ color: 'var(--colorNeutralForeground2)' }} />;
 };

@@ -294,7 +294,7 @@ const useStyles = makeStyles({
     },
     modeSwitchButtonActiveGaming: {
         backgroundColor: "var(--colorBrandBackground)",
-        color: "#ffffff",
+        color: "var(--colorNeutralForegroundOnBrand)",
         fontWeight: "600",
         boxShadow: "0 2px 8px rgba(0, 113, 227, 0.25)",
     },

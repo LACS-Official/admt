@@ -97,6 +97,7 @@ temp/
 *.lcov
 
 # Build artifacts
+checksums.json
 
 # Test files and debug files
 test-*.html

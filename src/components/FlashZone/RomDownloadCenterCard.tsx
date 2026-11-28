@@ -7,7 +7,6 @@ import {
   ArrowSync24Regular,
   Copy24Regular,
   Open24Regular,
-  DocumentChevronDouble24Regular,
   Search24Regular,
   Filter24Regular,
   Dismiss24Regular,
@@ -965,15 +964,6 @@ export const RomDownloadCenterCard: React.FC = () => {
     }
   };
 
-  // 载入 ROM 管理
-  const handleJumpToRomManager = (url: string) => {
-    setCurrentView("flash-zone", {
-      flashTab: "rom-manager",
-      onlineUrl: url,
-    });
-    setStatusBarMessage({ type: "info", message: "已将固件下载直链载入 ROM 管理" });
-  };
-
   return (
     <div className={styles.container}>
       {/* 顶部品牌与生态分段选择胶囊 */}
@@ -1715,15 +1705,6 @@ export const RomDownloadCenterCard: React.FC = () => {
                     提取镜像
                   </Button>
                 )}
-                <Button
-                  size="small"
-                  appearance="subtle"
-                  className={styles.pillButton}
-                  icon={<DocumentChevronDouble24Regular />}
-                  onClick={() => handleJumpToRomManager(activeDownloadUrl)}
-                >
-                  载入 ROM 管理
-                </Button>
                 <Button
                   size="small"
                   appearance="subtle"

@@ -315,6 +315,159 @@ pub async fn fastboot_fetch_partition(
     Ok(res)
 }
 
+/// 通过 ADB + Root (dd) 提取分区镜像。
+/// 适用场景：设备 Bootloader 锁定了 `fastboot fetch`（小米等厂商默认安全策略）。
+/// 前提：设备处于系统模式 (adb) 且已 Root (su)。流程：定位 by-name 块节点
+/// → dd 到 /data/local/tmp → adb pull → 清理临时文件。
+#[tauri::command]
+pub async fn extract_partition_via_adb(
+    serial: String,
+    partition: String,
+    output_path: String,
+) -> Result<CommandResult> {
+    log::info!(
+        "[fastboot_partition] extract_partition_via_adb: serial={}, part={}, out={}",
+        serial, partition, output_path
+    );
+
+    let adb = |args: Vec<String>| {
+        let serial = serial.clone();
+        async move {
+            let mut full = vec!["-s".to_string(), serial];
+            full.extend(args);
+            match crate::utils::execute_adb_command(
+                &full.iter().map(|s| s.as_str()).collect::<Vec<&str>>(),
+                Some(60),
+            )
+            .await
+            {
+                Ok(r) => r,
+                Err(e) => CommandResult {
+                    success: false,
+                    output: String::new(),
+                    error: Some(e.to_string()),
+                    exit_code: Some(1),
+                },
+            }
+        }
+    };
+
+    // 1. 定位 by-name 块节点（优先精确名，其次去掉 _a/_b 槽位后缀）
+    let mut block_node = String::new();
+    let mut candidates: Vec<String> = vec![partition.clone()];
+    let stripped = partition
+        .trim_end_matches("_a")
+        .trim_end_matches("_b")
+        .to_string();
+    if !stripped.is_empty() && stripped != partition {
+        candidates.push(stripped);
+    }
+    for name in &candidates {
+        for base in ["/dev/block/bootdevice/by-name", "/dev/block/by-name"] {
+            let res = adb(vec![
+                "shell".to_string(),
+                "su".to_string(),
+                "-c".to_string(),
+                format!(
+                    "ls {} 2>/dev/null | grep -i -x {}",
+                    base,
+                    name
+                ),
+            ])
+            .await;
+            if res.success && !res.output.trim().is_empty() {
+                block_node = format!("{}/{}", base, name);
+                break;
+            }
+        }
+        if !block_node.is_empty() {
+            break;
+        }
+    }
+    if block_node.is_empty() {
+        return Ok(CommandResult {
+            success: false,
+            output: String::new(),
+            error: Some(format!(
+                "未找到分区 {} 的块设备节点（by-name 中不存在），请确认分区名",
+                partition
+            )),
+            exit_code: Some(1),
+        });
+    }
+
+    // 2. Root 提权检测
+    let su_check = adb(vec!["shell".to_string(), "su".to_string(), "-c".to_string(), "id".to_string()]).await;
+    if !su_check.success || !su_check.output.contains("uid=0") {
+        return Ok(CommandResult {
+            success: false,
+            output: su_check.output,
+            error: Some("ADB 提取需要 Root 权限（su 不可用），请先刷入 Root 或改用支持 fetch 的环境".to_string()),
+            exit_code: Some(1),
+        });
+    }
+
+    // 3. dd 倒出分区到临时文件
+    let tmp = "/data/local/tmp/admt_part_dump.img";
+    let dd = adb(vec![
+        "shell".to_string(),
+        "su".to_string(),
+        "-c".to_string(),
+        format!(
+            "dd if={} of={} bs=4M 2>/dev/null && chmod 644 {}",
+            block_node, tmp, tmp
+        ),
+    ])
+    .await;
+    if !dd.success {
+        let dd_err = dd.error.clone().unwrap_or_else(|| dd.output.clone());
+        return Ok(CommandResult {
+            success: false,
+            output: dd.output,
+            error: Some(format!("dd 提取失败：{}", dd_err)),
+            exit_code: Some(1),
+        });
+    }
+
+    // 4. adb pull 拉取到本地
+    let pull = adb(vec![
+        "pull".to_string(),
+        tmp.to_string(),
+        output_path.clone(),
+    ])
+    .await;
+
+    // 5. 清理临时文件（无论成败）
+    let _ = adb(vec![
+        "shell".to_string(),
+        "su".to_string(),
+        "-c".to_string(),
+        format!("rm -f {}", tmp),
+    ])
+    .await;
+
+    if !pull.success {
+        return Ok(CommandResult {
+            success: false,
+            output: pull.output,
+            error: Some(format!("adb pull 拉取失败：{}", pull.error.unwrap_or_default())),
+            exit_code: Some(1),
+        });
+    }
+
+    log::info!(
+        "[fastboot_partition] ADB 提取成功：{} -> {}",
+        block_node,
+        output_path
+    );
+    Ok(CommandResult {
+        success: true,
+        output: format!("已通过 ADB+Root 提取 {} -> {}", block_node, output_path),
+        error: None,
+        exit_code: Some(0),
+    })
+}
+
 /// 擦除指定分区 (fastboot erase)
 #[tauri::command]
 pub async fn fastboot_erase_partition(

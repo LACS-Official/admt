@@ -9,6 +9,7 @@ import {
   Badge,
   TabList,
   Tab,
+  Checkbox,
 } from "@fluentui/react-components";
 import {
   Wifi124Regular,
@@ -16,6 +17,8 @@ import {
   Link24Regular,
   Key24Regular,
   LinkDismiss24Regular,
+  Delete20Regular,
+  ArrowClockwise20Regular,
 } from "@fluentui/react-icons";
 
 import { useAppStore } from "../../stores/appStore";
@@ -26,7 +29,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { wirelessService, QrPairingInfo, PairingProgressEvent } from "../../services/wirelessService";
 import { useDeviceService } from "../../services/deviceService";
 
-type TabValue = "qr" | "ip" | "pair";
+type TabValue = "qr" | "ip" | "pair" | "list";
 
 const useStyles = makeStyles({
   root: {
@@ -98,6 +101,52 @@ const useStyles = makeStyles({
     justifyContent: "flex-end",
     marginTop: "auto",
     paddingTop: "4px",
+  },
+  listToolbar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "8px",
+    flexWrap: "wrap",
+  },
+  listActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+  },
+  listBody: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    maxHeight: "320px",
+    overflowY: "auto",
+    paddingRight: "2px",
+  },
+  listRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
+    padding: "10px 12px",
+    borderRadius: "var(--admt-radius-control)",
+    backgroundColor: "var(--colorNeutralBackground2)",
+    border: "1px solid var(--colorNeutralStroke2)",
+  },
+  listMain: {
+    flex: 1,
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+    minWidth: 0,
+  },
+  listAddress: {
+    fontSize: "12px",
+    color: "var(--colorNeutralForeground2)",
+  },
+  listEmpty: {
+    textAlign: "center",
+    padding: "40px 16px",
+    color: "var(--colorNeutralForeground3)",
+    fontSize: "13px",
   },
 });
 
@@ -302,12 +351,93 @@ const WirelessDebuggingPanel: React.FC<WirelessDebuggingPanelProps> = ({ device,
     }
   };
 
+  // 设备列表：当前在线的无线设备与勾选状态
+  const devices = useDeviceStore((state) => state.devices);
+  const [checkedWireless, setCheckedWireless] = useState<Set<string>>(new Set());
+  const [isRemoving, setIsRemoving] = useState(false);
+
+  const wirelessDevices = devices.filter((d) => d.connected && d.serial.includes(":"));
+  const isAllWirelessChecked =
+    wirelessDevices.length > 0 && wirelessDevices.every((d) => checkedWireless.has(d.serial));
+
+  const refreshDevices = async () => {
+    try {
+      const list = await deviceService.scanDevices();
+      useDeviceStore.getState().setDevices(list);
+    } catch (error) {
+      setStatusBarMessage({
+        type: "error",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+
+  // 删除无线设备：断开连接后重新扫描，设备即从列表移除
+  const handleRemoveWireless = async (targets: string[]) => {
+    if (targets.length === 0) return;
+    try {
+      setIsRemoving(true);
+      setStatusBarMessage({
+        type: "info",
+        message: t("wireless.list_removing", { count: targets.length }),
+      });
+
+      let failed = 0;
+      for (const address of targets) {
+        const [ip, portText] = address.split(":");
+        const port = parseInt(portText, 10);
+        if (!ip || !port) {
+          failed++;
+          continue;
+        }
+        const result = await wirelessService.disconnectWireless(ip, port);
+        if (!result.success) failed++;
+      }
+
+      setCheckedWireless(new Set());
+      await refreshDevices();
+
+      if (failed === 0) {
+        setStatusBarMessage({
+          type: "success",
+          message: t("wireless.list_remove_success", { count: targets.length }),
+        });
+      } else {
+        setStatusBarMessage({
+          type: "warning",
+          message: t("wireless.list_remove_partial", { count: targets.length, failed }),
+        });
+      }
+    } catch (error) {
+      setStatusBarMessage({
+        type: "error",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setIsRemoving(false);
+    }
+  };
+
+  const toggleWirelessChecked = (serial: string, checked: boolean) => {
+    setCheckedWireless((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(serial);
+      else next.delete(serial);
+      return next;
+    });
+  };
+
+  const toggleAllWirelessChecked = () => {
+    setCheckedWireless(isAllWirelessChecked ? new Set() : new Set(wirelessDevices.map((d) => d.serial)));
+  };
+
   return (
     <div className={styles.root}>
       <TabList selectedValue={tab} onTabSelect={(_, data) => setTab(data.value as TabValue)}>
         <Tab value="qr">{t('wireless.qr_pairing_title')}</Tab>
         <Tab value="ip">{t('wireless.standalone_connection')}</Tab>
         <Tab value="pair">{t('wireless.pairing_section')}</Tab>
+        <Tab value="list">{t('wireless.device_list')}</Tab>
       </TabList>
 
       {tab === "qr" && (
@@ -473,6 +603,82 @@ const WirelessDebuggingPanel: React.FC<WirelessDebuggingPanelProps> = ({ device,
           </div>
 
           <Text className={styles.subtle}>{t('wireless.pair_manual_hint')}</Text>
+        </div>
+      )}
+
+      {tab === "list" && (
+        <div className={styles.pane}>
+          <div className={styles.listToolbar}>
+            <Checkbox
+              checked={isAllWirelessChecked ? true : checkedWireless.size > 0 ? "mixed" : false}
+              onChange={(_, data) => data.checked !== "mixed" && toggleAllWirelessChecked()}
+              label={t("wireless.list_select_all", { count: wirelessDevices.length })}
+              disabled={wirelessDevices.length === 0 || isRemoving}
+            />
+            <div className={styles.listActions}>
+              <Button
+                size="small"
+                appearance="subtle"
+                icon={<ArrowClockwise20Regular />}
+                onClick={refreshDevices}
+                disabled={isRemoving}
+              >
+                {t("common.refresh")}
+              </Button>
+              <Button
+                size="small"
+                appearance="subtle"
+                icon={isRemoving ? <Spinner size="tiny" /> : <Delete20Regular />}
+                onClick={() => handleRemoveWireless(Array.from(checkedWireless))}
+                disabled={checkedWireless.size === 0 || isRemoving}
+              >
+                {t("wireless.list_remove_selected", { count: checkedWireless.size })}
+              </Button>
+            </div>
+          </div>
+
+          <div className={styles.listBody}>
+            {wirelessDevices.length === 0 ? (
+              <div className={styles.listEmpty}>{t("wireless.list_empty")}</div>
+            ) : (
+              wirelessDevices.map((d) => {
+                const name =
+                  d.properties?.marketName ||
+                  d.properties?.model ||
+                  d.properties?.deviceName ||
+                  null;
+                return (
+                  <div key={d.serial} className={styles.listRow}>
+                    <Checkbox
+                      checked={checkedWireless.has(d.serial)}
+                      onChange={(_, data) => toggleWirelessChecked(d.serial, !!data.checked)}
+                      disabled={isRemoving}
+                      aria-label={d.serial}
+                    />
+                    <div className={styles.listMain}>
+                      <Text size={300} weight="semibold">
+                        {name || d.serial}
+                      </Text>
+                      <Text className={styles.listAddress}>
+                        {name ? d.serial : (d.properties?.model || "")}
+                      </Text>
+                    </div>
+                    <Button
+                      size="small"
+                      appearance="subtle"
+                      icon={<Delete20Regular />}
+                      onClick={() => handleRemoveWireless([d.serial])}
+                      disabled={isRemoving}
+                    >
+                      {t("wireless.list_delete")}
+                    </Button>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          <Text className={styles.subtle}>{t("wireless.list_hint")}</Text>
         </div>
       )}
     </div>

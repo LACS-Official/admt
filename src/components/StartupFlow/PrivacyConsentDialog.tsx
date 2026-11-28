@@ -820,7 +820,7 @@ const PrivacyConsentDialog: React.FC<PrivacyConsentDialogProps> = ({
           <DialogBody className={styles.donationDialogBody}>
             <DialogTitle>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <Heart24Regular style={{ color: "#e11d48" }} />
+                <Heart24Regular style={{ color: "var(--colorPaletteRedForeground1)" }} />
                 <span>{t("welcome.open_donation", "社区捐赠榜")}</span>
               </div>
             </DialogTitle>

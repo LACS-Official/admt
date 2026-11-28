@@ -34,6 +34,10 @@ export interface AppConfig {
   minimizeToTrayOnClose: boolean;
   startMinimizedToTray: boolean;
   soundEnabled: boolean;
+  /** 自动检查更新（启动时静默检查） */
+  autoCheckUpdate: boolean;
+  /** 更新检查频率：startup=每次启动 / daily=每日一次 / manual=仅手动 */
+  updateCheckInterval: "startup" | "daily" | "manual";
   carouselInterval: number;
   globalSearchHotkey?: string;
   monitorAutoStart: boolean;
@@ -50,7 +54,6 @@ export interface AppConfig {
     authToken?: string;
     autoStart: boolean;
     allowDeviceCommands: boolean;
-    allowFileOperations: boolean;
   };
 }
 

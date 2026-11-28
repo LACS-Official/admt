@@ -390,6 +390,15 @@ export const useAppStartup = () => {
       try {
         logService.info('开始初始化ADMT应用...', 'App');
 
+        // 0. 恢复上次窗口位置与尺寸，并开始记忆移动/缩放
+        try {
+          const { windowStateService } = await import("../services/windowStateService");
+          await windowStateService.restoreWindowState();
+          windowStateService.startTracking();
+        } catch (wsError) {
+          logService.warning('窗口状态恢复失败，继续启动', 'App', wsError);
+        }
+
         // 1. 执行React错误检查和修复
         logService.info('执行React错误检查和修复...', 'App');
         try {

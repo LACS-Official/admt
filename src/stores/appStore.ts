@@ -37,6 +37,8 @@ interface AppStoreState extends AppState {
   statusBarMessage: StatusBarMessage | null;
   globalDownload: GlobalDownloadStatus | null;
   navigationParams?: Record<string, any>; // 用于视图间传递参数
+  deepFlashPrefill?: { programmer?: string; xmlDir?: string; mtkDir?: string } | null; // 深刷向导预填（来自完整线刷包解包产物）
+  setDeepFlashPrefill: (prefill: { programmer?: string; xmlDir?: string; mtkDir?: string } | null) => void;
   setCurrentView: (view: AppView, params?: Record<string, any>) => void;
   setLoading: (isLoading: boolean) => void;
   setError: (error: string | undefined) => void;
@@ -81,6 +83,8 @@ const defaultConfig: AppConfig = {
   systemTrayEnabled: true,
   autoStartEnabled: false,
   minimizeToTrayOnClose: true,
+  autoCheckUpdate: true,
+  updateCheckInterval: 'startup',
   startMinimizedToTray: false,
   soundEnabled: true,
   carouselInterval: 8000,
@@ -124,6 +128,7 @@ export const useAppStore = create<AppStoreState>()(
       globalDownload: null,
       envStatus: null,
       navigationParams: undefined,
+      deepFlashPrefill: null,
       isWirelessDebuggingDialogOpen: false,
       isCommandLineModalOpen: false,
       isLogsModalOpen: false,
@@ -131,6 +136,7 @@ export const useAppStore = create<AppStoreState>()(
 
       setCurrentView: (view: AppView, params?: Record<string, any>) => set({ currentView: view, navigationParams: params }),
       setNavigationParams: (params: Record<string, any> | undefined) => set({ navigationParams: params }),
+      setDeepFlashPrefill: (prefill: { programmer?: string; xmlDir?: string; mtkDir?: string } | null) => set({ deepFlashPrefill: prefill }),
 
       setLoading: (isLoading: boolean) => set({ isLoading }),
 
@@ -258,7 +264,7 @@ export const useAppStore = create<AppStoreState>()(
               theme: state.config.theme,
               autoStart: state.config.autoStartEnabled,
               autoScreenMirror: state.config.autoScreenMirror,
-              checkUpdates: true,
+              checkUpdates: state.config.autoCheckUpdate,
               enableTelemetry: true,
               ai: {
                 enabled: state.config.ai.enabled,
@@ -302,6 +308,7 @@ export const useAppStore = create<AppStoreState>()(
                   language: userConfig.language || state.config.language,
                   theme: userConfig.theme || state.config.theme,
                   autoStartEnabled: userConfig.autoStart ?? state.config.autoStartEnabled,
+                  autoCheckUpdate: userConfig.checkUpdates ?? state.config.autoCheckUpdate,
                   autoScreenMirror: userConfig.autoScreenMirror ?? state.config.autoScreenMirror,
                   ai: aiConfig
                 }

@@ -26,7 +26,6 @@ import {
   ArrowClockwise24Regular,
   Flash24Regular,
   Info24Regular,
-  WifiSettingsRegular,
   DocumentBulletList24Regular,
   Timer24Regular,
   Checkmark24Regular,
@@ -438,9 +437,6 @@ const useStyles = makeStyles({
 
 interface DeviceOverviewCardProps {
   device: DeviceInfo;
-  onShowDetails: () => void;
-  onCopyInfo: () => void;
-  onCustomize: () => void; // 添加自定义按钮回调
 }
 
 // 辅助函数
@@ -556,10 +552,10 @@ const getMemoryUsage = (memoryStorageInfo: MemoryStorageInfo | null) => {
   };
 };
 
-const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device, onCustomize }) => {
+const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
   const { t } = useTranslation();
   const styles = useStyles();
-  const { config, updateConfig, setStatusBarMessage, setWirelessDebuggingDialogOpen } = useAppStore();
+  const { config, updateConfig, setStatusBarMessage } = useAppStore();
   const { dispatchToast } = useToastController();
 
   const [memoryStorageInfo, setMemoryStorageInfo] = useState<MemoryStorageInfo | null>(null);
@@ -893,38 +889,7 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device, onCusto
                 </div>
               </div>
             ) : (
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", flexWrap: "wrap", gap: "10px" }}>
-                {/* 左侧：标题与操作按钮 */}
-                <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <Info24Regular style={{ color: "var(--colorBrandForeground1)" }} />
-                    <Text weight="semibold" size={400}>设备详细规格参数</Text>
-                  </div>
-                  {device.connected && (
-                    <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                      <Button
-                        appearance="subtle"
-                        size="small"
-                        icon={<DocumentBulletList24Regular style={{ color: tokens.colorBrandForeground1 }} />}
-                        onClick={handleGenerateAiReport}
-                        title="生成设备配置 HTML 报告"
-                        style={{ borderRadius: "var(--admt-radius-pill)" }}
-                      >
-                        HTML 报告
-                      </Button>
-                      <Button
-                        appearance="subtle"
-                        size="small"
-                        icon={<WifiSettingsRegular />}
-                        onClick={() => setWirelessDebuggingDialogOpen(true)}
-                        title={t('common.wireless_connection', '无线调试连接')}
-                        style={{ borderRadius: "var(--admt-radius-pill)" }}
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* 右侧：分段标签页 */}
+              <div style={{ display: "flex", alignItems: "center", width: "100%" }}>
                 <TabList
                   selectedValue={selectedTab}
                   onTabSelect={(_, data) => setSelectedTab(data.value as string)}

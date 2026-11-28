@@ -52,7 +52,7 @@ const AppTour: React.FC<AppTourProps> = ({ runTour, mode = 'detailed', onTourEnd
                     element: '#tour-home-reboot',
                     popover: {
                         title: t('tour.home_reboot_title', '电源管理中心'),
-                        description: t('tour.home_reboot_desc', '集成一键重启至系统、Recovery 或 Fastboot 模式，助您快速进入特定的开发或调试环境。'),
+                        description: t('tour.home_reboot_desc', '一键重启到系统、Recovery 或 Fastboot。'),
                         side: "top",
                         align: 'start'
                     }
@@ -73,7 +73,7 @@ const AppTour: React.FC<AppTourProps> = ({ runTour, mode = 'detailed', onTourEnd
                     element: '#tour-adb-tabs',
                     popover: {
                         title: t('tour.adb_tabs_title', 'ADB 工具面板'),
-                        description: t('tour.adb_tabs_desc', '包含设备控制、屏幕投屏、应用安装、应用管理和文件管理五大版块，满足您全方位的 ADB 调试需求。'),
+                        description: t('tour.adb_tabs_desc', '设备控制、屏幕投屏、应用安装、应用管理、文件管理五个版块。'),
                         side: "bottom",
                         align: 'start'
                     }
@@ -154,7 +154,7 @@ const AppTour: React.FC<AppTourProps> = ({ runTour, mode = 'detailed', onTourEnd
                     element: '#tour-ai-button',
                     popover: {
                         title: t('tour.ai_button_title', 'AI 智能助手'),
-                        description: t('tour.ai_button_desc', '集成最先进的 AI 模型，助您一键执行复杂命令、分析日志或解答技术疑问。'),
+                        description: t('tour.ai_button_desc', 'AI 执行命令、分析日志、解答技术问题。'),
                         side: "bottom",
                         align: 'end'
                     }
@@ -172,7 +172,7 @@ const AppTour: React.FC<AppTourProps> = ({ runTour, mode = 'detailed', onTourEnd
                     element: '#tour-theme-button',
                     popover: {
                         title: t('tour.theme_button_title', '主题切换'),
-                        description: t('tour.theme_button_desc', '一键切换深色/浅色模式，为您提供更舒适的视觉体验。'),
+                        description: t('tour.theme_button_desc', '切换深色/浅色模式。'),
                         side: "bottom",
                         align: 'end'
                     }

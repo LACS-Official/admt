@@ -6,6 +6,7 @@ import {
   VersionCheckResult,
 } from '../../services/versionService';
 import { useAppStore } from "../../stores/appStore";
+import { getVersion } from '@tauri-apps/api/app';
 import {
   Dialog,
   DialogSurface,
@@ -46,19 +47,39 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
   autoCheck = false,
   triggerCheck = false,
 }) => {
-  const { setStatusBarMessage } = useAppStore();
+  const { setStatusBarMessage, config } = useAppStore();
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<VersionCheckResult | null>(null);
   const [updateMessage, setUpdateMessage] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<UpdateDownloadProgress | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
-  // 组件挂载时自动检查更新
+  // 组件挂载时自动检查更新（受「软件设置 → 自动检查更新」门控）
   useEffect(() => {
-    if (autoCheck) {
-      handleCheckUpdate();
+    if (!autoCheck) return;
+    const skipped = () => {
+      // 跳过检查时放行启动流程（StartupFlow 等待 onNoUpdate 才进主页面）
+      getVersion()
+        .then((v) => onNoUpdate?.(v))
+        .catch(() => onNoUpdate?.('current'));
+    };
+    if (!config.autoCheckUpdate || config.updateCheckInterval === 'manual') {
+      skipped();
+      return;
     }
+    if (config.updateCheckInterval === 'daily') {
+      // 每日一次：距上次检查不足 24 小时则跳过
+      const last = Number(localStorage.getItem('admt-last-update-check') || 0);
+      if (Date.now() - last < 24 * 60 * 60 * 1000) {
+        skipped();
+        return;
+      }
+    }
+    localStorage.setItem('admt-last-update-check', String(Date.now()));
+    handleCheckUpdate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCheck]);
 
   // 外部触发检查更新
@@ -177,6 +198,7 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
   const handleDownloadUpdate = async () => {
     // 标记正在下载更新
     setIsDownloading(true);
+    setDownloadError(null);
     setDownloadProgress(null);
 
     try {
@@ -186,31 +208,25 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
         // downloadAndInstallUpdate 成功后会自动 relaunch，此处不会继续执行
         return;
       }
+      // 上游无更新包（latest.json 未产出）：提示后允许转官网
+      setDownloadError('应用内更新包暂不可用，可前往官网下载');
     } catch (error) {
-      console.warn('应用内更新失败，回退到官网下载:', error);
+      console.warn('应用内更新失败:', error);
+      setDownloadError(
+        error instanceof Error ? error.message : '下载安装失败，请重试或前往官网下载',
+      );
+    } finally {
+      setIsDownloading(false);
     }
+  };
 
-    // 回退：官网下载（上游无更新包或应用内更新异常时）
-    setIsDownloading(false);
+  /** 失败后回退官网下载 */
+  const handleFallbackWebsite = () => {
     if (updateInfo?.updateInfo?.downloadUrl) {
       openUrl(updateInfo.updateInfo.downloadUrl);
     } else {
-      openUrl(downloadUrl); // 降级到默认下载页面
+      openUrl(downloadUrl);
     }
-
-    // 关闭对话框
-    setUpdateDialogOpen(false);
-
-    // 延迟1秒后退出应用，给用户时间看到下载页面已打开
-    setTimeout(() => {
-      // 使用 Tauri 的退出功能
-      import('@tauri-apps/plugin-process').then(({ exit }) => {
-        exit(0);
-      }).catch(() => {
-        // 如果 Tauri API 不可用，使用 window.close
-        window.close();
-      });
-    }, 1000);
   };
 
   // 如果有更新对话框需要显示，则始终显示对话框，不返回null
@@ -304,8 +320,15 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
                     <Text size={300} style={{ color: 'var(--colorNeutralForeground2)', textAlign: 'center' }}>
                       {isDownloading
                         ? '正在下载并安装更新，完成后应用将自动重启。'
-                        : '此更新包含重要修复和改进，点击"立即更新"后将自动下载安装并重启应用。'}
+                        : downloadError
+                          ? '更新未能完成，可重试或前往官网手动下载。'
+                          : '此更新包含重要修复和改进，点击"立即更新"后将自动下载安装并重启应用。'}
                     </Text>
+                    {downloadError && !isDownloading && (
+                      <Text size={200} style={{ color: 'var(--colorStatusDangerForeground1)', textAlign: 'center' }}>
+                        {downloadError}
+                      </Text>
+                    )}
                     {isDownloading && (
                       <div>
                         <ProgressBar
@@ -323,13 +346,18 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
                 )}
               </DialogContent>
               <DialogActions>
+                {downloadError && !isDownloading && (
+                  <Button appearance="secondary" onClick={handleFallbackWebsite}>
+                    前往官网下载
+                  </Button>
+                )}
                 <Button
                   appearance="primary"
                   onClick={handleDownloadUpdate}
                   disabled={isDownloading}
                   icon={isDownloading ? undefined : <ArrowUpload24Regular />}
                 >
-                  {isDownloading ? '更新中...' : '立即更新'}
+                  {isDownloading ? '更新中...' : downloadError ? '重试' : '立即更新'}
                 </Button>
               </DialogActions>
             </DialogBody>

@@ -54,7 +54,7 @@ export class UnlockService {
         await logService.error(`找不到工具目录: ${toolConfig.folder}`, '解锁工具服务', { toolId, toolName: toolConfig.name });
         onStatusUpdate({
           type: 'error',
-          message: `找不到${toolConfig.folder}文件夹，3秒后将为您跳转到在线资源下载<${toolConfig.name}>`
+          message: `找不到${toolConfig.folder}文件夹，3 秒后跳转到在线资源下载<${toolConfig.name}>`
         });
 
         // 3秒后跳转

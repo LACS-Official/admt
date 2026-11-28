@@ -17,6 +17,7 @@ import {
   ErrorCircle20Regular,
   Info20Regular,
   Bug20Regular,
+  ArrowDownload20Regular,
 } from "@fluentui/react-icons";
 import { LogRecordingLevel } from '../../types/app';
 import logService from '../../services/logService';
@@ -152,6 +153,9 @@ const OtherSettingsPanel: React.FC = () => {
   const [soundEnabled, setSoundEnabled] = useState(config.soundEnabled);
   const [globalSearchHotkey, setGlobalSearchHotkey] = useState(config.globalSearchHotkey || 'Ctrl+K');
   const [logRetentionDays, setLogRetentionDays] = useState(config.logRetentionDays ?? 7);
+  const [autoCheckUpdate, setAutoCheckUpdate] = useState(config.autoCheckUpdate);
+  const [updateCheckInterval, setUpdateCheckInterval] = useState(config.updateCheckInterval);
+  const [closeToTray, setCloseToTray] = useState(config.minimizeToTrayOnClose);
   const [traySupported, setTraySupported] = useState(false);
   const [autoStartSupported, setAutoStartSupported] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -213,7 +217,10 @@ const OtherSettingsPanel: React.FC = () => {
     setSoundEnabled(config.soundEnabled);
     setGlobalSearchHotkey(config.globalSearchHotkey || 'Ctrl+K');
     setLogRetentionDays(config.logRetentionDays ?? 7);
-  }, [config.systemTrayEnabled, config.autoStartEnabled, config.soundEnabled, config.globalSearchHotkey, config.logRetentionDays]);
+    setAutoCheckUpdate(config.autoCheckUpdate);
+    setUpdateCheckInterval(config.updateCheckInterval);
+    setCloseToTray(config.minimizeToTrayOnClose);
+  }, [config.systemTrayEnabled, config.autoStartEnabled, config.soundEnabled, config.globalSearchHotkey, config.logRetentionDays, config.autoCheckUpdate, config.updateCheckInterval, config.minimizeToTrayOnClose]);
 
   const handleMinimizeToTrayChange = async (checked: boolean) => {
     try {
@@ -287,6 +294,26 @@ const OtherSettingsPanel: React.FC = () => {
         setLoading(false);
       }
     })();
+  };
+
+  const handleAutoCheckUpdateChange = (checked: boolean) => {
+    setAutoCheckUpdate(checked);
+    updateConfig({ autoCheckUpdate: checked });
+  };
+
+  const handleUpdateIntervalChange = (value: string) => {
+    const v = value as "startup" | "daily" | "manual";
+    setUpdateCheckInterval(v);
+    updateConfig({ updateCheckInterval: v });
+  };
+
+  const handleCloseToTrayChange = (checked: boolean) => {
+    setCloseToTray(checked);
+    updateConfig({ minimizeToTrayOnClose: checked });
+    // 托盘运行时同步关闭行为到托盘管理器
+    if (systemTrayManager.isReady()) {
+      systemTrayService().setupWindowCloseHandler(checked).catch(() => {});
+    }
   };
 
   const currentRecordingLevels: LogRecordingLevel[] = config.logRecordingLevels ?? ["error", "warning", "info"];
@@ -481,6 +508,75 @@ const OtherSettingsPanel: React.FC = () => {
             </div>
 
             <Divider />
+
+            <Divider />
+
+            {/* 关闭行为 */}
+            <div>
+              <div className={styles.settingRow}>
+                <div className={styles.rowInfo}>
+                  <div className={styles.titleWithIcon}>
+                    <ArrowMinimize20Regular />
+                    <Text weight="semibold">{t('settings.close_behavior')}</Text>
+                  </div>
+                  <Text className={styles.description}>
+                    {t('settings.close_behavior_desc')}
+                  </Text>
+                </div>
+                <Switch
+                  checked={closeToTray}
+                  disabled={!minimizeToTray || loading}
+                  onChange={(_, data) => handleCloseToTrayChange(data.checked === true)}
+                />
+              </div>
+            </div>
+
+            <Divider />
+
+            {/* 软件更新 */}
+            <div>
+              <div className={styles.settingRow}>
+                <div className={styles.rowInfo}>
+                  <div className={styles.titleWithIcon}>
+                    <ArrowDownload20Regular />
+                    <Text weight="semibold">{t('settings.auto_check_update')}</Text>
+                  </div>
+                  <Text className={styles.description}>
+                    {t('settings.auto_check_update_desc')}
+                  </Text>
+                </div>
+                <Switch
+                  checked={autoCheckUpdate}
+                  onChange={(_, data) => handleAutoCheckUpdateChange(data.checked === true)}
+                />
+              </div>
+            </div>
+
+            {autoCheckUpdate && (
+              <div>
+                <div className={styles.settingRow}>
+                  <div className={styles.rowInfo}>
+                    <div className={styles.titleWithIcon}>
+                      <CalendarLtr20Regular />
+                      <Text weight="semibold">{t('settings.update_interval')}</Text>
+                    </div>
+                    <Text className={styles.description}>
+                      {t('settings.update_interval_desc')}
+                    </Text>
+                  </div>
+                  <Select
+                    value={updateCheckInterval}
+                    disabled={loading}
+                    onChange={(_, data) => handleUpdateIntervalChange(data.value)}
+                    style={{ minWidth: 140 }}
+                  >
+                    <option value="startup">{t('settings.update_interval_startup')}</option>
+                    <option value="daily">{t('settings.update_interval_daily')}</option>
+                    <option value="manual">{t('settings.update_interval_manual')}</option>
+                  </Select>
+                </div>
+              </div>
+            )}
 
             {/* 日期与时间显示规范 */}
             <div className={styles.settingRow}>

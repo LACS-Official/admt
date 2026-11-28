@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { AISkillResource, McpServerConfig, McpServerResource, McpServerStatus, McpToolDefinition } from "../types/mcp";
 import { invoke } from "@tauri-apps/api/core";
+import { logService } from "../services/logService";
 
 export type { AISkillResource, McpToolDefinition, McpServerResource, McpServerConfig, McpServerStatus };
 
@@ -432,7 +433,6 @@ const defaultMcpConfig: McpServerConfig = {
   host: "127.0.0.1",
   autoStart: false,
   allowDeviceCommands: true,
-  allowFileOperations: true,
   logLevel: "info",
 };
 
@@ -488,33 +488,33 @@ export const useMcpStore = create<McpStoreState>()(
       startServer: async () => {
         const { config } = get();
         try {
-          // 调用 Tauri Rust 后端命令
-          try {
-            await invoke("start_mcp_server", {
-              port: config.port,
-              host: config.host,
-              allowDeviceCommands: config.allowDeviceCommands,
-            });
-          } catch (rustErr) {
-            console.warn("Tauri start_mcp_server fallback to simulated server:", rustErr);
-          }
-
-          set((state) => ({
-            config: { ...state.config, enabled: true },
-            status: {
-              isRunning: true,
-              port: config.port,
-              url: `http://${config.host}:${config.port}/sse`,
-              connectedClients: 0,
-              startTime: new Date().toLocaleTimeString(),
-              toolsCount: ADMT_BUILTIN_MCP_TOOLS.length,
-            },
-          }));
-          return true;
+          // 调用 Tauri Rust 后端命令，失败时如实上报，不再伪造运行状态
+          await invoke("start_mcp_server", {
+            port: config.port,
+            host: config.host,
+            allowDeviceCommands: config.allowDeviceCommands,
+          });
         } catch (e) {
-          console.error("启动 MCP 服务失败:", e);
+          logService.logError(
+            "MCP 服务启动失败",
+            "MCP",
+            e instanceof Error ? e.message : String(e)
+          );
           return false;
         }
+
+        set((state) => ({
+          config: { ...state.config, enabled: true },
+          status: {
+            isRunning: true,
+            port: config.port,
+            url: `http://${config.host}:${config.port}/sse`,
+            connectedClients: 0,
+            startTime: new Date().toLocaleTimeString(),
+            toolsCount: ADMT_BUILTIN_MCP_TOOLS.length,
+          },
+        }));
+        return true;
       },
 
       stopServer: async () => {

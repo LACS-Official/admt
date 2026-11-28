@@ -19,6 +19,8 @@ pub struct McpServerStatus {
 struct McpServerState {
     is_running: AtomicBool,
     port: AtomicU16,
+    /// 设备指令执行权限（用户可在 ADMT 设置中关闭「允许 ADB 指令执行」）
+    device_commands_allowed: AtomicBool,
     active_clients: AtomicUsize,
     shutdown_sender: Arc<Mutex<Option<tokio::sync::broadcast::Sender<()>>>>,
     sse_sender: tokio::sync::broadcast::Sender<String>,
@@ -29,6 +31,7 @@ static SERVER_STATE: Lazy<McpServerState> = Lazy::new(|| {
     McpServerState {
         is_running: AtomicBool::new(false),
         port: AtomicU16::new(39860),
+        device_commands_allowed: AtomicBool::new(true),
         active_clients: AtomicUsize::new(0),
         shutdown_sender: Arc::new(Mutex::new(None)),
         sse_sender: tx,
@@ -308,6 +311,15 @@ async fn resolve_serial(explicit_serial: Option<&str>) -> Result<String, String>
         .ok_or_else(|| "未检测到已连接的 Android 设备，请连接手机并开启 USB 调试".to_string())
 }
 
+/// 设备指令执行权限检查：被用户禁用时拒绝所有设备级命令类工具
+fn ensure_device_commands_allowed() -> Result<(), String> {
+    if SERVER_STATE.device_commands_allowed.load(Ordering::SeqCst) {
+        Ok(())
+    } else {
+        Err("设备指令执行已被用户在 ADMT 设置中禁用（允许 ADB 指令执行 = 关）".to_string())
+    }
+}
+
 /// 执行 MCP 工具的核心分发器
 async fn dispatch_tool_call(name: &str, args: &serde_json::Value) -> Result<String, String> {
     match name {
@@ -360,6 +372,7 @@ async fn dispatch_tool_call(name: &str, args: &serde_json::Value) -> Result<Stri
         }
 
         "admt_execute_adb" => {
+            ensure_device_commands_allowed()?;
             let command = args.get("command").and_then(|v| v.as_str()).ok_or_else(|| "缺少 command 参数".to_string())?;
             let lower = command.to_lowercase();
             if lower.contains("rm -rf /") || lower.contains("mkfs") || lower.contains("dd if=/dev/zero") {
@@ -395,6 +408,7 @@ async fn dispatch_tool_call(name: &str, args: &serde_json::Value) -> Result<Stri
         }
 
         "admt_execute_fastboot" => {
+            ensure_device_commands_allowed()?;
             let command = args.get("command").and_then(|v| v.as_str()).ok_or_else(|| "缺少 command 参数".to_string())?;
             let parts: Vec<&str> = command.split_whitespace().collect();
             if parts.is_empty() {
@@ -418,6 +432,7 @@ async fn dispatch_tool_call(name: &str, args: &serde_json::Value) -> Result<Stri
         }
 
         "admt_reboot_device" => {
+            ensure_device_commands_allowed()?;
             let target = args.get("target").and_then(|v| v.as_str()).unwrap_or("system");
             let target_serial = resolve_serial(args.get("serial").and_then(|v| v.as_str())).await?;
 
@@ -479,6 +494,7 @@ async fn dispatch_tool_call(name: &str, args: &serde_json::Value) -> Result<Stri
         }
 
         "admt_install_apk" => {
+            ensure_device_commands_allowed()?;
             let file_path = args.get("filePath").and_then(|v| v.as_str()).ok_or_else(|| "缺少 filePath 参数".to_string())?;
             let target_serial = resolve_serial(args.get("serial").and_then(|v| v.as_str())).await?;
 
@@ -702,8 +718,12 @@ async fn handle_jsonrpc_request(req_val: serde_json::Value) -> Option<serde_json
 pub async fn start_mcp_server(
     port: Option<u16>,
     host: Option<String>,
-    _allow_device_commands: Option<bool>,
+    allow_device_commands: Option<bool>,
 ) -> Result<McpServerStatus, String> {
+    // 落盘用户权限开关：禁用时拒绝所有设备级命令类 MCP 工具
+    SERVER_STATE
+        .device_commands_allowed
+        .store(allow_device_commands.unwrap_or(true), Ordering::SeqCst);
     let target_port = port.unwrap_or(39860);
     let target_host = host.unwrap_or_else(|| "127.0.0.1".to_string());
 

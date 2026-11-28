@@ -622,7 +622,7 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
             <Button
               size="small"
               appearance="subtle"
-              icon={isMonitoring ? <Stop24Filled style={{ color: "#ef4444" }} /> : <Play24Filled style={{ color: "#10b981" }} />}
+              icon={isMonitoring ? <Stop24Filled style={{ color: "var(--colorStatusDangerForeground1)" }} /> : <Play24Filled style={{ color: "var(--colorStatusSuccessForeground1)" }} />}
               onClick={() => setIsMonitoring(!isMonitoring)}
               title={isMonitoring ? "暂停监控" : "开始监控"}
             />

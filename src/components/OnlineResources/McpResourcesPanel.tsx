@@ -163,7 +163,7 @@ const useStyles = makeStyles({
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    color: "#0071e3",
+    color: "var(--colorBrandForeground1)",
     flexShrink: 0,
     fontSize: "18px",
   },
@@ -228,7 +228,7 @@ const useStyles = makeStyles({
     width: "6px",
     height: "6px",
     borderRadius: "50%",
-    backgroundColor: "#28cd41",
+    backgroundColor: "var(--colorStatusSuccessForeground1)",
     display: "inline-block",
   },
   cardActions: {

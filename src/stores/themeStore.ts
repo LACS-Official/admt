@@ -82,7 +82,7 @@ export const useThemeStore = create<ThemeState>()(
       setAccentColor: (color: string) => set({ accentColor: color }),
       contentDensity: 'comfortable',
       setContentDensity: (density: 'comfortable' | 'compact') => set({ contentDensity: density }),
-      cornerRadius: 'medium',
+      cornerRadius: 'small',
       setCornerRadius: (radius: 'small' | 'medium' | 'large') => set({ cornerRadius: radius }),
       showConfetti: true,
       setShowConfetti: (show: boolean) => set({ showConfetti: show }),

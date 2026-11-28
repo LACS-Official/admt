@@ -1,44 +1,9 @@
 /**
- * React错误修复工具
- * 解决React项目中的常见错误问题
+ * React 错误检查与修复工具
+ * 提供真实可用的启动期检查：React 版本一致性、安全配置初始化。
  */
 
 import { SecurityConfigManager } from '../config/securityConfig';
-import { SecureDataTransmissionService } from '../services/secureDataTransmissionService';
-
-/**
- * React Hook规则检查器
- */
-export class ReactHookValidator {
-  private static violations: string[] = [];
-
-  /**
-   * 检查Hook调用是否符合规则
-   */
-  static validateHookUsage(componentName: string, hookName: string, isInComponent: boolean) {
-    if (!isInComponent) {
-      const violation = ` Hook规则违反: ${hookName} 在 ${componentName} 中被调用在组件外部`;
-      this.violations.push(violation);
-      console.error(violation);
-      return false;
-    }
-    return true;
-  }
-
-  /**
-   * 获取所有违规记录
-   */
-  static getViolations(): string[] {
-    return [...this.violations];
-  }
-
-  /**
-   * 清除违规记录
-   */
-  static clearViolations(): void {
-    this.violations = [];
-  }
-}
 
 /**
  * React依赖版本检查器
@@ -115,9 +80,9 @@ export class SecurityInitializationManager {
     }
 
     this.isInitializing = true;
-    
+
     this.initializationPromise = this.performInitialization();
-    
+
     try {
       await this.initializationPromise;
     } finally {
@@ -129,34 +94,15 @@ export class SecurityInitializationManager {
   private static async performInitialization(): Promise<void> {
     try {
       console.log(' 开始安全配置初始化...');
-      
+
       const securityConfig = SecurityConfigManager.getInstance();
       await securityConfig.initialize();
-      
-      // 初始化安全数据传输服务
-      const dataTransmissionService = SecureDataTransmissionService.getInstance();
-      await dataTransmissionService.initialize();
-      
-      console.log(' 安全配置和数据传输服务初始化完成');
+
+      console.log(' 安全配置初始化完成');
     } catch (error) {
       console.error(' 安全配置初始化失败:', error);
-      
-      // 提供降级方案
-      console.log(' 尝试降级初始化...');
-      await this.fallbackInitialization();
-    }
-  }
-
-  private static async fallbackInitialization(): Promise<void> {
-    try {
-      console.log(' 使用默认安全配置降级启动');
-      
-      // 这里设置一个标志，表示使用的是降级配置
-      (window as any).__ADMT_FALLBACK_CONFIG__ = true;
-      
-    } catch (fallbackError) {
-      console.error(' 降级初始化也失败:', fallbackError);
-      throw new Error('安全配置初始化完全失败');
+      // 如实抛出，由调用方决定如何处理，不做无消费者的假降级
+      throw error;
     }
   }
 
@@ -172,48 +118,12 @@ export class SecurityInitializationManager {
    */
   static async waitForInitialization(timeout: number = 10000): Promise<boolean> {
     const startTime = Date.now();
-    
+
     while (!SecurityConfigManager.getInstance().isConfigInitialized() && (Date.now() - startTime) < timeout) {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
-    
+
     return SecurityConfigManager.getInstance().isConfigInitialized();
-  }
-}
-
-/**
- * 安全属性访问与回调工具
- */
-export class SafeExecutionHelper {
-  /**
-   * 安全执行回调函数
-   */
-  static safeExecute<T extends (...args: any[]) => any>(
-    callback: T,
-    args: Parameters<T>,
-    fallback?: ReturnType<T>
-  ): ReturnType<T> | undefined {
-    try {
-      return callback(...args);
-    } catch (error) {
-      console.error('回调执行错误:', error);
-      return fallback;
-    }
-  }
-
-  /**
-   * 修复null属性读取错误
-   */
-  static safePropertyAccess<T>(obj: any, property: string, defaultValue: T): T {
-    try {
-      if (obj && typeof obj === 'object' && property in obj) {
-        return obj[property] ?? defaultValue;
-      }
-      return defaultValue;
-    } catch (error) {
-      console.warn(`安全属性访问失败: ${property}`, error);
-      return defaultValue;
-    }
   }
 }
 
@@ -222,12 +132,11 @@ export class SafeExecutionHelper {
  */
 export class ReactErrorFixer {
   /**
-   * 执行所有修复检查
+   * 执行所有检查
    */
   static async performAllChecks(): Promise<{
     success: boolean;
     results: {
-      hookValidation: boolean;
       versionCheck: boolean;
       securityInit: boolean;
     };
@@ -235,7 +144,6 @@ export class ReactErrorFixer {
   }> {
     const issues: string[] = [];
     const results = {
-      hookValidation: true,
       versionCheck: true,
       securityInit: true
     };
@@ -258,15 +166,8 @@ export class ReactErrorFixer {
         issues.push(`安全配置初始化失败: ${error}`);
       }
 
-      // 3. 检查Hook违规
-      const violations = ReactHookValidator.getViolations();
-      if (violations.length > 0) {
-        results.hookValidation = false;
-        issues.push(...violations);
-      }
+      const success = results.versionCheck && results.securityInit;
 
-      const success = results.hookValidation && results.versionCheck && results.securityInit;
-      
       if (success) {
         console.log(' 所有React错误检查通过');
       } else {
@@ -279,7 +180,6 @@ export class ReactErrorFixer {
       return {
         success: false,
         results: {
-          hookValidation: false,
           versionCheck: false,
           securityInit: false
         },
@@ -293,14 +193,11 @@ export class ReactErrorFixer {
    */
   static async autoFix(): Promise<void> {
     console.log(' 开始自动修复React错误...');
-    
+
     try {
-      // 清除Hook违规记录
-      ReactHookValidator.clearViolations();
-      
       // 确保安全配置初始化
       await SecurityInitializationManager.safeInitialize();
-      
+
       console.log(' 自动修复完成');
     } catch (error) {
       console.error(' 自动修复失败:', error);

@@ -9,6 +9,7 @@ mod downloads;
 mod error;
 mod fastboot;
 mod mcp;
+mod paths;
 mod pty;
 mod root;
 mod sys;
@@ -34,6 +35,8 @@ use crate::commands::{
     check_activation_expiry, verify_command_safety, watch_config_file, watch_fastboot_config_file, write_json_file, parse_local_rom,
     extract_local_partition, parse_online_rom, extract_online_partition,
     is_admin, restart_as_admin, get_autostart_config,
+    detect_flash_device, check_flash_env, launch_flash_tool, flash_cli_run, flash_cli_stop,
+    parse_flash_package, extract_flash_package, parse_flash_script, decrypt_oppo_package,
             get_host_network_info, execute_host_command, yuanbao_search,
 };
 
@@ -72,7 +75,6 @@ use fastboot::command::fastboot_command_runner::{
 };
 use sys::sys_tool_opener::{open_device_manager, open_task_manager};
 use tauri::Manager;
-use tauri_plugin_dialog::DialogExt;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -102,23 +104,20 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            // 当第二个实例启动时，显示提示信息
-            println!("检测到第二个实例尝试启动");
-
-            // 获取主窗口
+            log::info!("[app] 检测到重复启动，唤起主窗口");
             if let Some(window) = app.get_webview_window("main") {
-                // 将主窗口置于前台
+                // 最小化的窗口 show() 不会还原，必须先 unminimize；
+                // 置顶闪现规避 Windows 前台权限限制，窗口已在置顶时跳过以免覆盖用户设置。
+                let was_topmost = window.is_always_on_top().unwrap_or(false);
+                let _ = window.unminimize();
                 let _ = window.show();
+                if !was_topmost {
+                    let _ = window.set_always_on_top(true);
+                }
                 let _ = window.set_focus();
-
-                // 显示提示对话框
-                tauri::async_runtime::spawn(async move {
-                    window
-                        .dialog()
-                        .message("玩机管家已经在运行中，无需重新打开。")
-                        .title("提示")
-                        .show(|_| {});
-                });
+                if !was_topmost {
+                    let _ = window.set_always_on_top(false);
+                }
             }
         }))
         .invoke_handler(tauri::generate_handler![
@@ -169,6 +168,17 @@ pub fn run() {
             get_device_realtime_monitor_data,
             check_device_connection,
             get_device_connection_info,
+            // 深度刷机 Phase 1：检测与环境体检（零写入）
+            detect_flash_device,
+            check_flash_env,
+            launch_flash_tool,
+            flash_cli_run,
+            flash_cli_stop,
+            // 完整线刷包：小米 fastboot 脚本包 / OPPO·一加·realme 加密容器解包
+            parse_flash_package,
+            extract_flash_package,
+            parse_flash_script,
+            decrypt_oppo_package,
             download_apk,
             get_download_size,
             download_file,
@@ -311,6 +321,7 @@ pub fn run() {
             fastboot::command::fastboot_partition::get_fastboot_partitions,
             fastboot::command::fastboot_partition::fastboot_flash_partition,
             fastboot::command::fastboot_partition::fastboot_fetch_partition,
+            fastboot::command::fastboot_partition::extract_partition_via_adb,
             fastboot::command::fastboot_partition::fastboot_erase_partition,
             // MCP 本地服务命令
             mcp::start_mcp_server,

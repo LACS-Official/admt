@@ -145,13 +145,13 @@ const PluginPublishDocsTab: React.FC = () => {
 
         <div className={styles.bulletList}>
           <div className={styles.bulletItem}>
-            <CheckmarkCircle24Filled style={{ color: "#107c41", fontSize: "16px", marginTop: "2px" }} />
+            <CheckmarkCircle24Filled style={{ color: "var(--colorStatusSuccessForeground1)", fontSize: "16px", marginTop: "2px" }} />
             <span>
               <strong>最小特权原则：</strong>仅申请插件核心业务所需的权限，如仅读取设备信息勿申请全量 Fastboot 刷写权限。
             </span>
           </div>
           <div className={styles.bulletItem}>
-            <CheckmarkCircle24Filled style={{ color: "#107c41", fontSize: "16px", marginTop: "2px" }} />
+            <CheckmarkCircle24Filled style={{ color: "var(--colorStatusSuccessForeground1)", fontSize: "16px", marginTop: "2px" }} />
             <span>
               <strong>高危操作二次确认：</strong>涉及擦除数据 (fastboot erase/format)、格机或刷入第三方分区的操作，必须通过 <code>context.ui.showModal</code> 引导用户显式确认。
             </span>

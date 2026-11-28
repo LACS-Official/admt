@@ -589,29 +589,25 @@ fn find_scrcpy_executable() -> Result<String> {
         "scrcpy-linux-v3.3.1"
     };
 
-    // 1. 检查应用程序资源目录（发布版本优先）
-    let exe_dir = std::env::current_exe()
-        .map_err(|e| AdmtError::Io(format!("Failed to get executable directory: {}", e)))?
-        .parent()
-        .ok_or_else(|| AdmtError::Io("Failed to get parent directory".to_string()))?
-        .to_path_buf();
-
-    // 发布版本中，scrcpy资源统一通过 prepare-scrcpy.cjs 解压并放置于 tools/scrcpy
-    let scrcpy_resource_paths = [
-        exe_dir.join(&scrcpy_filename),
-        exe_dir.join("tools").join(&scrcpy_filename),
-        exe_dir.join("tools").join("scrcpy").join(&scrcpy_filename),
-        exe_dir.join("scrcpy").join(&scrcpy_filename),
+    // 1. 检查 Tauri 资源根目录（Windows 与 exe 同级，Linux deb 在 /usr/lib/<name>）
+    //    发布版本中 scrcpy 位于 tools/scrcpy；统一走 paths 模块以覆盖 Linux /usr/lib 布局。
+    let scrcpy_relative_paths = [
+        std::path::PathBuf::from("tools")
+            .join("scrcpy")
+            .join(&scrcpy_filename),
+        std::path::PathBuf::from("tools").join(&scrcpy_filename),
+        std::path::PathBuf::from("scrcpy").join(&scrcpy_filename),
+        std::path::PathBuf::from(scrcpy_filename.as_str()),
     ];
-
-    for scrcpy_path in &scrcpy_resource_paths {
-        if scrcpy_path.exists() {
-            log::info!(
-                "Found scrcpy in resource directory: {}",
-                scrcpy_path.display()
-            );
-            return Ok(scrcpy_path.to_string_lossy().to_string());
-        }
+    if let Some(scrcpy_path) = crate::paths::find_in_roots(
+        &crate::paths::resource_roots(),
+        &scrcpy_relative_paths,
+    ) {
+        log::info!(
+            "Found scrcpy in resource directory: {}",
+            scrcpy_path.display()
+        );
+        return Ok(scrcpy_path.to_string_lossy().to_string());
     }
 
     // 2. 检查项目根目录下的 scrcpy（开发模式）

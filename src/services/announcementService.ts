@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 公告服务
  * 负责获取和管理应用公告
  */
@@ -7,6 +7,7 @@ import { SecurityConfigManager } from '../config/securityConfig';
 import { Announcement, AnnouncementResponse } from '../types/app';
 import { tauriHttpService } from './tauriHttpService';
 import { getSoftwareId } from '../config/api';
+import { logService } from './logService';
 
 export interface AnnouncementQueryParams {
   page?: number;
@@ -24,6 +25,12 @@ export class AnnouncementService {
   private cache: Map<string, { data: AnnouncementResponse; timestamp: number }> = new Map();
   private pendingRequests: Map<string, Promise<AnnouncementResponse>> = new Map();
   private readonly CACHE_TTL = 5 * 60 * 1000; // 5分钟缓存
+
+  // ===== 本地未读检测（公告 API 保持不变，仅本地记录已读状态） =====
+  private static readonly READ_IDS_STORAGE_KEY = 'admt_announcement_read_ids';
+  private static readonly READ_IDS_MAX = 200;
+  /** 仅对最近发布的公告做未读提醒，避免首次启动弹出大量历史公告 */
+  private static readonly UNREAD_PROMPT_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
   private constructor() {
     this.configManager = SecurityConfigManager.getInstance();
@@ -101,9 +108,10 @@ export class AnnouncementService {
         return data;
 
       } catch (error) {
-        console.error(' 获取公告失败:', error);
+        logService.logError('获取公告失败', 'Announcement', error instanceof Error ? error.message : String(error));
+        // 如实返回失败语义，由调用方决定降级行为，不把网络失败伪装成「无公告」
         return {
-          success: true,
+          success: false,
           data: {
             software: { id: this.configManager.getSoftwareId(), name: '玩机管家' },
             announcements: [],
@@ -188,6 +196,71 @@ export class AnnouncementService {
     } catch (error) {
       console.error(' 检查重要公告失败:', error);
       return false;
+    }
+  }
+
+  /**
+   * 读取本地已读公告 ID 列表
+   */
+  public getReadAnnouncementIds(): number[] {
+    try {
+      const raw = localStorage.getItem(AnnouncementService.READ_IDS_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter((id): id is number => typeof id === 'number' && Number.isFinite(id));
+    } catch (error) {
+      logService.logError('读取公告已读状态失败', 'Announcement', error instanceof Error ? error.message : String(error));
+      return [];
+    }
+  }
+
+  /**
+   * 判断公告是否已读
+   */
+  public isAnnouncementRead(id: number): boolean {
+    return this.getReadAnnouncementIds().includes(id);
+  }
+
+  /**
+   * 批量标记公告为已读（本地 localStorage 持久化，上限截断防无限增长）
+   */
+  public markAnnouncementsAsRead(ids: number[]): void {
+    const validIds = ids.filter((id) => Number.isFinite(id));
+    if (validIds.length === 0) return;
+    try {
+      const merged = Array.from(new Set([...this.getReadAnnouncementIds(), ...validIds]));
+      const trimmed = merged.slice(-AnnouncementService.READ_IDS_MAX);
+      localStorage.setItem(AnnouncementService.READ_IDS_STORAGE_KEY, JSON.stringify(trimmed));
+      logService.logDebug(`公告已读状态已保存 (共 ${trimmed.length} 条)`, 'Announcement');
+    } catch (error) {
+      logService.logError('保存公告已读状态失败', 'Announcement', error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /**
+   * 获取未读公告：过滤本地已读与已过期，仅提醒最近发布的公告
+   * 复用现有 getAnnouncements 接口（含缓存与请求合并），不新增网络请求面
+   */
+  public async getUnreadAnnouncements(limit: number = 10): Promise<Announcement[]> {
+    try {
+      const response = await this.getAnnouncements({
+        limit,
+        isPublished: true,
+        sortBy: 'publishedAt',
+        sortOrder: 'desc',
+      });
+      if (!response.success) return [];
+
+      const now = Date.now();
+      return response.data.announcements.filter((announcement) => {
+        if (this.isAnnouncementRead(announcement.id)) return false;
+        if (announcement.expiresAt && new Date(announcement.expiresAt).getTime() < now) return false;
+        return new Date(announcement.publishedAt).getTime() >= now - AnnouncementService.UNREAD_PROMPT_WINDOW_MS;
+      });
+    } catch (error) {
+      logService.logError('获取未读公告失败', 'Announcement', error instanceof Error ? error.message : String(error));
+      return [];
     }
   }
 

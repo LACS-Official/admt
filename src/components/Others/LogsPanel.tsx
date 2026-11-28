@@ -798,7 +798,7 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
             <option value="all">全部分类</option>
             <option value="system">系统</option>
             <option value="device">设备</option>
-            <option value="firmware">固件</option>
+            <option value="firmware">刷写/固件</option>
             <option value="user">用户</option>
             <option value="network">网络</option>
             <option value="security">安全</option>

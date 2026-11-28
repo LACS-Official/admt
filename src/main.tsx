@@ -29,7 +29,7 @@ import { useDeviceStore } from "./stores/deviceStore";
 import { useAIChatStore } from "./stores/aiChatStore";
 
 // 圆角档位由「显示设置 → 圆角风格」驱动，界面所有圆角统一引用这组 CSS 变量。
-// 数值与设置项一致：较小 8px / 适中 14px / 较大 20px（指卡片圆角）。
+// 档位语义：Fluent 小圆角（默认，8px 卡片）/ 标准 14px / iOS 大圆角（24px 卡片）。
 type RadiusLevel = "small" | "medium" | "large";
 
 const RADIUS_PRESETS: Record<
@@ -38,7 +38,7 @@ const RADIUS_PRESETS: Record<
 > = {
   small:  { card: "8px",  panel: "6px",  control: "4px",  fine: "2px", pill: "9999px" },
   medium: { card: "14px", panel: "12px", control: "8px",  fine: "4px", pill: "9999px" },
-  large:  { card: "20px", panel: "16px", control: "12px", fine: "6px", pill: "9999px" },
+  large:  { card: "24px", panel: "20px", control: "12px", fine: "6px", pill: "9999px" },
 };
 
 // 辅助函数：根据十六进制颜色生成品牌色阶 (BrandVariants)
@@ -107,7 +107,7 @@ const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     cornerRadius,
   } = useThemeStore();
 
-  const radius = RADIUS_PRESETS[cornerRadius] ?? RADIUS_PRESETS.medium;
+  const radius = RADIUS_PRESETS[cornerRadius] ?? RADIUS_PRESETS.small;
 
   // 变量写在 documentElement 上，Fluent 的 Portal 弹窗（挂到 body）也能读到。
   React.useEffect(() => {

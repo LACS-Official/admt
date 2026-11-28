@@ -54,6 +54,12 @@ jobs:
       - name: unit tests
         run: npm run test:run
 
+      # 资源目录解析单测：Linux deb 在 /usr/lib/<name>，macOS .app 在 Contents/Resources，
+      # 两者都与 exe 不同级；测试为纯函数，三平台均可跑（macOS 分支在 macOS 上编译验证）
+      - name: Rust path resolver tests
+        if: runner.os == 'Linux' || runner.os == 'macOS'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib paths
+
       - name: prepare platform tools
         run: npm run prepare:tools
 
@@ -74,6 +80,38 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
 
+      # 防回归：Linux deb 的 Package 字段必须合法且为 admt，ADB/Fastboot 必须随包安装并可执行
+      - name: validate Linux deb package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb=$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name '*.deb' -print -quit)
+          test -n "$deb"
+          echo "deb: $deb"
+
+          # 1) control 的 Package 必须是合法 Debian 包名，且固定为 admt
+          #    （中文 productName 会被 heck::AsKebabCase 原样保留，dpkg 直接拒装）
+          pkg=$(dpkg-deb -f "$deb" Package)
+          echo "Package: $pkg"
+          if ! printf '%s' "$pkg" | grep -Eq '^[a-z0-9][a-z0-9+.-]*$'; then
+            echo "::error::Debian 包名不合规（含中文或非法字符）: $pkg"
+            exit 1
+          fi
+          test "$pkg" = "admt"
+          basename "$deb" | grep -Eq '^admt_' || { echo "::error::deb 文件名仍含非法字符"; exit 1; }
+
+          # 2) 工具必须随包安装到 /usr/lib/admt/tools/adb-bin/
+          dpkg-deb -c "$deb" | grep -q 'usr/lib/admt/tools/adb-bin/adb' || { echo "::error::缺少 adb"; exit 1; }
+          dpkg-deb -c "$deb" | grep -q 'usr/lib/admt/tools/adb-bin/fastboot' || { echo "::error::缺少 fastboot"; exit 1; }
+
+          # 3) 解包检查执行位（git 在 Windows 检出会丢 exec 位，prepare:tools 会补 755）
+          verify_dir=$(mktemp -d)
+          dpkg-deb -x "$deb" "$verify_dir"
+          test -x "$verify_dir/usr/lib/admt/tools/adb-bin/adb" || { echo "::error::adb 缺少执行权限"; exit 1; }
+          test -x "$verify_dir/usr/lib/admt/tools/adb-bin/fastboot" || { echo "::error::fastboot 缺少执行权限"; exit 1; }
+          echo "Linux deb 校验通过：包名合规、ADB/Fastboot 就位且可执行"
+
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -81,6 +119,27 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
+
+      # 三平台产物统一 ADMT 前缀、修复 latest.json、生成 MD5 清单供官网同步。
+      - name: normalize asset names and publish checksums
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/normalize-release-assets.mjs "$GITHUB_REF_NAME"
+
+      # 可选：配置了跨仓库 Token 时立即触发官网刷新；否则由官网定时任务在 6 小时内同步。
+      - name: trigger website checksum refresh
+        env:
+          WEBSITE_REPO_TOKEN: ${{ secrets.WEBSITE_REPO_TOKEN }}
+        run: |
+          if [ -z "$WEBSITE_REPO_TOKEN" ]; then
+            echo "WEBSITE_REPO_TOKEN not set; website scheduled sync will pick up the new checksums"
+            exit 0
+          fi
+          curl -sS -X POST \
+            -H "Authorization: Bearer $WEBSITE_REPO_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/LACS-Official/admt-website/actions/workflows/sync-checksums.yml/dispatches \
+            -d '{"ref":"main"}'
 
       # 发版约定：docs/updates/<去掉 v 的版本号>.md 即该版本 Release 正文。
       # 优先取 master 上的文档（兼容先打 tag 后补日志），再回退到 tag commit 自带文档。

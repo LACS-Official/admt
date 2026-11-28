@@ -310,8 +310,12 @@ export class SystemTrayService {
         return;
       }
       
+      // Windows 上最小化的窗口 isVisible() 仍为 true，
+      // 必须把 isMinimized/isFocused 一并纳入判断，否则点托盘会把最小化窗口直接藏掉。
       const isVisible = await this.currentWindow.isVisible();
-      if (isVisible) {
+      const isMinimized = await this.currentWindow.isMinimized();
+      const isFocused = await this.currentWindow.isFocused();
+      if (isVisible && !isMinimized && isFocused) {
         await this.hideWindow();
       } else {
         await this.showWindow();
@@ -331,9 +335,10 @@ export class SystemTrayService {
         throw new Error('无法获取窗口对象');
       }
       
+      // 顺序：先解除最小化再显示，否则最小化窗口回不到前台
+      await this.currentWindow.unminimize();
       await this.currentWindow.show();
       await this.currentWindow.setFocus();
-      await this.currentWindow.unminimize();
       console.log(' 窗口已显示');
     } catch (error) {
       console.error(' 显示窗口失败:', error);

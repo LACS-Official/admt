@@ -1110,13 +1110,6 @@ const AISettingsPanel: React.FC = () => {
                   checked={mcpConfig.allowDeviceCommands}
                   onChange={(_, data) => updateMcpConfig({ allowDeviceCommands: data.checked })}
                 />
-
-                <Switch
-                  size="small"
-                  label="允许文件读写操作"
-                  checked={mcpConfig.allowFileOperations}
-                  onChange={(_, data) => updateMcpConfig({ allowFileOperations: data.checked })}
-                />
               </div>
 
               <Divider />

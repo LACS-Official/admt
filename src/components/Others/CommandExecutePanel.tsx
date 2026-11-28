@@ -131,17 +131,17 @@ const useStyles = makeStyles({
   },
   modeTabActiveFastboot: {
     backgroundColor: "var(--colorNeutralBackground1)",
-    color: "#8b5cf6",
+    color: "var(--colorPalettePurpleForeground2)",
     boxShadow: "0 1px 3px rgba(0, 0, 0, 0.08)",
   },
   modeTabActivePs: {
     backgroundColor: "var(--colorNeutralBackground1)",
-    color: "#0284c7",
+    color: "var(--colorPaletteBlueForeground2)",
     boxShadow: "0 1px 3px rgba(0, 0, 0, 0.08)",
   },
   modeTabActiveCmd: {
     backgroundColor: "var(--colorNeutralBackground1)",
-    color: "#d97706",
+    color: "var(--colorPaletteMarigoldForeground1)",
     boxShadow: "0 1px 3px rgba(0, 0, 0, 0.08)",
   },
   // Device Selector Dropdown Button
@@ -265,7 +265,7 @@ const useStyles = makeStyles({
   },
   searchMarkActive: {
     backgroundColor: "rgba(0, 113, 227, 0.42)",
-    color: "#ffffff",
+    color: "var(--colorNeutralForegroundOnBrand)",
     borderRadius: "var(--admt-radius-fine)",
   },
   // 终端屏幕容器（承载选中复制的浮动按钮定位）
@@ -1300,7 +1300,7 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
               appearance="subtle"
               icon={
                 !isPtyMode && isCopiedOutput ? (
-                  <Checkmark20Regular style={{ color: "#10b981" }} />
+                  <Checkmark20Regular style={{ color: "var(--colorStatusSuccessForeground1)" }} />
                 ) : (
                   <Copy20Regular />
                 )

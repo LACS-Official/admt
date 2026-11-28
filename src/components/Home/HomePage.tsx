@@ -17,6 +17,7 @@ import DeviceRebootCard from "./DeviceRebootCard";
 import MiscellaneousCard from "./MiscellaneousCard";
 import DeviceMonitorCard from "./DeviceMonitorCard";
 import NoDevicePrompt from "./NoDevicePrompt";
+import UnreadAnnouncementPrompt from "./UnreadAnnouncementPrompt";
 
 const useStyles = makeStyles({
   container: {
@@ -267,17 +268,7 @@ const HomePage: React.FC = () => {
             className={mergeClasses(styles.deviceOverviewSection, "card-enter")}
             id="tour-home-overview"
           >
-            <DeviceOverviewCard
-              device={displayDevice}
-              onShowDetails={() => {}}
-              onCopyInfo={() => {
-                setStatusBarMessage({
-                  type: "success",
-                  message: t("status.info_copied"),
-                });
-              }}
-              onCustomize={() => {}}
-            />
+            <DeviceOverviewCard device={displayDevice} />
           </div>
         </div>
       </div>
@@ -372,6 +363,9 @@ const HomePage: React.FC = () => {
           </motion.div>
         </AnimatePresence>
       </div>
+
+      {/* 未读公告自动弹窗（本地已读检测） */}
+      <UnreadAnnouncementPrompt />
     </div>
   );
 };
