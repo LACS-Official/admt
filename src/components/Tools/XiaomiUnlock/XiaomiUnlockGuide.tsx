@@ -11,8 +11,10 @@ import {
 import {
   Info24Regular,
   Warning24Regular,
+  ErrorCircle24Regular,
   LockOpen24Regular,
   Search24Regular,
+  Flash24Regular,
 } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 
@@ -35,6 +37,10 @@ const useStyles = makeStyles({
     borderRadius: "var(--admt-radius-panel)",
     backgroundColor: "var(--colorNeutralBackground3)",
     border: "1px solid var(--colorNeutralStroke2)",
+  },
+  warning: {
+    backgroundColor: "var(--colorPaletteYellowBackground1)",
+    border: "1px solid var(--colorPaletteYellowBorder1)",
   },
   danger: {
     backgroundColor: "var(--colorPaletteRedBackground1)",
@@ -73,40 +79,119 @@ const useStyles = makeStyles({
   },
 });
 
-type Category = "miui_legacy" | "hyperos_v816" | "hyperos_a15";
+type Category =
+  | "official_miui"
+  | "official_community"
+  | "mtk_exploit"
+  | "qualcomm_legacy"
+  | "downgrade_miui"
+  | "sd8_new";
 
-const CATEGORIES: Category[] = ["miui_legacy", "hyperos_v816", "hyperos_a15"];
+type Risk = "low" | "medium" | "high";
 
-const STEPS: Record<Category, string[]> = {
-  miui_legacy: [
-    "unlock.xm_step_backup",
-    "unlock.xm_step_dev",
-    "unlock.xm_step_oem",
-    "unlock.xm_step_bind",
-    "unlock.xm_step_wait_miui",
-    "unlock.xm_step_tool",
-    "unlock.xm_step_confirm",
-  ],
-  hyperos_v816: [
-    "unlock.xm_step_backup",
-    "unlock.xm_step_dev",
-    "unlock.xm_step_oem",
-    "unlock.xm_step_community",
-    "unlock.xm_step_bind",
-    "unlock.xm_step_wait_hyper",
-    "unlock.xm_step_tool",
-    "unlock.xm_step_confirm",
-  ],
-  hyperos_a15: [
-    "unlock.xm_step_backup",
-    "unlock.xm_step_dev",
-    "unlock.xm_step_oem",
-    "unlock.xm_step_a15_qualify",
-    "unlock.xm_step_community",
-    "unlock.xm_step_wait_hyper",
-    "unlock.xm_step_tool",
-    "unlock.xm_step_confirm",
-  ],
+const CATEGORIES: Category[] = [
+  "official_miui",
+  "official_community",
+  "mtk_exploit",
+  "qualcomm_legacy",
+  "downgrade_miui",
+  "sd8_new",
+];
+
+interface CategoryMeta {
+  risk: Risk;
+  official: boolean;
+  steps: string[];
+  toolKey?: string;
+}
+
+const META: Record<Category, CategoryMeta> = {
+  official_miui: {
+    risk: "low",
+    official: true,
+    steps: [
+      "xm_step_backup",
+      "xm_step_dev",
+      "xm_step_oem",
+      "xm_step_bind",
+      "xm_step_wait_miui",
+      "xm_step_tool",
+      "xm_step_confirm",
+    ],
+  },
+  official_community: {
+    risk: "low",
+    official: true,
+    steps: [
+      "xm_step_backup",
+      "xm_step_dev",
+      "xm_step_oem",
+      "xm_step_community",
+      "xm_step_community_quota",
+      "xm_step_bind",
+      "xm_step_wait_hyper",
+      "xm_step_tool",
+      "xm_step_confirm",
+      "xm_step_cn_region",
+    ],
+  },
+  mtk_exploit: {
+    risk: "medium",
+    official: false,
+    toolKey: "xm_tool_mtk",
+    steps: [
+      "xm_step_backup",
+      "xm_step_mtk_chip",
+      "xm_step_mtk_driver",
+      "xm_step_mtk_brom",
+      "xm_step_mtk_client",
+      "xm_step_mtk_reboot",
+      "xm_step_mtk_data",
+    ],
+  },
+  qualcomm_legacy: {
+    risk: "medium",
+    official: false,
+    toolKey: "xm_tool_qc",
+    steps: [
+      "xm_step_backup",
+      "xm_step_qc_model",
+      "xm_step_qc_version",
+      "xm_step_qc_9008",
+      "xm_step_qc_tool",
+      "xm_step_qc_wipe",
+    ],
+  },
+  downgrade_miui: {
+    risk: "high",
+    official: false,
+    toolKey: "xm_tool_downgrade",
+    steps: [
+      "xm_step_backup",
+      "xm_step_downgrade_match",
+      "xm_step_downgrade_9008",
+      "xm_step_downgrade_arb",
+      "xm_step_downgrade_official",
+      "xm_step_downgrade_blacklist",
+    ],
+  },
+  sd8_new: {
+    risk: "high",
+    official: false,
+    steps: [
+      "xm_step_backup",
+      "xm_step_sd8_scope",
+      "xm_step_sd8_exploit",
+      "xm_step_sd8_region",
+      "xm_step_sd8_warn",
+    ],
+  },
+};
+
+const RISK_COLOR: Record<Risk, "success" | "warning" | "danger"> = {
+  low: "success",
+  medium: "warning",
+  high: "danger",
 };
 
 interface XiaomiUnlockGuideProps {
@@ -114,44 +199,84 @@ interface XiaomiUnlockGuideProps {
   onInstallSettings?: () => void;
 }
 
-const XiaomiUnlockGuide: React.FC<XiaomiUnlockGuideProps> = ({ onDetect, onInstallSettings }) => {
+const XiaomiUnlockGuide: React.FC<XiaomiUnlockGuideProps> = ({
+  onDetect,
+  onInstallSettings,
+}) => {
   const styles = useStyles();
   const { t } = useTranslation();
-  const [category, setCategory] = useState<Category>("hyperos_v816");
+  const [category, setCategory] = useState<Category>("official_community");
 
-  const steps = STEPS[category].map((key) => t(key));
-  const hintKey = `unlock.xm_hint_${category}`;
+  const meta = META[category];
+  const steps = meta.steps.map((key) => t(`unlock.${key}`));
+  const hintStyle = `${styles.hint} ${
+    meta.risk === "high"
+      ? styles.danger
+      : meta.risk === "medium"
+        ? styles.warning
+        : ""
+  }`;
+  const hintIcon =
+    meta.risk === "high" ? (
+      <ErrorCircle24Regular
+        style={{ color: "var(--colorPaletteRedForeground1)", flexShrink: 0 }}
+      />
+    ) : meta.risk === "medium" ? (
+      <Warning24Regular
+        style={{ color: "var(--colorPaletteYellowForeground1)", flexShrink: 0 }}
+      />
+    ) : (
+      <Info24Regular
+        style={{ color: "var(--colorNeutralForeground3)", flexShrink: 0 }}
+      />
+    );
 
   return (
     <Card className={styles.card}>
       <div className={styles.content}>
         <div className={styles.hint}>
-          <Info24Regular style={{ color: "var(--colorNeutralForeground3)", flexShrink: 0 }} />
+          <Info24Regular
+            style={{ color: "var(--colorNeutralForeground3)", flexShrink: 0 }}
+          />
           <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>
-            {t("unlock.xm_hint_general", "小米不走通用 fastboot 解锁命令，需要先取得账号资格，再用官方解锁工具完成。")}
+            {t(
+              "unlock.xm_hint_general",
+              "小米解锁分官方资格与第三方强解两条路：前者安全但需等待，后者免账号但有风险。按机型与芯片平台选择。"
+            )}
           </Text>
         </div>
 
         <div className={styles.section}>
           <div className={styles.row}>
-            <Text weight="semibold">{t("unlock.xm_select_category", "按系统版本选择")}</Text>
-            <Badge appearance="tint" color="brand">{t("brand_xiaomi", "小米")}</Badge>
+            <Text weight="semibold">
+              {t("unlock.xm_select_category", "按解锁路径选择")}
+            </Text>
+            <Badge appearance="tint" color="brand">
+              {t("brand_xiaomi", "小米")}
+            </Badge>
           </div>
           <RadioGroup
             value={category}
             onChange={(_, data) => data.value && setCategory(data.value as Category)}
           >
             {CATEGORIES.map((item) => (
-              <Radio key={item} value={item} label={t(`unlock.xm_variant_${item}`, item)} />
+              <Radio
+                key={item}
+                value={item}
+                label={t(`unlock.xm_variant_${item}`, item)}
+              />
             ))}
           </RadioGroup>
-          <div className={`${styles.hint} ${category === "hyperos_a15" ? styles.danger : ""}`}>
-            {category === "hyperos_a15" ? (
-              <Warning24Regular style={{ color: "var(--colorPaletteRedForeground1)", flexShrink: 0 }} />
-            ) : (
-              <Info24Regular style={{ color: "var(--colorNeutralForeground3)", flexShrink: 0 }} />
-            )}
-            <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>{t(hintKey, "")}</Text>
+          <div className={hintStyle}>
+            {hintIcon}
+            <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>
+              {t(`unlock.xm_hint_${category}`, "")}
+            </Text>
+          </div>
+          <div className={styles.row}>
+            <Badge appearance="tint" color={RISK_COLOR[meta.risk]}>
+              {t(`unlock.xm_risk_${meta.risk}`, meta.risk)}
+            </Badge>
           </div>
         </div>
 
@@ -164,6 +289,17 @@ const XiaomiUnlockGuide: React.FC<XiaomiUnlockGuideProps> = ({ onDetect, onInsta
               </li>
             ))}
           </ol>
+          {meta.toolKey && (
+            <div className={styles.hint}>
+              <Flash24Regular
+                style={{ color: "var(--colorNeutralForeground3)", flexShrink: 0 }}
+              />
+              <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>
+                {t("unlock.xm_tool_title", "所需工具（本应用不直接执行底层解锁）")}：
+                {t(`unlock.${meta.toolKey}`, "")}
+              </Text>
+            </div>
+          )}
         </div>
 
         <div className={styles.actions}>
@@ -175,7 +311,7 @@ const XiaomiUnlockGuide: React.FC<XiaomiUnlockGuideProps> = ({ onDetect, onInsta
           >
             {t("unlock.detect_unlock_method", "检测解锁方式")}
           </Button>
-          {category !== "hyperos_a15" && (
+          {meta.official && (
             <Button
               appearance="primary"
               className={styles.pill}
