@@ -3,7 +3,7 @@ import {makeStyles, TabList, Tab} from "@fluentui/react-components";
 import {LockOpen24Regular, Flash24Regular, Layer24Regular, Wrench24Regular} from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { useDeviceStore } from "../../stores/deviceStore";
-import XiaomiUnlockCard from "../Tools/XiaomiUnlockCard";
+import UnlockToolsCard from "../Tools/UnlockToolsCard";
 import UnifiedFlashCard from "../Tools/UnifiedFlashCard";
 import { FastbootPartitionManagerCard } from "./FastbootPartitionManagerCard";
 import DeepFlashPanel from "./DeepFlashPanel";
@@ -177,16 +177,7 @@ const FlashZonePanel: React.FC = () => {
   const { t } = useTranslation();
   const { selectedDevice, devices } = useDeviceStore();
   const [currentView, setCurrentView] = useState<FlashZoneView>("partition-manager");
-  const [showOverlay, setShowOverlay] = useState(false);
   const connectedDevices = devices.filter((d) => d.connected);
-
-  // 检查设备是否处于 Fastboot 或 Fastbootd 模式
-  const isFastbootMode =
-    selectedDevice?.mode === "fastboot" || selectedDevice?.mode === "fastbootd";
-  
-  const triggerOverlay = () => {
-    setShowOverlay(true);
-  };
 
   // Navigation Params Handling
   const navigationParams = useAppStore((state) => state.navigationParams);
@@ -240,7 +231,7 @@ const FlashZonePanel: React.FC = () => {
       case "unified-flash":
         return <UnifiedFlashCard device={deviceToUse} />;
       case "unlock-tools":
-        return <XiaomiUnlockCard device={deviceToUse} />;
+        return <UnlockToolsCard device={deviceToUse} />;
       case "deep-flash":
         return <DeepFlashPanel />;
       default:
