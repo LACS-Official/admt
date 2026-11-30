@@ -1,9 +1,11 @@
 import React, { useState } from "react";
 import {makeStyles, TabList, Tab} from "@fluentui/react-components";
 import { CloudArrowUp24Regular, Flash24Regular } from "@fluentui/react-icons";
+import { useTranslation } from "react-i18next";
 import { DeviceInfo } from "../../types/device";
 import ImageFlashCard from "./ImageFlashCard";
 import XiaomiFlashCard from "./XiaomiFlashCard";
+import OppoFlashCard from "../FlashZone/OppoFlashCard";
 
 const useStyles = makeStyles({
   container: {
@@ -59,13 +61,24 @@ export interface UnifiedFlashCardProps {
   initialMode?: "image" | "package";
 }
 
+type PackageBrand = "xiaomi" | "oppo" | "oneplus" | "realme";
+
+const PACKAGE_BRANDS: { id: PackageBrand; key: string; fallback: string }[] = [
+  { id: "xiaomi", key: "flash.brand_xiaomi", fallback: "小米" },
+  { id: "oppo", key: "flash.brand_oppo", fallback: "OPPO" },
+  { id: "oneplus", key: "flash.brand_oneplus", fallback: "一加" },
+  { id: "realme", key: "flash.brand_realme", fallback: "真我" },
+];
+
 export const UnifiedFlashCard: React.FC<UnifiedFlashCardProps> = ({
   device,
   onFastbootRequired,
   initialMode = "image",
 }) => {
   const styles = useStyles();
+  const { t } = useTranslation();
   const [mode, setMode] = useState<"image" | "package">(initialMode);
+  const [brand, setBrand] = useState<PackageBrand>("xiaomi");
 
   return (
     <div className={styles.container}>
@@ -82,11 +95,27 @@ export const UnifiedFlashCard: React.FC<UnifiedFlashCardProps> = ({
         </Tab>
       </TabList>
 
+      {mode === "package" && (
+        <TabList
+          selectedValue={brand}
+          onTabSelect={(_, data) => setBrand(data.value as PackageBrand)}
+          className={styles.modeTabBar}
+        >
+          {PACKAGE_BRANDS.map((item) => (
+            <Tab key={item.id} value={item.id}>
+              {t(item.key, item.fallback)}
+            </Tab>
+          ))}
+        </TabList>
+      )}
+
       <div className={styles.contentArea}>
         {mode === "image" ? (
           <ImageFlashCard device={device} onFastbootRequired={onFastbootRequired} />
-        ) : (
+        ) : brand === "xiaomi" ? (
           <XiaomiFlashCard device={device} onFastbootRequired={onFastbootRequired} />
+        ) : (
+          <OppoFlashCard brand={brand} />
         )}
       </div>
     </div>
