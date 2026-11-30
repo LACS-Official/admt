@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { DeviceInfo } from "../../types/device";
 import ImageFlashCard from "./ImageFlashCard";
 import XiaomiFlashCard from "./XiaomiFlashCard";
-import OppoFlashCard from "../FlashZone/OppoFlashCard";
+import FastbootFlashCard from "./FastbootFlashCard";
 
 const useStyles = makeStyles({
   container: {
@@ -115,7 +115,7 @@ export const UnifiedFlashCard: React.FC<UnifiedFlashCardProps> = ({
         ) : brand === "xiaomi" ? (
           <XiaomiFlashCard device={device} onFastbootRequired={onFastbootRequired} />
         ) : (
-          <OppoFlashCard brand={brand} />
+          <FastbootFlashCard device={device} brand={brand} onFastbootRequired={onFastbootRequired} />
         )}
       </div>
     </div>
