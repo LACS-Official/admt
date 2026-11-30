@@ -37,6 +37,7 @@ import {
 } from './XiaomiUnlock/utils';
 import { ConfirmDialog, ResultDialog } from './XiaomiUnlock/DialogComponents';
 import { UnlockService } from './XiaomiUnlock/UnlockService';
+import XiaomiUnlockGuide from './XiaomiUnlock/XiaomiUnlockGuide';
 
 // 重构点：保持样式定义不变，确保UI兼容性
 const useStyles = makeStyles({
@@ -310,6 +311,12 @@ const XiaomiUnlockCard: React.FC<XiaomiUnlockCardProps> = ({ device }) => {
       <Card className={styles.card}>
         
         <div className={styles.content}>
+          {/* 机型/系统分类引导 */}
+          <XiaomiUnlockGuide
+            onDetect={() => handleToolClick("detect_unlock_method")}
+            onInstallSettings={() => handleToolClick("install_unlock_settings")}
+          />
+
           {/* 工具列表 */}
           <div className={styles.toolsGrid}>
             {xiaomiTools.map((tool) => (
