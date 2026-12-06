@@ -23,11 +23,18 @@ if (!repo || !token) {
   process.exit(1);
 }
 
-// 各平台的资产模式（含 updater json 与 .sig 签名文件）
+// 各平台的资产模式（含 updater json 与 .sig 签名文件）。
+// 注意 GitHub 上传时会剥掉资产名中的非 ASCII 字符（如 "玩机管家_x.msi" 存为 "_x.msi"），
+// 且 tauri-action 用原始名查重会漏掉这些被改名的旧资产——所以模式一律按后缀匹配，
+// 不锚定前缀；.sig 紧跟安装包扩展名（.msi.sig / .app.tar.gz.sig），避免跨平台误删。
 const PATTERNS = {
-  windows: [/\.(exe|msi|zip)$/i, /^latest\.json(\.sig)?$/i],
-  linux: [/\.(deb|appimage)$/i, /\.appimage\.tar\.gz$/i, /^latest-linux\.json(\.sig)?$/i],
-  macos: [/\.(dmg)$/i, /\.app\.tar\.gz$/i, /^latest-macos\.json(\.sig)?$/i],
+  windows: [/\.(exe|msi|zip)(\.sig)?$/i, /^latest\.json(\.sig)?$/i],
+  linux: [
+    /\.(deb|appimage|rpm)(\.sig)?$/i,
+    /\.appimage\.tar\.gz(\.sig)?$/i,
+    /^latest-linux\.json(\.sig)?$/i,
+  ],
+  macos: [/\.(dmg)(\.sig)?$/i, /\.app\.tar\.gz(\.sig)?$/i, /^latest-macos\.json(\.sig)?$/i],
 };
 const patterns = PATTERNS[platform];
 if (!patterns) {
