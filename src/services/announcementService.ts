@@ -51,21 +51,21 @@ export class AnnouncementService {
 
     // 1. 检查是否有正在进行的相同请求
     if (this.pendingRequests.has(cacheKey)) {
-      console.log(' 公告请求已在进行中，合并请求:', cacheKey);
+      logService.debug('公告请求已在进行中，合并请求', 'Announcement', { cacheKey });
       return this.pendingRequests.get(cacheKey)!;
     }
 
     // 2. 检查缓存
     const cached = this.cache.get(cacheKey);
     if (cached && (Date.now() - cached.timestamp < this.CACHE_TTL)) {
-      console.log(' 使用缓存的公告数据');
+      logService.debug('使用缓存的公告数据', 'Announcement');
       return cached.data;
     }
 
     // 3. 执行新请求
     const requestPromise = (async () => {
       try {
-        console.log(' 开始获取公告列表...', params);
+        logService.debug('开始获取公告列表', 'Announcement', { params });
 
         await this.configManager.initialize();
 
@@ -87,7 +87,7 @@ export class AnnouncementService {
         }
         
         const endpoint = `/app/software/id/${softwareId}/announcements?${queryParams.toString()}`;
-        console.log(' 请求公告API:', endpoint);
+        logService.debug('请求公告 API', 'Announcement', { endpoint });
 
         const response = await tauriHttpService.get<AnnouncementResponse>(endpoint, {
           timeout: 10000,
@@ -102,7 +102,7 @@ export class AnnouncementService {
           throw new Error(`公告API返回错误: ${data.error || '未知错误'}`);
         }
 
-        console.log(' 公告获取成功');
+        logService.debug('公告获取成功', 'Announcement');
         
         this.cache.set(cacheKey, { data, timestamp: Date.now() });
         return data;
@@ -149,7 +149,7 @@ export class AnnouncementService {
 
       return [];
     } catch (error) {
-      console.error(' 获取重要公告失败:', error);
+      logService.error('获取重要公告失败', 'Announcement', error instanceof Error ? error.message : String(error));
       return [];
     }
   }
@@ -171,7 +171,7 @@ export class AnnouncementService {
 
       return [];
     } catch (error) {
-      console.error(' 获取最新公告失败:', error);
+      logService.error('获取最新公告失败', 'Announcement', error instanceof Error ? error.message : String(error));
       return [];
     }
   }
@@ -194,7 +194,7 @@ export class AnnouncementService {
 
       return validAnnouncements.length > 0;
     } catch (error) {
-      console.error(' 检查重要公告失败:', error);
+      logService.error('检查重要公告失败', 'Announcement', error instanceof Error ? error.message : String(error));
       return false;
     }
   }

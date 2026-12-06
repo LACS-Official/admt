@@ -419,6 +419,7 @@ interface McpStoreState {
   updateCustomSkill: (id: string, updates: Partial<AISkillResource>) => void;
   deleteCustomSkill: (id: string) => void;
   updateConfig: (updates: Partial<McpServerConfig>) => void;
+  setDeviceCommandsAllowed: (allowed: boolean) => Promise<void>;
   startServer: () => Promise<boolean>;
   stopServer: () => Promise<boolean>;
   checkServerStatus: () => Promise<void>;
@@ -485,14 +486,32 @@ export const useMcpStore = create<McpStoreState>()(
         }));
       },
 
+      // Tauri 命令按 Rust 参数名读取，必须传 snake_case；同时在服务运行中即时生效
+      setDeviceCommandsAllowed: async (allowed) => {
+        set((state) => ({
+          config: { ...state.config, allowDeviceCommands: allowed },
+        }));
+        if (!get().status.isRunning) return;
+        try {
+          await invoke("set_mcp_device_commands_allowed", { allowed });
+        } catch (e) {
+          logService.logError(
+            "更新 MCP 指令执行权限失败",
+            "MCP",
+            e instanceof Error ? e.message : String(e)
+          );
+        }
+      },
+
       startServer: async () => {
         const { config } = get();
         try {
-          // 调用 Tauri Rust 后端命令，失败时如实上报，不再伪造运行状态
+          // 调用 Tauri Rust 后端命令，失败时如实上报，不再伪造运行状态。
+          // allow_device_commands 为 Rust 侧参数名，旧版传 camelCase 会被静默忽略。
           await invoke("start_mcp_server", {
             port: config.port,
             host: config.host,
-            allowDeviceCommands: config.allowDeviceCommands,
+            allow_device_commands: config.allowDeviceCommands,
           });
         } catch (e) {
           logService.logError(

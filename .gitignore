@@ -98,6 +98,7 @@ temp/
 
 # Build artifacts
 checksums.json
+target-verify/
 
 # Test files and debug files
 test-*.html

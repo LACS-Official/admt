@@ -311,12 +311,14 @@ async fn resolve_serial(explicit_serial: Option<&str>) -> Result<String, String>
         .ok_or_else(|| "未检测到已连接的 Android 设备，请连接手机并开启 USB 调试".to_string())
 }
 
-/// 设备指令执行权限检查：被用户禁用时拒绝所有设备级命令类工具
+/// 指令执行权限检查：被用户禁用时拒绝设备级与宿主级命令类工具。
+/// 注意：该开关必须在每次调用时读取 AtomicBool，不能只在服务启动时读取，
+/// 否则用户在设置里关闭后，已运行的 MCP 服务仍可执行命令。
 fn ensure_device_commands_allowed() -> Result<(), String> {
     if SERVER_STATE.device_commands_allowed.load(Ordering::SeqCst) {
         Ok(())
     } else {
-        Err("设备指令执行已被用户在 ADMT 设置中禁用（允许 ADB 指令执行 = 关）".to_string())
+        Err("指令执行已被用户在 ADMT 设置中禁用（允许 ADB / Fastboot / 本机命令执行 = 关）".to_string())
     }
 }
 
@@ -510,6 +512,8 @@ async fn dispatch_tool_call(name: &str, args: &serde_json::Value) -> Result<Stri
         }
 
         "admt_execute_host_command" => {
+            // 宿主命令比 ADB 更危险，必须同样受「允许指令执行」开关约束
+            ensure_device_commands_allowed()?;
             let command = args.get("command").and_then(|v| v.as_str()).ok_or_else(|| "缺少 command 参数".to_string())?;
             let shell = args.get("shell").and_then(|v| v.as_str()).map(|s| s.to_string());
 
@@ -713,6 +717,14 @@ async fn handle_jsonrpc_request(req_val: serde_json::Value) -> Option<serde_json
     }
 }
 
+/// 运行时更新指令执行权限。前端开关在 MCP 服务已启动时也必须立即生效。
+#[tauri::command]
+pub fn set_mcp_device_commands_allowed(allowed: bool) -> Result<bool, String> {
+    SERVER_STATE.device_commands_allowed.store(allowed, Ordering::SeqCst);
+    log::info!("[MCP] 指令执行权限已更新: {}", allowed);
+    Ok(allowed)
+}
+
 /// 启动 ADMT MCP 本地服务端（标准 MCP 2024-11-05 SSE & HTTP 双协议支持）
 #[tauri::command]
 pub async fn start_mcp_server(
@@ -720,12 +732,22 @@ pub async fn start_mcp_server(
     host: Option<String>,
     allow_device_commands: Option<bool>,
 ) -> Result<McpServerStatus, String> {
-    // 落盘用户权限开关：禁用时拒绝所有设备级命令类 MCP 工具
+    // 落盘用户权限开关：禁用时拒绝所有设备级/宿主级命令类 MCP 工具。
+    // Tauri 按 Rust 参数名反序列化，前端必须传 snake_case 的 allow_device_commands，
+    // 传 camelCase 会被静默忽略并退化成 true（历史 bug）。
     SERVER_STATE
         .device_commands_allowed
         .store(allow_device_commands.unwrap_or(true), Ordering::SeqCst);
     let target_port = port.unwrap_or(39860);
     let target_host = host.unwrap_or_else(|| "127.0.0.1".to_string());
+
+    // 该服务没有鉴权层，绑定到非回环地址等于把设备命令与本机命令开放给局域网。
+    if target_host != "127.0.0.1" && target_host != "localhost" && target_host != "::1" {
+        return Err(format!(
+            "出于安全考虑，MCP 服务仅允许绑定本地回环地址（127.0.0.1 / localhost / ::1），拒绝绑定到 {}",
+            target_host
+        ));
+    }
 
     if SERVER_STATE.is_running.load(Ordering::SeqCst) {
         let current_port = SERVER_STATE.port.load(Ordering::SeqCst);

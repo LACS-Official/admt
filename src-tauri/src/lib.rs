@@ -327,6 +327,7 @@ pub fn run() {
             mcp::start_mcp_server,
             mcp::stop_mcp_server,
             mcp::get_mcp_server_status,
+            mcp::set_mcp_device_commands_allowed,
             // 内置交互式终端（ConPTY 会话）
             pty::pty_create,
             pty::pty_write,

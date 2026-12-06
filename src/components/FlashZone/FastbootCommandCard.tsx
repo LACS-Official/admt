@@ -27,6 +27,8 @@ import {
 import { useDeviceStore } from "../../stores/deviceStore";
 import { useDeviceService } from "../../services/deviceService";
 import { useTranslation } from "react-i18next";
+import { logService } from "../../services/logService";
+import { verifySecurityAction } from "../Common/SecurityVerificationDialog";
 
 const useStyles = makeStyles({
   container: {
@@ -325,17 +327,23 @@ const FastbootCommandCard: React.FC = () => {
     
     if (!cmd.trim() || !selectedDevice) return;
 
+    // 擦除/格式化属于 ProtectedActions.wipeDevice，必须走用户配置的二次验证
+    if (/^(erase|format)\b/i.test(cmd.trim())) {
+      const passed = await verifySecurityAction("wipeDevice", `fastboot ${cmd.trim()}`);
+      if (!passed) {
+        setOutput(`已取消：安全验证未通过，未执行 fastboot ${cmd.trim()}`);
+        return;
+      }
+    }
+
     setIsExecuting(true);
 
     try {
-      console.log(`[FastbootCommandCard] 执行命令: ${cmd}`);
-      console.log(`[FastbootCommandCard] 设备序列号: ${selectedDevice.serial}`);
-      
+      logService.info(`执行命令: ${cmd}`, "FastbootCommandCard", { serial: selectedDevice.serial });
+
       const parts = cmd.trim().split(" ");
       const commandName = parts[0];
       const args = parts.slice(1);
-
-      console.log(`[FastbootCommandCard] 解析命令 - 名称: ${commandName}, 参数:`, args);
 
       const result = await deviceService.executeFastbootCommand(
         selectedDevice.serial,
@@ -344,25 +352,18 @@ const FastbootCommandCard: React.FC = () => {
         30
       );
 
-      console.log(`[FastbootCommandCard] 命令执行结果:`, result);
-
       const timestamp = new Date().toLocaleTimeString();
       const newOutput = `[${timestamp}] $ fastboot -s ${selectedDevice.serial} ${cmd}\n`;
-      
+
       if (result.success) {
-        const outputText = newOutput + result.output + "\n\n";
-        console.log(`[FastbootCommandCard] 设置输出:`, outputText);
-        setOutput(outputText);
+        setOutput(newOutput + result.output + "\n\n");
       } else {
-        const errorText = newOutput + t('fastboot.exec_error', { error: result.error || t('command_panel.exec_failed') }) + "\n\n";
-        console.log(`[FastbootCommandCard] 设置错误输出:`, errorText);
-        setOutput(errorText);
+        setOutput(newOutput + t('fastboot.exec_error', { error: result.error || t('command_panel.exec_failed') }) + "\n\n");
       }
     } catch (error) {
       const timestamp = new Date().toLocaleTimeString();
       const errorText = `[${timestamp}] ` + t('fastboot.exec_error', { error }) + "\n\n";
-      console.error(`[FastbootCommandCard] 捕获异常:`, error);
-      console.error(`[FastbootCommandCard] 设置错误输出:`, errorText);
+      logService.error(`命令执行异常: ${cmd}`, "FastbootCommandCard", { error: String(error) });
       setOutput(errorText);
     } finally {
       setIsExecuting(false);

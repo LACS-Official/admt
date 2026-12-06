@@ -27,6 +27,7 @@ import {
 } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { readDir } from "@tauri-apps/plugin-fs";
 import {
   detectFlashDevice,
   checkFlashEnv,
@@ -405,6 +406,9 @@ const DeepFlashPanel: React.FC = () => {
   const [edlToolPath, setEdlToolPath] = useState("");
   const [edlProgPath, setEdlProgPath] = useState("");
   const [edlXmlDir, setEdlXmlDir] = useState("");
+  // qfil 需要分别指定 rawprogram / patch 清单与镜像目录
+  const [edlRawprogramPath, setEdlRawprogramPath] = useState("");
+  const [edlPatchPath, setEdlPatchPath] = useState("");
   const [edlPartition, setEdlPartition] = useState("");
   const [edlImgPath, setEdlImgPath] = useState("");
   const [cliRunning, setCliRunning] = useState(false);
@@ -440,10 +444,16 @@ const DeepFlashPanel: React.FC = () => {
   const edlArgs = useMemo((): string[] | null => {
     if (edlMode === "reset") return ["reset"];
     if (!edlProgPath) return null;
-    if (edlMode === "rawxml") return edlXmlDir ? ["--loader", edlProgPath, "rawxml", edlXmlDir] : null;
+    // bkerler/edl 的 rawxml 只接受一段 XML 字符串，整包刷写必须用 qfil：
+    // edl --loader <firehose> qfil <rawprogram*.xml> <patch*.xml> <镜像目录>
+    if (edlMode === "rawxml") {
+      return edlXmlDir && edlRawprogramPath && edlPatchPath
+        ? ["--loader", edlProgPath, "qfil", edlRawprogramPath, edlPatchPath, edlXmlDir]
+        : null;
+    }
     if (edlMode === "write") return edlPartition && edlImgPath ? ["--loader", edlProgPath, "w", edlPartition, edlImgPath] : null;
     return edlPartition ? ["--loader", edlProgPath, "e", edlPartition] : null;
-  }, [edlMode, edlProgPath, edlXmlDir, edlPartition, edlImgPath]);
+  }, [edlMode, edlProgPath, edlXmlDir, edlRawprogramPath, edlPatchPath, edlPartition, edlImgPath]);
 
   const handleStartCli = async (toolId: "edl" | "mtk", args: string[], toolPath: string) => {
     if (!args.length || cliRunning) return;
@@ -684,7 +694,7 @@ const DeepFlashPanel: React.FC = () => {
               value={edlModeLabel}
               onOptionSelect={(_, data) => setEdlMode(data.optionValue as WizardMode)}
             >
-              <Option value="rawxml">{t("flash.deep_wizard_mode_rawxml", "整包刷写 (rawprogram XML)")}</Option>
+              <Option value="rawxml">{t("flash.deep_wizard_mode_rawxml", "整包刷写 (qfil / rawprogram XML)")}</Option>
               <Option value="write">{t("flash.deep_wizard_mode_write", "写入单分区镜像")}</Option>
               <Option value="erase">{t("flash.deep_wizard_mode_erase", "擦除分区")}</Option>
               <Option value="reset">{t("flash.deep_wizard_mode_reset", "重启设备")}</Option>
@@ -709,12 +719,76 @@ const DeepFlashPanel: React.FC = () => {
                 icon={<FolderOpen24Regular />}
                 onClick={async () => {
                   const res = await open({ directory: true, multiple: false });
-                  if (res && typeof res === "string") setEdlXmlDir(res);
+                  if (!res || typeof res !== "string") return;
+                  setEdlXmlDir(res);
+                  // 选目录后自动定位 rawprogram*.xml / patch*.xml，减少手工路径输入
+                  try {
+                    const entries = await readDir(res);
+                    const join = (name: string) =>
+                      `${res.replace(/[\\/]+$/, "")}${/^[A-Za-z]:/.test(res) ? "\\" : "/"}${name}`;
+                    const raw = entries.find((e) => /^rawprogram.*\.xml$/i.test(e.name));
+                    const patch = entries.find((e) => /^patch.*\.xml$/i.test(e.name));
+                    if (raw) setEdlRawprogramPath(join(raw.name));
+                    if (patch) setEdlPatchPath(join(patch.name));
+                  } catch (e) {
+                    logService.warn("扫描刷机包目录失败", "deepFlash", { error: String(e) });
+                  }
                 }}
               >
                 {t("flash.deep_wizard_pick", "选择")}
               </Button>
             </div>
+          )}
+
+          {edlMode === "rawxml" && (
+            <>
+              <div className={styles.wizardRow}>
+                <Text size={200} className={styles.wizardField}>
+                  rawprogram
+                </Text>
+                <Input
+                  size="small"
+                  style={{ flex: 1 }}
+                  value={edlRawprogramPath}
+                  onChange={(_, data) => setEdlRawprogramPath(data.value)}
+                  placeholder="rawprogram0.xml"
+                />
+                <Button
+                  size="small"
+                  appearance="secondary"
+                  icon={<FolderOpen24Regular />}
+                  onClick={async () => {
+                    const res = await open({ directory: false, multiple: false, filters: [{ name: "XML", extensions: ["xml"] }] });
+                    if (res && typeof res === "string") setEdlRawprogramPath(res);
+                  }}
+                >
+                  {t("flash.deep_wizard_pick", "选择")}
+                </Button>
+              </div>
+              <div className={styles.wizardRow}>
+                <Text size={200} className={styles.wizardField}>
+                  patch
+                </Text>
+                <Input
+                  size="small"
+                  style={{ flex: 1 }}
+                  value={edlPatchPath}
+                  onChange={(_, data) => setEdlPatchPath(data.value)}
+                  placeholder="patch0.xml"
+                />
+                <Button
+                  size="small"
+                  appearance="secondary"
+                  icon={<FolderOpen24Regular />}
+                  onClick={async () => {
+                    const res = await open({ directory: false, multiple: false, filters: [{ name: "XML", extensions: ["xml"] }] });
+                    if (res && typeof res === "string") setEdlPatchPath(res);
+                  }}
+                >
+                  {t("flash.deep_wizard_pick", "选择")}
+                </Button>
+              </div>
+            </>
           )}
 
           {(edlMode === "write" || edlMode === "erase") && (

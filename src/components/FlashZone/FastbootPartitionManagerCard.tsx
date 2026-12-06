@@ -32,6 +32,7 @@ import { AIImageInspectorModal } from "./AIImageInspectorModal";
 import OperationLogDialog from "../Common/OperationLogDialog";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "../../stores/appStore";
+import { verifySecurityAction } from "../Common/SecurityVerificationDialog";
 
 const useStyles = makeStyles({
   container: {
@@ -891,6 +892,16 @@ export const FastbootPartitionManagerCard: React.FC<
     setBatchEraseDialogOpen(false);
     if (selectedPartitionNames.size === 0) return;
 
+    // 擦除属于 ProtectedActions.wipeDevice，用户在隐私设置里开启密码后必须二次验证
+    const passed = await verifySecurityAction(
+      "wipeDevice",
+      `批量擦除 ${selectedPartitionNames.size} 个分区`
+    );
+    if (!passed) {
+      appendLog(" 已取消批量擦除：安全验证未通过");
+      return;
+    }
+
     openLogDialog(`批量擦除 (${selectedPartitionNames.size})`);
     setIsExecuting(true);
     const list = Array.from(selectedPartitionNames);
@@ -934,6 +945,16 @@ export const FastbootPartitionManagerCard: React.FC<
   const handleEraseConfirm = async () => {
     if (!partitionToErase) return;
     setEraseDialogOpen(false);
+
+    const passed = await verifySecurityAction(
+      "wipeDevice",
+      `擦除分区 [${partitionToErase.name}]`
+    );
+    if (!passed) {
+      appendLog(" 已取消擦除：安全验证未通过");
+      return;
+    }
+
     openLogDialog(`擦除分区 [${partitionToErase.name}]`);
     setIsExecuting(true);
     appendLog(` 正在擦除分区 [${partitionToErase.name}]...`);

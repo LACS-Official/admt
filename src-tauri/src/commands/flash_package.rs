@@ -301,52 +301,127 @@ pub async fn decrypt_oppo_package(
     out_dir: String,
     script_path: Option<String>,
     timeout_secs: Option<u64>,
+    platform: Option<String>,
 ) -> Result<OppoDecryptResult> {
-    let script = if let Some(p) = script_path.filter(|s| !s.trim().is_empty()) {
-        PathBuf::from(p.trim())
+    let package = PathBuf::from(&package_path);
+    let is_ops = package
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("ops"))
+        .unwrap_or(false);
+
+    // bkerler/oppo_decrypt 的真实脚本名（旧代码用的 ofp_qc_download.py/ofp.py/ops.py 均不存在）。
+    // .ofp 需按芯片平台选 qc / mtk；.ops 固定走 opscrypto.py 且需要 decrypt 子命令。
+    let (script, ops_mode) = if let Some(p) = script_path.filter(|s| !s.trim().is_empty()) {
+        (PathBuf::from(p.trim()), is_ops)
+    } else if is_ops {
+        (
+            crate::commands::flash::find_tool(&["opscrypto.py"])
+                .map(PathBuf::from)
+                .ok_or_else(|| crate::error::AdmtError::FileNotFound {
+                    path: "未找到 opscrypto.py，请手动指定 bkerler/oppo_decrypt 仓库中的脚本"
+                        .to_string(),
+                })?,
+            true,
+        )
     } else {
-        crate::commands::flash::find_tool(&["ofp_qc_download.py", "ofp.py", "ops.py"])
-            .map(PathBuf::from)
-            .ok_or_else(|| crate::error::AdmtError::FileNotFound {
-                path: "未找到 oppo_decrypt 解包脚本，请手动指定（bkerler/oppo_decrypt 仓库脚本）"
-                    .to_string(),
-            })?
+        let prefer_mtk = platform
+            .as_deref()
+            .map(|p| p.eq_ignore_ascii_case("mtk"))
+            .unwrap_or_else(|| {
+                // 未指定平台时按文件名/文件头粗判，避免 MTK 包误用高通脚本
+                let name_hint = package_path.to_ascii_lowercase();
+                if name_hint.contains("mtk") || name_hint.contains("mt67") || name_hint.contains("dimensity") {
+                    return true;
+                }
+                std::fs::File::open(&package)
+                    .ok()
+                    .and_then(|mut f| {
+                        use std::io::Read;
+                        let mut buf = [0u8; 4096];
+                        let n = f.read(&mut buf).ok()?;
+                        let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                        Some(head.contains("mtk") || head.contains("mt676") || head.contains("mt683"))
+                    })
+                    .unwrap_or(false)
+            });
+        let script_name = if prefer_mtk { "ofp_mtk_decrypt.py" } else { "ofp_qc_decrypt.py" };
+        (
+            crate::commands::flash::find_tool(&[script_name])
+                .map(PathBuf::from)
+                .ok_or_else(|| crate::error::AdmtError::FileNotFound {
+                    path: format!(
+                        "未找到 {}，请手动指定 bkerler/oppo_decrypt 仓库中的脚本",
+                        script_name
+                    ),
+                })?,
+            false,
+        )
     };
-    let python = crate::commands::flash::find_tool(&["python", "python3"])
+
+    let python = crate::commands::flash::find_tool(&["python3", "python"])
         .map(PathBuf::from)
         .ok_or_else(|| crate::error::AdmtError::FileNotFound {
-            path: "未找到 Python，oppo_decrypt 需要 Python 运行环境".to_string(),
+            path: "未找到 Python，oppo_decrypt 需要 Python 3.8+ 运行环境".to_string(),
         })?;
-    log::info!("[flash-package] 解密解包 {package_path} -> {out_dir}");
 
-    let timeout = std::time::Duration::from_secs(timeout_secs.unwrap_or(600).clamp(30, 3600));
-    let run = tokio::time::timeout(
-        timeout,
-        tokio::process::Command::new(&python)
-            .arg(&script)
-            .arg(&package_path)
-            .arg(&out_dir)
-            .output(),
-    )
-    .await
-    .map_err(|_| crate::error::AdmtError::CommandTimeout {
-        command: format!("python {} {}", script.display(), package_path),
-    })?
-    .map_err(|e| crate::error::AdmtError::CommandFailed {
-        command: format!("python {} {}", script.display(), package_path),
+    std::fs::create_dir_all(&out_dir).map_err(|e| crate::error::AdmtError::CommandFailed {
+        command: format!("mkdir {}", out_dir),
         error: e.to_string(),
     })?;
 
+    let mut cmd = tokio::process::Command::new(&python);
+    cmd.arg(&script);
+    if ops_mode {
+        // 官方用法：python opscrypto.py decrypt <file.ops>，产物固定落在 extract/ 子目录
+        cmd.arg("decrypt").arg(&package_path);
+    } else {
+        // 官方用法：python ofp_qc_decrypt.py <file.ofp> <directory to extract>
+        cmd.arg(&package_path).arg(&out_dir);
+    }
+    // opscrypto.py 在当前工作目录生成 extract/，限定到 out_dir 避免污染应用启动目录
+    cmd.current_dir(&out_dir);
+
+    let command_desc = format!("python {} {}", script.display(), if ops_mode { "decrypt" } else { "" });
+    log::info!("[flash-package] 解密解包 {package_path} -> {out_dir} (ops={ops_mode})");
+
+    let timeout = std::time::Duration::from_secs(timeout_secs.unwrap_or(600).clamp(30, 3600));
+    let run = tokio::time::timeout(timeout, cmd.output())
+        .await
+        .map_err(|_| crate::error::AdmtError::CommandTimeout {
+            command: command_desc.clone(),
+        })?
+        .map_err(|e| crate::error::AdmtError::CommandFailed {
+            command: command_desc.clone(),
+            error: e.to_string(),
+        })?;
+
     if !run.status.success() {
         let err = String::from_utf8_lossy(&run.stderr);
+        let stdout = String::from_utf8_lossy(&run.stdout);
         return Err(crate::error::AdmtError::CommandFailed {
-            command: format!("python {} {}", script.display(), package_path),
-            error: format!("解密解包失败：{}", err.trim()),
+            command: command_desc,
+            error: format!(
+                "解密解包失败：{}",
+                if err.trim().is_empty() { stdout.trim() } else { err.trim() }
+            ),
         });
     }
 
+    // .ops 的产物在 extract/；部分版本仍写回脚本目录，两处都收，避免「解包成功但产物为空」
     let mut files = Vec::new();
     collect_files(Path::new(&out_dir), &mut files);
+    if ops_mode {
+        if let Some(parent) = script.parent() {
+            let script_extract = parent.join("extract");
+            if script_extract.is_dir() && script_extract != Path::new(&out_dir).join("extract") {
+                collect_files(&script_extract, &mut files);
+            }
+        }
+    }
+    files.sort();
+    files.dedup();
+
     let (programmers, rawprogram_xmls, images) = classify_oppo_output(&files);
     log::info!(
         "[flash-package] 解包完成：{} 个文件（programmer {}，rawprogram {}）",

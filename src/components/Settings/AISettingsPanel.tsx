@@ -158,6 +158,7 @@ const AISettingsPanel: React.FC = () => {
     config: mcpConfig,
     status: mcpStatus,
     updateConfig: updateMcpConfig,
+    setDeviceCommandsAllowed,
     startServer: startMcpServer,
     stopServer: stopMcpServer,
   } = useMcpStore();
@@ -1080,7 +1081,7 @@ const AISettingsPanel: React.FC = () => {
                   </div>
                   <Text size={200} style={{ color: "var(--colorNeutralForeground3)", marginTop: "2px" }}>
                     {mcpStatus.isRunning
-                      ? `已监听: http://${mcpConfig.host}:${mcpConfig.port}/sse (挂载 8 项玩机工具)`
+                      ? `已监听: http://${mcpConfig.host}:${mcpConfig.port}/sse (挂载 ${mcpStatus.toolsCount} 项玩机工具)`
                       : "开启后外部 AI 可通过 Model Context Protocol 直接控制 ADB 设备"}
                   </Text>
                 </div>
@@ -1106,9 +1107,9 @@ const AISettingsPanel: React.FC = () => {
 
                 <Switch
                   size="small"
-                  label="允许 ADB 指令执行"
+                  label="允许 ADB / Fastboot / 本机命令执行"
                   checked={mcpConfig.allowDeviceCommands}
-                  onChange={(_, data) => updateMcpConfig({ allowDeviceCommands: data.checked })}
+                  onChange={(_, data) => setDeviceCommandsAllowed(data.checked)}
                 />
               </div>
 
