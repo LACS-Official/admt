@@ -22,6 +22,14 @@ const useStyles = makeStyles({
   card: {
     display: "flex",
     flexDirection: "column",
+    flexShrink: 0,
+    overflow: "visible",
+  },
+  radioGroup: {
+    display: "flex",
+    flexWrap: "wrap",
+    columnGap: "20px",
+    rowGap: "6px",
   },
   content: {
     display: "flex",
@@ -256,6 +264,7 @@ const XiaomiUnlockGuide: React.FC<XiaomiUnlockGuideProps> = ({
             </Badge>
           </div>
           <RadioGroup
+            className={styles.radioGroup}
             value={category}
             onChange={(_, data) => data.value && setCategory(data.value as Category)}
           >
