@@ -203,6 +203,10 @@ mod tests {
         let resources = base.join("ADMT.app/Contents/Resources");
         std::fs::create_dir_all(resources.join("tools/adb-bin")).unwrap();
         std::fs::create_dir_all(resources.join("tools/scrcpy")).unwrap();
+        // 真实 .app 布局中 MacOS 目录必然存在（二进制就在其中）。
+        // 平台差异：Linux/macOS 内核逐组件解析路径，`MacOS/../Resources` 要求 MacOS 真实存在；
+        // Windows 的 Win32 层在调用前词法规范化消除 `..`，无此要求。
+        std::fs::create_dir_all(&macos_dir).unwrap();
         std::fs::write(resources.join("tools/adb-bin/adb"), b"x").unwrap();
         std::fs::write(resources.join("tools/adb-bin/fastboot"), b"x").unwrap();
         std::fs::write(resources.join("tools/scrcpy/scrcpy"), b"x").unwrap();
