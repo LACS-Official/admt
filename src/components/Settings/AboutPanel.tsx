@@ -3,6 +3,7 @@ import { versionManager, useVersionInfo } from '../../utils/versionManager';
 import { admtLogo128 } from "../../assets/icons";
 import { lacsbgIcon } from "../../assets/icons";
 import VersionChecker from "../Common/VersionChecker";
+import ChangelogDialog from "../Common/ChangelogDialog";
 
 import {makeStyles, Text, Card, Button, Dialog, DialogSurface, DialogTitle, DialogBody, DialogContent, DialogActions, Spinner, shorthands, Badge} from "@fluentui/react-components";
 import {Heart24Regular, Code24Regular, Globe24Regular, Person24Regular, ArrowUpload24Regular, BookOpen24Regular, Chat24Regular, Map24Regular, Open20Regular, CheckmarkCircle20Regular} from "@fluentui/react-icons";
@@ -331,6 +332,7 @@ const AboutPanel: React.FC = () => {
   const [isOpenSourceDialogOpen, setIsOpenSourceDialogOpen] = useState(false);
   const [isThanksDialogOpen, setIsThanksDialogOpen] = useState(false);
   const [isDonationDialogOpen, setIsDonationDialogOpen] = useState(false);
+  const [isChangelogOpen, setIsChangelogOpen] = useState(false);
   const { versionInfo, loading: versionLoading } = useVersionInfo();
   const [fullVersionString, setFullVersionString] = useState('v1.5.3');
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
@@ -406,6 +408,15 @@ const AboutPanel: React.FC = () => {
                     disabled={isCheckingUpdate}
                   >
                     {isCheckingUpdate ? t('settings.checking_update') : t('settings.check_update')}
+                  </Button>
+                  <Button
+                    appearance="subtle"
+                    size="small"
+                    className={styles.pillButton}
+                    icon={<BookOpen24Regular />}
+                    onClick={() => setIsChangelogOpen(true)}
+                  >
+                    {t('settings.view_changelog', '查看更新日志')}
                   </Button>
                   <Button
                     appearance="outline"
@@ -618,6 +629,9 @@ const AboutPanel: React.FC = () => {
           </DialogBody>
         </DialogSurface>
       </Dialog>
+
+      {/* 更新日志弹窗 */}
+      <ChangelogDialog open={isChangelogOpen} onOpenChange={setIsChangelogOpen} />
     </div>
   );
 };

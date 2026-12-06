@@ -1,25 +1,26 @@
 {
-  "version": "1.5.7",
-  "buildNumber": 12,
-  "versionName": "1.5.7",
-  "releaseDate": "2026-11-25",
+  "version": "1.5.8",
+  "buildNumber": 13,
+  "versionName": "1.5.8",
+  "releaseDate": "2026-12-06",
   "description": "统一版本管理配置文件",
   "changelog": [
-    "三平台支持：macOS / Linux 桌面版适配，Windows / macOS / Linux 统一构建发布",
-    "应用内自动更新：检查新版本后直接下载安装并自动重启，免去官网手动下载",
-    "无线调试扫码配对闭环：扫码后自动发现、自动配对并连接，无需先插 USB 线",
-    "无线调试弹窗重构：扫码配对 / IP 连接 / 手动配对三标签页，文案精简、单表单聚焦",
-    "使用统计完善 OS 维度，启动即记录运行系统平台",
-    "Web 版历史日志持久化与双端能力对照文档更新",
-    "修复配对信息序列化错误与深色模式硬编码色值"
+    "完整线刷包按品牌选择：小米 / OPPO / 一加 / 真我走 fastboot 品牌化刷写",
+    "解锁工具按品牌与机型分类，小米补齐 MTK / 高通强解与降级路径",
+    "深度刷机 Phase 1：9008 / MTK BROM 检测、环境体检与模式图文引导",
+    "发版资产统一 ADMT 前缀并附 MD5 清单，官网自动展示校验值",
+    "应用内更新日志：关于页可查看历史版本，更新弹窗直接展示本次改动",
+    "默认 Fluent 小圆角，可切换 iOS 大圆角；修复窄窗多处裁切",
+    "MCP 安全开关可运行时控制，日志服务规范化",
+    "Linux deb 包名与资源根解析修复，ADB / scrcpy 路径正常"
   ],
   "environments": {
     "development": {
-      "version": "1.5.7-dev",
+      "version": "1.5.8-dev",
       "enableDebug": true
     },
     "production": {
-      "version": "1.5.7",
+      "version": "1.5.8",
       "enableDebug": false
     }
   },

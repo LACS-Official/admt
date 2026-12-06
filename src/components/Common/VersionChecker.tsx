@@ -6,6 +6,8 @@ import {
   VersionCheckResult,
 } from '../../services/versionService';
 import { useAppStore } from "../../stores/appStore";
+import { getChangelogByVersion, type ChangelogEntry } from "../../services/changelogService";
+import { ChangelogSections } from "./ChangelogDialog";
 import { getVersion } from '@tauri-apps/api/app';
 import {
   Dialog,
@@ -51,6 +53,7 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<VersionCheckResult | null>(null);
+  const [updateChangelog, setUpdateChangelog] = useState<ChangelogEntry | undefined>(undefined);
   const [updateMessage, setUpdateMessage] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<UpdateDownloadProgress | null>(null);
@@ -118,6 +121,8 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
       const result = await checkForUpdates();
       
       if (result.hasUpdate) {
+        // 优先使用打包进应用的更新日志，后端 releaseNotes 为空时也能展示本次改动
+        setUpdateChangelog(getChangelogByVersion(result.currentVersion));
         // 显示更新对话框
         setUpdateInfo(result);
         setUpdateDialogOpen(true);
@@ -293,7 +298,7 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
           setUpdateDialogOpen(data.open);
         }
       }}>
-          <DialogSurface>
+          <DialogSurface style={{ width: '560px', maxWidth: '92vw' }}>
             <DialogBody>
               <DialogTitle>重要更新可用</DialogTitle>
               <DialogContent>
@@ -307,15 +312,21 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
                       <Text weight="semibold">最新版本：</Text>
                       <Text color="brand">{updateInfo.currentVersion}</Text>
                     </div>
-                    <div style={{ 
-                      backgroundColor: 'var(--colorNeutralBackground2)', 
-                      padding: '12px', 
+                    <div style={{
+                      backgroundColor: 'var(--colorNeutralBackground2)',
+                      padding: '12px',
                       borderRadius: 'var(--admt-radius-control)',
-                      marginTop: '8px'
+                      marginTop: '8px',
+                      maxHeight: '220px',
+                      overflowY: 'auto',
                     }}>
-                      <Text size={300} style={{ color: 'var(--colorNeutralForeground2)' }}>
-                        {updateInfo.updateInfo?.updateLog || '请在下载页面查看相关内容'}
-                      </Text>
+                      {updateChangelog ? (
+                        <ChangelogSections entry={updateChangelog} compact />
+                      ) : (
+                        <Text size={300} style={{ color: 'var(--colorNeutralForeground2)' }}>
+                          {updateInfo.updateInfo?.updateLog || '请在下载页面查看相关内容'}
+                        </Text>
+                      )}
                     </div>
                     <Text size={300} style={{ color: 'var(--colorNeutralForeground2)', textAlign: 'center' }}>
                       {isDownloading

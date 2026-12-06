@@ -1,6 +1,6 @@
 {
   "name": "wanjiguanjia-tauri",
-  "version": "1.5.7",
+  "version": "1.5.8",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,14 +18,15 @@
     "prepare:tools": "node scripts/prepare-tools.mjs",
     "version:sync": "node scripts/sync-versions.mjs",
     "version:check": "node scripts/sync-versions.mjs --check",
+    "changelog:generate": "node scripts/generate-changelog.mjs",
     "clean": "rimraf dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "test:run": "vitest run",
-    "prebuild": "npm run clean"
+    "prebuild": "npm run clean && npm run changelog:generate"
   },
   "dependencies": {
-    "@admt/shared": "file:vendor/admt-shared-1.5.7.tgz",
+    "@admt/shared": "file:vendor/admt-shared-1.5.8.tgz",
     "@fluentui/react-components": "^9.54.19",
     "@fluentui/react-icons": "^2.0.258",
     "@tauri-apps/api": "~2.10.0",
