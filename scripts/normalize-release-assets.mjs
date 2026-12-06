@@ -58,6 +58,23 @@ async function jsonRequest(url, options = {}) {
   return res.json();
 }
 
+/**
+ * 按 tag 找 Release。
+ * 注意：GET /releases/tags/{tag} 对 draft 状态的 Release 一律 404（GitHub API 已知行为），
+ * 发版流程中 publish job 在草稿上执行，所以 404 时回退到列表接口按 tag_name 匹配。
+ */
+async function findReleaseByTag(tag) {
+  try {
+    return await jsonRequest(`${api}/repos/${repo}/releases/tags/${tag}`);
+  } catch (err) {
+    const releases = await jsonRequest(`${api}/repos/${repo}/releases?per_page=100`);
+    const match = releases.find((r) => r.tag_name === tag);
+    if (!match) throw err;
+    console.log(`[normalize] /releases/tags/${tag} 404（草稿 Release），已通过列表接口定位`);
+    return match;
+  }
+}
+
 /** Desired asset name: only the leading product token changes. */
 function targetName(name) {
   if (KEEP_NAMES.has(name)) return name;
@@ -133,7 +150,7 @@ async function generateVersionJson(assets) {
 
 async function main() {
   console.log(`[normalize] release ${repo} ${tag}`);
-  let release = await jsonRequest(`${api}/repos/${repo}/releases/tags/${tag}`);
+  let release = await findReleaseByTag(tag);
   let assets = [...release.assets];
   const renameMap = new Map();
 
@@ -160,7 +177,7 @@ async function main() {
 
   // Recompute from the current release state so checksum names are final.
   if (!dryRun && !noRename) {
-    release = await jsonRequest(`${api}/repos/${repo}/releases/tags/${tag}`);
+    release = await findReleaseByTag(tag);
     assets = [...release.assets];
   }
 
@@ -229,7 +246,7 @@ async function main() {
 
   // Regression guard: names + updater URLs must stay valid.
   if (!dryRun) {
-    release = await jsonRequest(`${api}/repos/${repo}/releases/tags/${tag}`);
+    release = await findReleaseByTag(tag);
     const finalAssets = release.assets;
     const bad = finalAssets.filter((a) => !KEEP_NAMES.has(a.name) && !/^ADMT[-_]/.test(a.name));
     if (bad.length > 0) {
