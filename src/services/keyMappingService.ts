@@ -3,6 +3,7 @@ import {
   KeyMappingConfig,
   KeyMappingProfile,
 } from "../types/keyMapping";
+import { logService } from "./logService";
 
 /** 按键映射运行时诊断信息（与后端 get_key_mapping_diagnostics 对应） */
 export interface KeyMappingDiagnostics {
@@ -46,7 +47,7 @@ export class KeyMappingService {
     try {
       return await invoke<boolean>("start_key_mapping", { config });
     } catch (error) {
-      console.error("Failed to start key mapping:", error);
+      logService.error("Failed to start key mapping", "KeyMapping", error);
       throw error;
     }
   }
@@ -58,7 +59,7 @@ export class KeyMappingService {
     try {
       return await invoke<boolean>("stop_key_mapping");
     } catch (error) {
-      console.error("Failed to stop key mapping:", error);
+      logService.error("Failed to stop key mapping", "KeyMapping", error);
       throw error;
     }
   }
@@ -70,7 +71,7 @@ export class KeyMappingService {
     try {
       return await invoke<boolean>("inject_key_mapping_event", { key, isDown });
     } catch (error) {
-      console.error("Failed to inject key mapping event:", error);
+      logService.error("Failed to inject key mapping event", "KeyMapping", error);
       return false;
     }
   }
@@ -82,7 +83,7 @@ export class KeyMappingService {
     try {
       return await invoke<KeyMappingDiagnostics>("get_key_mapping_diagnostics");
     } catch (error) {
-      console.error("Failed to query key mapping diagnostics:", error);
+      logService.error("Failed to query key mapping diagnostics", "KeyMapping", error);
       return null;
     }
   }
@@ -94,7 +95,7 @@ export class KeyMappingService {
     try {
       return await invoke<boolean>("is_key_mapping_active");
     } catch (error) {
-      console.error("Failed to query key mapping active status:", error);
+      logService.error("Failed to query key mapping active status", "KeyMapping", error);
       return false;
     }
   }
@@ -106,7 +107,7 @@ export class KeyMappingService {
     try {
       return await invoke<KeyMappingProfile[]>("get_key_mapping_profiles");
     } catch (error) {
-      console.error("Failed to load key mapping profiles:", error);
+      logService.error("Failed to load key mapping profiles", "KeyMapping", error);
       return [];
     }
   }
@@ -120,7 +121,7 @@ export class KeyMappingService {
     try {
       return await invoke<boolean>("save_key_mapping_profile", { profile });
     } catch (error) {
-      console.error("Failed to save key mapping profile:", error);
+      logService.error("Failed to save key mapping profile", "KeyMapping", error);
       throw error;
     }
   }
@@ -132,7 +133,7 @@ export class KeyMappingService {
     try {
       return await invoke<boolean>("delete_key_mapping_profile", { id });
     } catch (error) {
-      console.error("Failed to delete key mapping profile:", error);
+      logService.error("Failed to delete key mapping profile", "KeyMapping", error);
       throw error;
     }
   }
@@ -162,7 +163,7 @@ export class KeyMappingService {
         orientation,
       });
     } catch (error) {
-      console.error("Failed to simulate touch:", error);
+      logService.error("Failed to simulate touch", "KeyMapping", error);
       return false;
     }
   }
@@ -173,7 +174,7 @@ export class KeyMappingService {
     try {
       return await invoke<string>("capture_device_screen", { deviceSerial });
     } catch (error) {
-      console.error("Failed to capture device screen:", error);
+      logService.error("Failed to capture device screen", "KeyMapping", error);
       throw error;
     }
   }
