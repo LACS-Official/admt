@@ -174,7 +174,7 @@
     "extended_features": "扩展功能",
     "settings": "软件设置",
     "control_center": "控制中心",
-    "companion": "互联"
+    "companion": "设备互联中心"
   },
   "status": {
     "device_detected_single": "已检测到 1 台设备",
@@ -2150,35 +2150,28 @@
     "diag_app_only": "仅应用窗口内可用"
   },
   "companion": {
-    "title": "设备互联",
-    "subtitle": "与玩机管家安卓端（ADMTCompanion）互联：剪贴板互通、文件快传、通知流转",
-    "refresh_status": "刷新状态",
-    "connection_center": "连接中心",
-    "not_installed": "未检测到安卓端应用（{{pkg}}），请先在手机上安装玩机管家安卓版。",
-    "recheck": "重新检测",
-    "app_installed": "安卓端已安装",
-    "app_checking": "检测中",
-    "bound": "已绑定",
-    "not_bound": "未绑定",
-    "click_to_launch": "点击在手机上打开对应工具",
-    "service_off": "未开启",
-    "services": {
-      "clipboard": "剪贴板同步",
-      "files": "文件快传",
-      "notify": "通知流转"
-    },
-    "pin_placeholder": "6 位验证码",
+    "window_title": "设备互联中心",
+    "window_hint": "与手机连接同一局域网后，即可使用剪贴板互通、文件快传与通知流转。",
+    "connect_title": "设备连接",
+    "status_connected": "已连接 {{ip}}",
+    "status_connecting": "待配对",
+    "status_disconnected": "未连接",
+    "scan": "扫描设备",
+    "scanning": "扫描中...",
+    "no_device_found": "未发现设备，请确认手机端服务已开启且与电脑在同一局域网",
+    "pair_code_placeholder": "输入 6 位配对码",
+    "binding": "绑定中...",
     "bind": "绑定",
+    "bind_hint": "在手机端工具页开启服务后，将显示的 6 位配对码填入上方绑定。配对走挑战应答，配对码不会在网络上明文传输。",
+    "back_to_list": "返回设备列表",
     "unbind": "解除绑定",
-    "bind_hint": "在手机端工具页开启服务后，把页面上的 6 位验证码填到左侧绑定。绑定走挑战应答，验证码不会在网络上明文传输。",
-    "no_device": "暂未连接设备",
-    "no_device_hint": "请先通过 USB 连接 Android 设备，互联功能依赖 ADB 端口转发。",
-    "need_connect": "请先完成连接并绑定",
+    "brand_title": "设备互联中心",
+    "brand_subtitle": "剪贴板 · 快传 · 通知",
+    "need_connect": "请先连接并绑定",
+    "service_off": "未开启",
     "msg_bind_success": "互联绑定成功",
-    "err_bind_failed": "绑定失败，请核对验证码",
+    "err_bind_failed": "绑定失败，请核对配对码",
     "err_network": "网络错误，请确认手机端服务已开启",
-    "msg_tool_launched": "已在手机上打开对应工具，请开启服务开关",
-    "err_launch_failed": "启动手机端工具失败",
     "msg_bind_reset": "已解除绑定",
     "err_unauthorized": "未授权，请重新绑定",
     "clipboard_from_phone": "手机最新剪贴板",
@@ -2215,7 +2208,12 @@
     "notify_untitled": "（无标题）",
     "notify_hint": "需要手机端开启「通知流转」并授予通知读取权限；验证码类通知会实时展示。",
     "msg_notify_new": "收到 {{count}} 条新通知",
-    "err_notify_list": "拉取手机通知失败"
+    "err_notify_list": "拉取手机通知失败",
+    "services": {
+      "clipboard": "剪贴板",
+      "files": "文件快传",
+      "notify": "通知流转"
+    }
   },
   "rescue": {
     "title": "救砖向导",

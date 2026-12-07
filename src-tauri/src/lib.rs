@@ -38,6 +38,7 @@ use crate::commands::{
     detect_flash_device, check_flash_env, launch_flash_tool, flash_cli_run, flash_cli_stop,
     parse_flash_package, extract_flash_package, parse_flash_script, decrypt_oppo_package,
             get_host_network_info, execute_host_command, yuanbao_search,
+    discover_companion_devices, toggle_companion_window,
 };
 
 use crate::adb::app::app_management::*;
@@ -138,6 +139,8 @@ pub fn run() {
             verify_command_safety,
             read_chat_text_file,
             yuanbao_search,
+            discover_companion_devices,
+            toggle_companion_window,
             execute_fastboot_command,
             execute_fastboot_command_with_path,
             switch_ab_partition,

@@ -7,7 +7,8 @@
     "command-line",
     "logs",
     "device-selection",
-    "ai-chat"
+    "ai-chat",
+    "companion"
   ],
   "permissions": [
     "autostart:allow-enable",
@@ -96,7 +97,8 @@
         { "url": "https://gcore.jsdelivr.net/*" },
         { "url": "https://raw.githubusercontent.com/*" },
         { "url": "http://localhost:*" },
-        { "url": "http://127.0.0.1:*" }
+        { "url": "http://127.0.0.1:*" },
+        { "url": "http://*:*" }
       ]
     },
     "log:default"

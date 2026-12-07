@@ -174,7 +174,7 @@
     "extended_features": "擴充功能",
     "settings": "軟體設定",
     "control_center": "控制中心",
-    "companion": "互聯"
+    "companion": "裝置互聯中心"
   },
   "status": {
     "device_detected_single": "已檢測到 1 台設備",
@@ -2150,35 +2150,28 @@
     "diag_app_only": "僅應用程式視窗內可用"
   },
   "companion": {
-    "title": "裝置互聯",
-    "subtitle": "與玩機管家安卓端（ADMTCompanion）互聯：剪貼簿互通、檔案快傳、通知流轉",
-    "refresh_status": "重新整理狀態",
-    "connection_center": "連線中心",
-    "not_installed": "未偵測到安卓端應用（{{pkg}}），請先在手機安裝玩機管家安卓版。",
-    "recheck": "重新偵測",
-    "app_installed": "安卓端已安裝",
-    "app_checking": "偵測中",
-    "bound": "已綁定",
-    "not_bound": "未綁定",
-    "click_to_launch": "點擊在手機開啟對應工具",
-    "service_off": "未開啟",
-    "services": {
-      "clipboard": "剪貼簿同步",
-      "files": "檔案快傳",
-      "notify": "通知流轉"
-    },
-    "pin_placeholder": "6 位驗證碼",
+    "window_title": "裝置互聯中心",
+    "window_hint": "與手機連接同一區網後，即可使用剪貼簿互通、檔案快傳與通知流轉。",
+    "connect_title": "裝置連接",
+    "status_connected": "已連接 {{ip}}",
+    "status_connecting": "待配對",
+    "status_disconnected": "未連接",
+    "scan": "掃描裝置",
+    "scanning": "掃描中...",
+    "no_device_found": "未發現裝置，請確認手機端服務已開啟且與電腦在同一區網",
+    "pair_code_placeholder": "輸入 6 位配對碼",
+    "binding": "綁定中...",
     "bind": "綁定",
+    "bind_hint": "在手機端工具頁開啟服務後，將顯示的 6 位配對碼填入上方綁定。配對走挑戰應答，配對碼不會在網路上明文傳輸。",
+    "back_to_list": "返回裝置清單",
     "unbind": "解除綁定",
-    "bind_hint": "在手機端工具頁開啟服務後，把頁面上的 6 位驗證碼填入左側綁定。綁定走挑戰應答，驗證碼不會在網路上明文傳輸。",
-    "no_device": "暫未連接裝置",
-    "no_device_hint": "請先透過 USB 連接 Android 裝置，互聯功能依賴 ADB 埠轉發。",
-    "need_connect": "請先完成連線並綁定",
+    "brand_title": "裝置互聯中心",
+    "brand_subtitle": "剪貼簿 · 快傳 · 通知",
+    "need_connect": "請先連接並綁定",
+    "service_off": "未開啟",
     "msg_bind_success": "互聯綁定成功",
-    "err_bind_failed": "綁定失敗，請核對驗證碼",
+    "err_bind_failed": "綁定失敗，請核對配對碼",
     "err_network": "網路錯誤，請確認手機端服務已開啟",
-    "msg_tool_launched": "已在手機開啟對應工具，請開啟服務開關",
-    "err_launch_failed": "啟動手機端工具失敗",
     "msg_bind_reset": "已解除綁定",
     "err_unauthorized": "未授權，請重新綁定",
     "clipboard_from_phone": "手機最新剪貼簿",
@@ -2215,7 +2208,12 @@
     "notify_untitled": "（無標題）",
     "notify_hint": "需要手機端開啟「通知流轉」並授予通知讀取權限；驗證碼類通知會即時顯示。",
     "msg_notify_new": "收到 {{count}} 條新通知",
-    "err_notify_list": "拉取手機通知失敗"
+    "err_notify_list": "拉取手機通知失敗",
+    "services": {
+      "clipboard": "剪貼簿",
+      "files": "檔案快傳",
+      "notify": "通知流轉"
+    }
   },
   "rescue": {
     "title": "救磚嚮導",

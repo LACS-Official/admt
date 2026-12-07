@@ -25,6 +25,7 @@ const CommandLineWindow = React.lazy(() => import("./components/Console/CommandL
 const LogsWindow = React.lazy(() => import("./components/Console/LogsWindow"));
 const AIChatWindow = React.lazy(() => import("./components/Console/AIChatWindow"));
 const DeviceSelectionWindow = React.lazy(() => import("./components/MainContent/DeviceSelectionWindow"));
+const CompanionWindow = React.lazy(() => import("./components/Companion/CompanionWindow"));
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useDeviceStore } from "./stores/deviceStore";
 import { useAIChatStore } from "./stores/aiChatStore";
@@ -315,6 +316,16 @@ function DeviceSelectionWindowWithTheme() {
   );
 }
 
+function CompanionWindowWithTheme() {
+  return (
+    <ThemeProvider>
+      <React.Suspense fallback={null}>
+        <CompanionWindow />
+      </React.Suspense>
+    </ThemeProvider>
+  );
+}
+
 function Root() {
   const [label, setLabel] = useState<string | null>(null);
 
@@ -350,6 +361,7 @@ function Root() {
   if (label === "logs") return <LogsWindowWithTheme />;
   if (label === "ai-chat") return <AIChatWindowWithTheme />;
   if (label === "device-selection") return <DeviceSelectionWindowWithTheme />;
+  if (label === "companion") return <CompanionWindowWithTheme />;
 
   return <AppWithTheme />;
 }

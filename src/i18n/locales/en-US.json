@@ -174,7 +174,7 @@
     "extended_features": "Extended Features",
     "settings": "Settings",
     "control_center": "Control Center",
-    "companion": "Companion"
+    "companion": "Device Interconnect"
   },
   "status": {
     "device_detected_single": "1 device detected",
@@ -2150,35 +2150,28 @@
     "diag_app_only": "App window only"
   },
   "companion": {
-    "title": "Device Companion",
-    "subtitle": "Connect with ADMTCompanion on Android: clipboard, file transfer, notification bridge",
-    "refresh_status": "Refresh status",
-    "connection_center": "Connection center",
-    "not_installed": "Companion app ({{pkg}}) not found. Please install ADMT Companion on the phone first.",
-    "recheck": "Recheck",
-    "app_installed": "App installed",
-    "app_checking": "Checking",
-    "bound": "Bound",
-    "not_bound": "Not bound",
-    "click_to_launch": "Click to open the tool on the phone",
-    "service_off": "off",
-    "services": {
-      "clipboard": "Clipboard sync",
-      "files": "File transfer",
-      "notify": "Notification bridge"
-    },
-    "pin_placeholder": "6-digit code",
+    "window_title": "Device Interconnect",
+    "window_hint": "Connect the phone to the same LAN to use clipboard sync, file transfer and notification bridge.",
+    "connect_title": "Device connection",
+    "status_connected": "Connected to {{ip}}",
+    "status_connecting": "Awaiting pairing",
+    "status_disconnected": "Not connected",
+    "scan": "Scan devices",
+    "scanning": "Scanning...",
+    "no_device_found": "No device found. Make sure the phone service is on and both devices are on the same LAN",
+    "pair_code_placeholder": "Enter 6-digit pairing code",
+    "binding": "Binding...",
     "bind": "Bind",
+    "bind_hint": "Turn on the service in the phone tool page, then enter the 6-digit pairing code shown there. Binding uses challenge-response; the code never travels in plaintext.",
+    "back_to_list": "Back to device list",
     "unbind": "Unbind",
-    "bind_hint": "Turn on the service in the phone tool page, then enter the 6-digit code shown there. Binding uses challenge-response; the code never travels in plaintext.",
-    "no_device": "No device connected",
-    "no_device_hint": "Connect an Android device via USB first; companion features rely on ADB port forwarding.",
+    "brand_title": "Device Interconnect",
+    "brand_subtitle": "Clipboard · Transfer · Notifications",
     "need_connect": "Connect and bind first",
+    "service_off": "off",
     "msg_bind_success": "Bound successfully",
-    "err_bind_failed": "Binding failed, please check the code",
+    "err_bind_failed": "Binding failed, please check the pairing code",
     "err_network": "Network error, make sure the phone service is running",
-    "msg_tool_launched": "Tool opened on phone, please enable its service switch",
-    "err_launch_failed": "Failed to launch the phone tool",
     "msg_bind_reset": "Unbound",
     "err_unauthorized": "Unauthorized, please bind again",
     "clipboard_from_phone": "Phone clipboard",
@@ -2215,7 +2208,12 @@
     "notify_untitled": "(untitled)",
     "notify_hint": "Requires the phone notification bridge service and notification access. Verification codes show up live.",
     "msg_notify_new": "{{count}} new notification(s)",
-    "err_notify_list": "Failed to fetch notifications"
+    "err_notify_list": "Failed to fetch notifications",
+    "services": {
+      "clipboard": "Clipboard",
+      "files": "File transfer",
+      "notify": "Notifications"
+    }
   },
   "rescue": {
     "title": "Rescue wizard",

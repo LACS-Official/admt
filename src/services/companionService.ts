@@ -1,21 +1,23 @@
 import { invoke } from "@tauri-apps/api/core";
+import { fetch } from "@tauri-apps/plugin-http";
 import { readFile, writeFile, mkdir, exists } from "@tauri-apps/plugin-fs";
 import { documentDir, join } from "@tauri-apps/api/path";
 import { logService } from "./logService";
-import { deviceService } from "./deviceService";
-import type { CommandResult } from "../types/device";
 
-/** ADMTCompanion（玩机管家安卓端）互联协议。
+/** 设备互联中心（局域网直连版）协议。
  *
- * 手机端每个工具内置一个 HTTP ServerSocket，桌面端通过 `adb forward` 把端口转到
- * 127.0.0.1 后访问。鉴权（PcConnectAuthManager）：
- *  1. GET /api/auth_challenge -> { challenge, ts }（PIN 永不上网络）
+ * 桌面端与手机端 ADMTCompanion（玩机管家安卓端）在同一局域网，手机端每个工具
+ * 内置一个 HTTP ServerSocket（剪贴板 8989 / 快传 8888 / 通知 9091）。
+ * 桌面端通过 `discover_companion_devices` 扫描发现设备后直连 `http://<ip>:<port>`。
+ *
+ * 鉴权（PcConnectAuthManager，挑战应答，配对码不上网络）：
+ *  1. GET /api/auth_challenge -> { success, challenge, ts }
  *  2. proof = hex(HMAC-SHA256(SHA-256("admt-pin|" + pin), challenge))
- *  3. POST /api/auth_bind { challenge, proof } -> { token }
- * 之后请求带 Cookie admt_auth_token / query token= / 或 HMAC 签名头：
+ *  3. POST /api/auth_bind { challenge, proof } -> { success, token }
+ * 之后请求带 HMAC 签名头：
  *  key = SHA-256("admt-companion|" + token)
  *  sig = hex(HMAC-SHA256(key, ts + "." + nonce + "." + path))
- *  请求头：X-Admt-Auth / X-Admt-Ts / X-Admt-Nonce / X-Admt-Sig
+ *  请求头：X-Admt-Auth / X-Admt-Ts / X-Admt-Nonce / X-Admt-Sig（并附 Cookie 兜底）
  */
 
 export const COMPANION_PACKAGE = "admtapk.lacs.cc";
@@ -25,19 +27,15 @@ export type CompanionServiceId = "clipboard" | "files" | "notify";
 export interface CompanionServiceDef {
   id: CompanionServiceId;
   /** 手机端 ServerSocket 端口 */
-  remotePort: number;
-  /** 本地 adb forward 端口（固定值，避免冲突） */
-  localPort: number;
-  /** am start --ei target_screen，见 AppRoutes.OVERLAY_IDS */
-  screenId: number;
+  port: number;
   /** i18n key（companion.services.<key>） */
   labelKey: string;
 }
 
 export const COMPANION_SERVICES: Record<CompanionServiceId, CompanionServiceDef> = {
-  clipboard: { id: "clipboard", remotePort: 8989, localPort: 18989, screenId: 71, labelKey: "clipboard" },
-  files: { id: "files", remotePort: 8888, localPort: 18888, screenId: 72, labelKey: "files" },
-  notify: { id: "notify", remotePort: 9091, localPort: 19091, screenId: 74, labelKey: "notify" },
+  clipboard: { id: "clipboard", port: 8989, labelKey: "clipboard" },
+  files: { id: "files", port: 8888, labelKey: "files" },
+  notify: { id: "notify", port: 9091, labelKey: "notify" },
 };
 
 export const COMPANION_SERVICE_LIST: CompanionServiceDef[] = [
@@ -45,6 +43,11 @@ export const COMPANION_SERVICE_LIST: CompanionServiceDef[] = [
   COMPANION_SERVICES.files,
   COMPANION_SERVICES.notify,
 ];
+
+export interface DiscoveredDevice {
+  ip: string;
+  ports: number[];
+}
 
 export interface CompanionSharedFile {
   id: string;
@@ -122,52 +125,69 @@ function randomNonceHex(): string {
   return toHex(bytes);
 }
 
-// ---------- Token 持久化（按设备序列号隔离） ----------
+// ---------- Token 持久化（按设备 IP + 服务隔离） ----------
 
 const TOKEN_PREFIX = "admt_companion_token_";
 
-function tokenKey(serial: string, id: CompanionServiceId): string {
-  return `${TOKEN_PREFIX}${serial}_${id}`;
+function tokenKey(host: string, id: CompanionServiceId): string {
+  return `${TOKEN_PREFIX}${host}_${id}`;
 }
 
-export function loadToken(serial: string, id: CompanionServiceId): string | null {
+export function loadToken(host: string, id: CompanionServiceId): string | null {
   try {
-    return localStorage.getItem(tokenKey(serial, id));
+    return localStorage.getItem(tokenKey(host, id));
   } catch {
     return null;
   }
 }
 
-export function saveToken(serial: string, id: CompanionServiceId, token: string): void {
+export function saveToken(host: string, id: CompanionServiceId, token: string): void {
   try {
-    localStorage.setItem(tokenKey(serial, id), token);
+    localStorage.setItem(tokenKey(host, id), token);
   } catch (error) {
     logService.warn("保存互联 token 失败", "companionService", error);
   }
 }
 
-export function clearToken(serial: string, id: CompanionServiceId): void {
+export function clearToken(host: string, id: CompanionServiceId): void {
   try {
-    localStorage.removeItem(tokenKey(serial, id));
+    localStorage.removeItem(tokenKey(host, id));
   } catch {
     /* 忽略 */
   }
 }
 
-// ---------- HTTP 基础 ----------
+export function clearAllTokens(host: string): void {
+  for (const def of COMPANION_SERVICE_LIST) {
+    clearToken(host, def.id);
+  }
+}
+
+// ---------- 目标主机（局域网 IP） ----------
+
+let currentHost = "";
+
+export function setCompanionHost(ip: string): void {
+  currentHost = ip;
+}
+
+export function getCompanionHost(): string {
+  return currentHost;
+}
 
 function serviceUrl(id: CompanionServiceId, path: string): string {
-  return `http://127.0.0.1:${COMPANION_SERVICES[id].localPort}${path}`;
+  return `http://${currentHost}:${COMPANION_SERVICES[id].port}${path}`;
 }
+
+// ---------- HTTP 基础（plugin-http 绕过 WebView CORS） ----------
 
 async function requestWithAuth(
   id: CompanionServiceId,
   method: string,
   path: string,
-  options: { body?: BodyInit; headers?: Record<string, string>; token?: string | null; raw?: boolean } = {}
+  options: { body?: BodyInit | Uint8Array; headers?: Record<string, string>; token?: string | null } = {}
 ): Promise<Response> {
-  const serial = currentSerial;
-  const token = options.token !== undefined ? options.token : serial ? loadToken(serial, id) : null;
+  const token = options.token !== undefined ? options.token : loadToken(currentHost, id);
   const headers: Record<string, string> = { ...(options.headers || {}) };
   if (token) {
     const ts = Math.floor(Date.now() / 1000).toString();
@@ -183,89 +203,53 @@ async function requestWithAuth(
     method,
     headers,
     body: options.body,
-  });
+  } as RequestInit);
 }
 
-/** 记录当前设备序列号，供请求签名取 token 用 */
-let currentSerial = "";
+// ---------- 发现 / 探测 / 配对 ----------
 
-export function setCompanionDevice(serial: string): void {
-  currentSerial = serial;
+/** 局域网扫描发现 ADMTCompanion 设备（Rust 端口扫描 + 握手确认） */
+export async function discoverCompanionDevices(): Promise<DiscoveredDevice[]> {
+  return invoke<DiscoveredDevice[]>("discover_companion_devices");
 }
 
-// ---------- 设备侧：检测 / 启动 / 端口转发 ----------
+/** 显示 / 隐藏「设备互联中心」悬浮窗，返回是否可见 */
+export async function toggleCompanionWindow(): Promise<boolean> {
+  return invoke<boolean>("toggle_companion_window");
+}
 
-export async function isCompanionInstalled(serial: string): Promise<boolean> {
+/** 探测某服务是否已开（手机端 toggleService 打开 ServerSocket 才响应） */
+export async function probeCompanionService(
+  id: CompanionServiceId,
+  host: string = currentHost
+): Promise<boolean> {
+  if (!host) return false;
   try {
-    const result: CommandResult = await deviceService.executeAdbCommand(serial, "shell", [
-      "pm",
-      "path",
-      COMPANION_PACKAGE,
-    ]);
-    return result.success && result.output.includes("package:");
-  } catch (error) {
-    logService.debug("检测互联 App 失败", "companionService", error);
-    return false;
-  }
-}
-
-export async function launchCompanionTool(serial: string, id: CompanionServiceId): Promise<boolean> {
-  const def = COMPANION_SERVICES[id];
-  try {
-    const result: CommandResult = await deviceService.executeAdbCommand(serial, "shell", [
-      "am",
-      "start",
-      "-n",
-      `${COMPANION_PACKAGE}/.MainActivity`,
-      "--ei",
-      "target_screen",
-      String(def.screenId),
-    ]);
-    return result.success;
-  } catch (error) {
-    logService.error("启动互联工具页失败", "companionService", error);
-    return false;
-  }
-}
-
-export async function forwardCompanionPorts(serial: string): Promise<void> {
-  for (const def of COMPANION_SERVICE_LIST) {
-    try {
-      await deviceService.executeAdbCommand(serial, "forward", [
-        `tcp:${def.localPort}`,
-        `tcp:${def.remotePort}`,
-      ]);
-    } catch (error) {
-      logService.warn(`端口转发失败 ${def.remotePort}`, "companionService", error);
-    }
-  }
-}
-
-export async function removeCompanionForwards(serial: string): Promise<void> {
-  for (const def of COMPANION_SERVICE_LIST) {
-    try {
-      await deviceService.executeAdbCommand(serial, "forward", ["--remove", `tcp:${def.localPort}`]);
-    } catch {
-      /* 清理失败可忽略 */
-    }
-  }
-}
-
-/** 探测服务是否已开（手机端 toggleService 打开 ServerSocket 才响应） */
-export async function probeCompanionService(id: CompanionServiceId): Promise<boolean> {
-  try {
-    const res = await fetch(serviceUrl(id, "/api/auth_challenge"), { method: "GET" });
+    const res = await fetch(`http://${host}:${COMPANION_SERVICES[id].port}/api/auth_challenge`, {
+      method: "GET",
+    });
     return res.ok;
   } catch {
     return false;
   }
 }
 
-// ---------- 配对（挑战应答，PIN 不上网） ----------
+/** 探测一台设备上三个服务的开启状态 */
+export async function probeHostServices(
+  host: string
+): Promise<Record<CompanionServiceId, boolean>> {
+  const [clipboard, files, notify] = await Promise.all([
+    probeCompanionService("clipboard", host),
+    probeCompanionService("files", host),
+    probeCompanionService("notify", host),
+  ]);
+  return { clipboard, files, notify };
+}
+
+// ---------- 配对（挑战应答，配对码不上网络） ----------
 
 export async function bindWithPin(
   id: CompanionServiceId,
-  serial: string,
   pin: string
 ): Promise<BindResult> {
   try {
@@ -283,34 +267,14 @@ export async function bindWithPin(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ challenge: challengeData.challenge, proof }),
     });
-    const bindData = (await bindRes.json()) as BindResult & { token?: string };
+    const bindData = (await bindRes.json()) as BindResult;
     if (bindData.success && bindData.token) {
-      saveToken(serial, id, bindData.token);
+      saveToken(currentHost, id, bindData.token);
       return { success: true, token: bindData.token };
     }
     return { success: false, message: bindData.message || "auth_bind_failed" };
   } catch (error) {
     logService.debug("互联配对失败", "companionService", error);
-    return { success: false, message: "network_error" };
-  }
-}
-
-/** 兼容旧接口：PIN 直接验证（仅走 USB 转发时使用） */
-export async function verifyPinFallback(
-  id: CompanionServiceId,
-  serial: string,
-  pin: string
-): Promise<BindResult> {
-  try {
-    const res = await fetch(serviceUrl(id, `/api/verify_pin?pin=${encodeURIComponent(pin.trim())}`));
-    const data = (await res.json()) as BindResult;
-    if (data.success && data.token) {
-      saveToken(serial, id, data.token);
-      return { success: true, token: data.token };
-    }
-    return { success: false, message: data.message || "verify_pin_failed" };
-  } catch (error) {
-    logService.debug("PIN 校验失败", "companionService", error);
     return { success: false, message: "network_error" };
   }
 }
@@ -375,7 +339,7 @@ export async function uploadFileToPhone(
       "Content-Disposition": `attachment; filename="${name}"`,
       "X-Filename": name,
     },
-    body: bytes as unknown as BodyInit,
+    body: bytes,
   });
   if (res.status === 401) throw new Error("unauthorized");
   if (!res.ok) throw new Error(`upload_failed_${res.status}`);
@@ -391,36 +355,8 @@ export async function listNotifications(
   return (await res.json()) as CompanionNotification[];
 }
 
-// ---------- 一键就绪：转发 + 探测 ----------
+// ---------- 供 UI 直接调用的错误转换 ----------
 
-export interface CompanionConnectStatus {
-  installed: boolean;
-  forwardsReady: boolean;
-  services: Record<CompanionServiceId, boolean>;
-}
-
-export async function prepareCompanionConnection(
-  serial: string
-): Promise<CompanionConnectStatus> {
-  setCompanionDevice(serial);
-  const installed = await isCompanionInstalled(serial);
-  if (!installed) {
-    return {
-      installed: false,
-      forwardsReady: false,
-      services: { clipboard: false, files: false, notify: false },
-    };
-  }
-  await forwardCompanionPorts(serial);
-  const services = {
-    clipboard: await probeCompanionService("clipboard"),
-    files: await probeCompanionService("files"),
-    notify: await probeCompanionService("notify"),
-  };
-  return { installed: true, forwardsReady: true, services };
-}
-
-/** 供 UI 直接调用的错误转换 */
 export function companionErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === "unauthorized") return "unauthorized";
   return String(error);

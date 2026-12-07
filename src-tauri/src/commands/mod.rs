@@ -1,6 +1,7 @@
 pub mod adb_fastboot;
 pub mod ai;
 pub mod app;
+pub mod companion;
 pub mod config;
 pub mod device;
 pub mod download;
@@ -13,6 +14,7 @@ pub mod rom;
 pub use adb_fastboot::*;
 pub use ai::*;
 pub use app::*;
+pub use companion::*;
 pub use config::*;
 pub use device::*;
 pub use download::*;
