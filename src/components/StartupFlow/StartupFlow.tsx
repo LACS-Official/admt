@@ -64,9 +64,8 @@ export const StartupFlow = ({
             onStartupFlowComplete({ needsUpdate: false, currentVersion });
           }}
           onError={(error) => {
-            // 版本检查出错，也不允许进入主页面
-            logService.debug('版本检查出错，不允许进入主页面', 'StartupFlow');
-            // 不调用onStartupFlowError，阻止用户进入主页面
+            // 版本检查出错：不再硬阻塞。弹窗内可「跳过并进入」，避免网络异常时卡死启动
+            logService.debug('版本检查出错，等待用户选择重试或跳过', 'StartupFlow', error);
           }}
         />
       )}

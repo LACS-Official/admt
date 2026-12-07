@@ -30,7 +30,7 @@ class WindowStateService {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
-      const state = JSON.parse(raw) as WindowState;
+      let state = JSON.parse(raw) as WindowState;
       if (
         typeof state.x !== 'number' ||
         typeof state.y !== 'number' ||
@@ -51,6 +51,33 @@ class WindowStateService {
       // 基本合理性校验：尺寸下限 + 位置未漂出可视宇宙
       if (state.width < 400 || state.height < 300) return;
       if (Math.abs(state.x) > 20000 || Math.abs(state.y) > 20000) return;
+
+      // 多显示器拔线后坐标可能落在不存在的屏幕上，导致「进程在但看不到窗口」
+      try {
+        const monitor = await (await import('@tauri-apps/api/window')).currentMonitor();
+        if (monitor) {
+          const wa = monitor.workArea ?? { position: monitor.position, size: monitor.size };
+          const right = state.x + state.width;
+          const bottom = state.y + state.height;
+          const waRight = wa.position.x + wa.size.width;
+          const waBottom = wa.position.y + wa.size.height;
+          const off =
+            right < wa.position.x ||
+            bottom < wa.position.y ||
+            state.x > waRight ||
+            state.y > waBottom;
+          if (off) {
+            state = {
+              ...state,
+              x: wa.position.x + Math.max(0, Math.floor((wa.size.width - state.width) / 2)),
+              y: wa.position.y + Math.max(0, Math.floor((wa.size.height - state.height) / 2)),
+            };
+            logService.warn('窗口位置在可视区外，已重置到当前显示器中央', 'windowState');
+          }
+        }
+      } catch {
+        // 监视器查询失败则按原坐标恢复
+      }
 
       await win.setPosition(new PhysicalPosition(Math.round(state.x), Math.round(state.y)));
       await win.setSize(new PhysicalSize(Math.round(state.width), Math.round(state.height)));

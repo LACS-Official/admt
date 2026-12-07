@@ -84,7 +84,7 @@ export const useAppStartup = () => {
     }
   }, [shouldExitApp]);
 
-  // 监听过渡动画状态
+  // 监听过渡动画状态（压缩固定等待：原先 100+1000+500ms，启动体感拖沓）
   useEffect(() => {
     if (showTransition) {
       const timer = setTimeout(() => {
@@ -104,9 +104,9 @@ export const useAppStartup = () => {
             } else {
               logService.debug(' 检测到新版本，停留在版本检查阶段，不进入主页面', 'useAppStartup');
             }
-          }, 500);
-        }, 1000);
-      }, 100);
+          }, 150);
+        }, 200);
+      }, 50);
 
       return () => clearTimeout(timer);
     }
@@ -205,10 +205,16 @@ export const useAppStartup = () => {
         logService.debug(' 需要完成隐私政策设置，进入隐私政策同意阶段', 'useAppStartup');
         setCurrentPhase('privacy-consent');
       } else {
-        // 检查版本是否最新
+        // 检查版本是否最新（限时 5s，避免弱网把启动拖到几十秒）
         logService.debug(' 检查版本是否最新...', 'useAppStartup');
         try {
-          const versionCheckResult = await unifiedVersionService.checkForUpdates();
+          const versionCheckPromise = unifiedVersionService.checkForUpdates();
+          const versionCheckResult = await Promise.race([
+            versionCheckPromise,
+            new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error('版本检查超时')), 5000),
+            ),
+          ]);
           setVersionCheckResult(versionCheckResult);
           setVersionCheckCompleted(true);
 
@@ -218,18 +224,24 @@ export const useAppStartup = () => {
           } else {
             logService.debug(' 检测到新版本，进入版本检查阶段', 'useAppStartup');
             setCurrentPhase('version-check');
-            // 不再继续执行后续流程，用户必须处理更新
-            // 确保不会调用 handleStartupFlowComplete
-            //不允许进入主页面‘’
+            // 弹窗内可「稍后再说」进入主页，不再无限硬阻塞
 
             return;
           }
         } catch (error) {
           logService.error(' 版本检查失败:', 'useAppStartup', error);
-          logService.debug(' 版本检查失败，进入版本检查阶段', 'useAppStartup');
-          setCurrentPhase('version-check');
-          // 不再继续执行后续流程，用户必须处理版本检查问题
-          // 确保不会调用 handleStartupFlowComplete
+          // 网络失败/超时不得卡死启动：直接进主应用，设置里仍可手动查更新
+          logService.warning(' 版本检查失败或超时，跳过更新门禁直接进入主应用', 'useAppStartup');
+          setVersionCheckResult({
+            hasUpdate: false,
+            needsUpdate: false,
+            isForceUpdate: false,
+            currentVersion: '',
+            localVersion: '',
+            message: '版本检查失败，已跳过',
+          } as any);
+          setVersionCheckCompleted(true);
+          handleStartupFlowComplete();
           return;
         }
       }
@@ -337,8 +349,9 @@ export const useAppStartup = () => {
       })
       .catch((error) => {
         logService.error(' 版本检查失败:', 'useAppStartup', error);
-        logService.debug(' 版本检查失败，进入版本检查阶段', 'useAppStartup');
-        setCurrentPhase('version-check');
+        // 网络失败不再卡在 version-check
+        logService.warning(' 版本检查失败，跳过更新门禁直接进入主应用', 'useAppStartup');
+        handleStartupFlowComplete();
       });
 
     return;
@@ -368,16 +381,13 @@ export const useAppStartup = () => {
         } else {
           logService.debug(' 检测到新版本，进入版本检查阶段', 'useAppStartup');
           setCurrentPhase('version-check');
-          // 不再继续执行后续流程，用户必须处理更新
-          // 这里不需要return，因为已经设置了phase，后续流程会被阻止
+          // 更新弹窗内可「稍后再说」进入主页
         }
       })
       .catch((error) => {
         logService.error(' 版本检查失败:', 'useAppStartup', error);
-        logService.debug(' 版本检查失败，进入版本检查阶段', 'useAppStartup');
-        setCurrentPhase('version-check');
-        // 不再继续执行后续流程，用户必须处理版本检查问题
-        // 这里不需要return，因为已经设置了phase，后续流程会被阻止
+        logService.warning(' 版本检查失败，跳过更新门禁直接进入主应用', 'useAppStartup');
+        handleStartupFlowComplete();
       });
 
     // 重要：在异步操作开始后立即返回，确保不会继续执行后续同步代码
@@ -427,13 +437,10 @@ export const useAppStartup = () => {
         // 3. 记录设备检测配置状态
         logService.info(`设备检测配置 - 自动检测: ${config.autoDetectDevices}, 扫描间隔: ${config.scanInterval}ms`, 'App');
 
-        // 4. 快速初始化过程
-        await new Promise(resolve => setTimeout(resolve, 200));
-
         logService.info('ADMT 应用初始化完成', 'App');
         setIsLoading(false);
 
-        // 5. 初始化启动流程
+        // 5. 初始化启动流程（去掉原先 200ms 人为等待）
         await initializeStartupFlow();
       } catch (err) {
         logService.error('应用初始化失败', 'App', err);

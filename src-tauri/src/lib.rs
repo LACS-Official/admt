@@ -112,15 +112,47 @@ pub fn run() {
                 // 最小化的窗口 show() 不会还原，必须先 unminimize；
                 // 置顶闪现规避 Windows 前台权限限制，窗口已在置顶时跳过以免覆盖用户设置。
                 let was_topmost = window.is_always_on_top().unwrap_or(false);
-                let _ = window.unminimize();
-                let _ = window.show();
+                if let Err(e) = window.unminimize() {
+                    log::warn!("[app] unminimize 失败: {e}");
+                }
+                if let Err(e) = window.show() {
+                    log::error!("[app] show 主窗口失败: {e}");
+                }
                 if !was_topmost {
                     let _ = window.set_always_on_top(true);
                 }
-                let _ = window.set_focus();
+                if let Err(e) = window.set_focus() {
+                    log::warn!("[app] set_focus 失败: {e}");
+                }
                 if !was_topmost {
                     let _ = window.set_always_on_top(false);
                 }
+                // 防止窗口被记到已断开的显示器/屏幕外：拉回当前显示器工作区
+                if let (Ok(pos), Some(monitor)) = (window.outer_position(), window.current_monitor().ok().flatten().or_else(|| window.primary_monitor().ok().flatten())) {
+                    let wa = monitor.work_area();
+                    let size = window.outer_size().unwrap_or_default();
+                    let (x, y, w, h) = (pos.x, pos.y, size.width as i32, size.height as i32);
+                    let out = x + w < wa.position.x
+                        || y + h < wa.position.y
+                        || x > wa.position.x + wa.size.width as i32
+                        || y > wa.position.y + wa.size.height as i32;
+                    if out {
+                        let nx = wa.position.x + ((wa.size.width as i32 - w) / 2).max(0);
+                        let ny = wa.position.y + ((wa.size.height as i32 - h) / 2).max(0);
+                        log::warn!("[app] 主窗口在可视区外，拉回显示器中央 ({nx},{ny})");
+                        let _ = window.set_position(tauri::PhysicalPosition::new(nx, ny));
+                        let _ = window.show();
+                        let _ = window.set_focus();
+                    }
+                }
+                // 校验最终可见性，便于日志排查「点了没反应只能杀后台」
+                match window.is_visible() {
+                    Ok(true) => log::info!("[app] 主窗口已唤起"),
+                    Ok(false) => log::error!("[app] 主窗口仍不可见，用户可能需要从托盘恢复或重启"),
+                    Err(e) => log::warn!("[app] 查询窗口可见性失败: {e}"),
+                }
+            } else {
+                log::error!("[app] 重复启动但找不到 main 窗口");
             }
         }))
         .invoke_handler(tauri::generate_handler![

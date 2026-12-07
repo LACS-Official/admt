@@ -153,48 +153,32 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
       
       // 检查是否是 429 错误
       if (errorMessage.includes('429 Too Many Requests')) {
-        // 显示 429 错误提示
+        // 限流：提示后放行进主页面，不再强制退出应用（否则二次启动等于杀后台）
         if (showStatusMessage) {
           setStatusBarMessage({
             type: "error",
-            message: "版本检查请求过于频繁，请稍后再试",
+            message: "版本检查请求过于频繁，已跳过本次检查",
           });
         }
-        
-        // 显示错误对话框
         setUpdateMessage({
           type: 'error',
-          message: '版本检查请求过于频繁，请稍后再试'
+          message: '版本检查请求过于频繁，已跳过本次检查'
         });
-        
-        // 3秒后退出应用
-        setTimeout(() => {
-          // 使用 Tauri 的退出功能
-          import('@tauri-apps/plugin-process').then(({ exit }) => {
-            exit(0);
-          }).catch(() => {
-            // 如果 Tauri API 不可用，使用 window.close
-            window.close();
-          });
-        }, 3000);
+        onError?.(errorMessage);
+        onNoUpdate?.('skipped-429');
+        setTimeout(() => setUpdateMessage(null), 5000);
       } else {
-        // 其他错误处理
+        // 其他错误：展示可跳过的错误对话框，禁止无限卡在启动页
         if (showStatusMessage) {
           setUpdateMessage({
             type: 'error',
             message: errorMessage
           });
         }
-        
-        // 显示错误对话框
+
         setUpdateDialogOpen(true);
-        
-        if (onError) {
-          onError(errorMessage);
-        }
-        
-        // 不再自动清除错误提示，保持对话框打开状态
-        // setTimeout(() => setUpdateMessage(null), 5000);
+
+        onError?.(errorMessage);
       }
     } finally {
       setIsCheckingUpdate(false);
@@ -241,14 +225,11 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
     if (updateMessage && updateMessage.type === 'error' && !updateInfo) {
       return (
         <>
-          {/* 错误对话框 */}
+          {/* 错误对话框：允许跳过进主页面，网络异常不得卡死启动 */}
           <Dialog open={updateDialogOpen} onOpenChange={(_e, data) => {
-            // 阻止用户通过其他方式关闭对话框，必须点击"重试"按钮
+            setUpdateDialogOpen(data.open);
             if (!data.open) {
-              // 如果用户尝试通过其他方式关闭，重新打开对话框
-              setTimeout(() => setUpdateDialogOpen(true), 0);
-            } else {
-              setUpdateDialogOpen(data.open);
+              onNoUpdate?.('skipped-error');
             }
           }}>
             <DialogSurface>
@@ -257,16 +238,25 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
                 <DialogContent>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                     <Text>
-                      请检查网络连接后重试
+                      请检查网络连接后重试，或跳过本次检查直接进入主界面。
                     </Text>
                     <Text size={300} style={{ color: 'var(--colorNeutralForeground2)', textAlign: 'center' }}>
-                      请点击"重试"按钮重新检查版本，或检查网络连接后重试。
+                      跳过后仍可稍后在设置中手动检查更新。
                     </Text>
                   </div>
                 </DialogContent>
                 <DialogActions>
-                  <Button 
-                    appearance="primary" 
+                  <Button
+                    appearance="secondary"
+                    onClick={() => {
+                      setUpdateDialogOpen(false);
+                      onNoUpdate?.('skipped-error');
+                    }}
+                  >
+                    跳过并进入
+                  </Button>
+                  <Button
+                    appearance="primary"
                     onClick={handleCheckUpdate}
                     disabled={isCheckingUpdate}
                   >
@@ -285,19 +275,17 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
       <>
         {/* 更新对话框 */}
         <Dialog open={updateDialogOpen} onOpenChange={(_e, data) => {
-        // 如果正在下载更新，允许关闭对话框
+        // 下载中允许关闭；未下载时允许「稍后再说」进主页面（强制更新除外）
         if (isDownloading) {
           setUpdateDialogOpen(data.open);
           return;
         }
-        
-        // 阻止用户通过其他方式关闭对话框，必须点击"立即更新"按钮
-        if (!data.open && updateInfo) {
-          // 如果用户尝试通过其他方式关闭，重新打开对话框
-          setTimeout(() => setUpdateDialogOpen(true), 0);
-        } else {
-          setUpdateDialogOpen(data.open);
+        if (!data.open) {
+          setUpdateDialogOpen(false);
+          onNoUpdate?.('skipped-update');
+          return;
         }
+        setUpdateDialogOpen(data.open);
       }}>
           <DialogSurface style={{ width: '560px', maxWidth: '92vw' }}>
             <DialogBody>
@@ -363,6 +351,16 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
                     前往官网下载
                   </Button>
                 )}
+                <Button
+                  appearance="secondary"
+                  disabled={isDownloading}
+                  onClick={() => {
+                    setUpdateDialogOpen(false);
+                    onNoUpdate?.('skipped-update');
+                  }}
+                >
+                  稍后再说
+                </Button>
                 <Button
                   appearance="primary"
                   onClick={handleDownloadUpdate}

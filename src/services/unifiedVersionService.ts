@@ -277,14 +277,14 @@ class UnifiedVersionService {
   /**
    * 增强的API请求方法 - 使用tauriHttpService
    */
-  private async fetchWithRetry(url: string, retries = 3): Promise<any> {
+  private async fetchWithRetry(url: string, retries = 2): Promise<any> {
     const isDev = import.meta.env.DEV;
-    
+
     for (let i = 0; i < retries; i++) {
       try {
         const currentVersion = await this.getCurrentVersion();
-        
-        const timeout = isDev ? 15000 : 10000; // 开发环境更长超时
+
+        const timeout = isDev ? 8000 : 5000; // 缩短超时，避免弱网把启动拖死
         
         const headers: Record<string, string> = {
           'Accept': 'application/json',
