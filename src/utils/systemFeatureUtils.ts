@@ -241,7 +241,7 @@ export class AutoStartHelper {
    */
   static async checkSupport(): Promise<SystemFeatureResult<boolean>> {
     try {
-      await autoStartService.initialize('玩机管家');
+      await autoStartService.initialize('ADMT');
       const supported = await autoStartService.isAutoStartSupported();
       return {
         success: true,

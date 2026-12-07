@@ -500,6 +500,115 @@ async fn disable_windows_auto_start(app_name: String) -> Result<bool, String> {
     }
 }
 
+// ============ Windows 自启动项迁移（productName 改名兼容） ============
+
+/// 开机自启注册表项的规范键名。
+/// 必须与 lib.rs 中 autostart 插件的 `.app_name(...)` 保持一致，
+/// 否则插件 isEnabled() 与注册表实际项会错位。
+#[cfg(target_os = "windows")]
+pub const AUTOSTART_ENTRY_NAME: &str = "ADMT";
+
+/// 供插件初始化读取的规范键名（跨平台，避免调用方条件编译）。
+pub fn autostart_entry_name() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        AUTOSTART_ENTRY_NAME
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        "ADMT"
+    }
+}
+
+/// 历史键名：v1.5.8 之前 productName 为「玩机管家」，更早版本曾用 identifier。
+#[cfg(target_os = "windows")]
+const LEGACY_AUTOSTART_NAMES: [&str; 2] = ["玩机管家", "com.lacs.admt"];
+
+#[cfg(target_os = "windows")]
+const RUN_KEY_PATH: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run";
+
+/// 从注册表启动命令中提取 exe 路径（去掉外层引号与参数）。
+#[cfg(target_os = "windows")]
+fn extract_exe_path(command: &str) -> String {
+    let trimmed = command.trim();
+    if let Some(rest) = trimmed.strip_prefix('"') {
+        if let Some(end) = rest.find('"') {
+            return rest[..end].to_string();
+        }
+    }
+    trimmed.split_whitespace().next().unwrap_or("").to_string()
+}
+
+/// 迁移历史自启动项到规范键名，并修正失效的程序路径（幂等）。
+///
+/// 背景：v1.5.8 将 productName 从「玩机管家」改为「ADMT」，而 Tauri autostart
+/// 插件以 productName 作为 Run 注册表键名。旧键残留会导致：界面读 ADMT 键显示
+/// 未启用、旧键仍在开机拉起旧路径程序，或用户开启后新旧键并存（启动两次）。
+/// 每次启动执行以下校正：
+///   1. 历史键存在 → 删除；若规范键缺失则按「用户此前已开启」用当前 exe 路径重建。
+///   2. 规范键存在但指向的 exe 已不存在 → 用当前 exe 路径更新。
+#[cfg(target_os = "windows")]
+pub fn migrate_legacy_autostart_entry() {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let run_key = match hkcu.open_subkey_with_flags(RUN_KEY_PATH, KEY_READ | KEY_SET_VALUE) {
+        Ok(k) => k,
+        Err(e) => {
+            log::warn!("[autostart] 打开启动项注册表失败: {}", e);
+            return;
+        }
+    };
+
+    let current_exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => {
+            log::warn!("[autostart] 获取当前程序路径失败: {}", e);
+            return;
+        }
+    };
+    let exe_str = current_exe.to_string_lossy().to_string();
+    let value = format!("\"{}\"", exe_str);
+
+    // 1) 收集并清理历史键
+    let mut legacy_was_enabled = false;
+    for name in LEGACY_AUTOSTART_NAMES {
+        if let Ok(old) = run_key.get_value::<String, _>(name) {
+            log::info!("[autostart] 发现历史启动项 [{}] = {}", name, old);
+            legacy_was_enabled = true;
+            if let Err(e) = run_key.delete_value(name) {
+                log::warn!("[autostart] 删除历史启动项 [{}] 失败: {}", name, e);
+            }
+        }
+    }
+
+    // 2) 规范键：路径失效则更新；缺失且历史键曾开启则重建
+    match run_key.get_value::<String, _>(AUTOSTART_ENTRY_NAME) {
+        Ok(existing) => {
+            let path_part = extract_exe_path(&existing);
+            if path_part.is_empty() || !std::path::Path::new(&path_part).exists() {
+                log::info!(
+                    "[autostart] 启动项路径失效 ({})，更新为 {}",
+                    path_part,
+                    exe_str
+                );
+                if let Err(e) = run_key.set_value(AUTOSTART_ENTRY_NAME, &value) {
+                    log::warn!("[autostart] 更新启动项路径失败: {}", e);
+                }
+            }
+        }
+        Err(_) => {
+            if legacy_was_enabled {
+                log::info!("[autostart] 迁移历史启动项到 [{}] = {}", AUTOSTART_ENTRY_NAME, value);
+                if let Err(e) = run_key.set_value(AUTOSTART_ENTRY_NAME, &value) {
+                    log::warn!("[autostart] 写入规范启动项失败: {}", e);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn migrate_legacy_autostart_entry() {}
+
 // ============ Linux 特定实现 ============
 
 #[cfg(target_os = "linux")]

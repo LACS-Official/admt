@@ -1096,7 +1096,10 @@ pub async fn get_autostart_config(_app: tauri::AppHandle) -> Result<serde_json::
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let run_key = hkcu.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
         let enabled = if let Ok(key) = run_key {
-            key.get_raw_value("com.lacs.admt").is_ok() || key.get_raw_value("玩机管家").is_ok()
+            // ADMT 为 v1.5.8 起的规范键名；保留旧键名查询以兼容尚未启动迁移的历史安装
+            key.get_raw_value("ADMT").is_ok()
+                || key.get_raw_value("com.lacs.admt").is_ok()
+                || key.get_raw_value("玩机管家").is_ok()
         } else {
             false
         };

@@ -194,7 +194,7 @@ const OtherSettingsPanel: React.FC = () => {
         }
 
         if (autoStartSupported) {
-          await autoStartService.initialize('玩机管家');
+          await autoStartService.initialize('ADMT');
           const status = await autoStartService.getAutoStartStatus();
           if (status.isEnabled !== currentConfig.autoStartEnabled) {
             updateConfig({ autoStartEnabled: status.isEnabled });

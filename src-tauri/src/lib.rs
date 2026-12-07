@@ -82,10 +82,12 @@ pub fn run() {
         .manage(MirrorManager::new())
         .manage(KeyMappingManager::new())
         .manage(pty::PtyManager::new())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
-        ))
+        // 固定自启动注册表键名，避免随 productName 变化（v1.5.8 曾从「玩机管家」改为「ADMT」）
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name(system_features::autostart_entry_name())
+                .build(),
+        )
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([
@@ -338,6 +340,9 @@ pub fn run() {
         .setup(|_app| {
             // 初始化应用状态
             println!("ADMT Tauri application starting...");
+
+            // 校正 Windows 开机自启项：迁移 productName 改名前的旧键并修复失效路径
+            system_features::migrate_legacy_autostart_entry();
 
             // 启动缓存清理任务（在应用启动后）
             tauri::async_runtime::spawn(async move {

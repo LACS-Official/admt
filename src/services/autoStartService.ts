@@ -15,7 +15,7 @@ class AutoStartService {
    * @param appName 应用名称
    */
   async initialize(appName?: string): Promise<void> {
-    this.appName = appName ?? '玩机管家';
+    this.appName = appName ?? 'ADMT';
     this.initialized = true;
   }
 
@@ -31,7 +31,7 @@ class AutoStartService {
    */
   private async ensureInitialized(): Promise<void> {
     if (!this.isReady()) {
-      await this.initialize(this.appName ?? '玩机管家');
+      await this.initialize(this.appName ?? 'ADMT');
     }
   }
 
