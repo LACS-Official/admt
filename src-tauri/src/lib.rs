@@ -38,7 +38,7 @@ use crate::commands::{
     detect_flash_device, check_flash_env, launch_flash_tool, flash_cli_run, flash_cli_stop,
     parse_flash_package, extract_flash_package, parse_flash_script, decrypt_oppo_package,
             get_host_network_info, execute_host_command, yuanbao_search,
-    discover_companion_devices, toggle_companion_window,
+    discover_companion_devices, toggle_companion_window, start_discovery_responder,
 };
 
 use crate::adb::app::app_management::*;
@@ -378,6 +378,9 @@ pub fn run() {
 
             // 校正 Windows 开机自启项：迁移 productName 改名前的旧键并修复失效路径
             system_features::migrate_legacy_autostart_entry();
+
+            // 启动 UDP 双端发现应答器：同一 Wi-Fi 下安卓端可发现本机
+            start_discovery_responder();
 
             // 启动缓存清理任务（在应用启动后）
             tauri::async_runtime::spawn(async move {

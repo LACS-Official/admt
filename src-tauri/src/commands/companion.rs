@@ -1,10 +1,15 @@
 //! 设备互联中心：局域网发现 ADMTCompanion + 右下角悬浮窗口
 //!
-//! 发现协议：扫描本机 /24 子网的 8989/8888/9091 端口，对开放端口请求
-//! `GET /api/auth_challenge`，返回 JSON 含 challenge 字段即认定为玩机管家安卓端。
+//! 双端互联发现（同一 Wi-Fi 即可）：
+//! - UDP 广播（主路径）：向 255.255.255.255:41234 发 `ADMT_DISCOVER?`，
+//!   对端以 `ADMT_PEER|1|<role>|<name>|<ports>` 单播应答。桌面与安卓均实现
+//!   探测 + 应答，互为可见，无需手动配 IP。
+//! - TCP 端口扫描（兼容回退）：扫描 /24 子网的 8989/8888/9091，对开放端口
+//!   请求 `GET /api/auth_challenge`，兼容尚未支持 UDP 发现的旧版安卓端。
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_util::stream::{FuturesUnordered, StreamExt};
@@ -16,6 +21,11 @@ const SERVICE_PORTS: [u16; 3] = [8989, 8888, 9091];
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(300);
 const CONFIRM_TIMEOUT: Duration = Duration::from_millis(800);
 
+/// 双端发现 UDP 端口（与安卓端 LanDiscovery 保持一致）
+const DISCOVERY_PORT: u16 = 41234;
+const DISCOVERY_PROBE: &[u8] = b"ADMT_DISCOVER?";
+const DISCOVERY_REPLY_PREFIX: &str = "ADMT_PEER|1|";
+
 const WINDOW_LABEL: &str = "companion";
 const WINDOW_W: f64 = 430.0;
 const WINDOW_H: f64 = 700.0;
@@ -25,6 +35,10 @@ const EDGE_MARGIN: i32 = 16;
 pub struct DiscoveredDevice {
     pub ip: String,
     pub ports: Vec<u16>,
+    /// 设备名（UDP 发现时由对端自报；TCP 扫描发现的设备可能为空）
+    pub name: Option<String>,
+    /// 发现来源：udp / tcp / both
+    pub source: String,
 }
 
 fn local_ipv4() -> Option<Ipv4Addr> {
@@ -37,16 +51,191 @@ fn local_ipv4() -> Option<Ipv4Addr> {
     }
 }
 
-/// 局域网扫描发现装了 ADMTCompanion 且服务已开启的设备
+// ---------- UDP 双端发现 ----------
+
+/// 解析对端应答：`ADMT_PEER|1|<role>|<name>|<ports_csv>`
+/// 仅接受 role=android 的对端（本命令用于发现手机）。
+fn parse_android_peer(text: &str, src: SocketAddr) -> Option<(String, Option<String>, Vec<u16>)> {
+    let t = text.trim();
+    if !t.starts_with(DISCOVERY_REPLY_PREFIX) {
+        return None;
+    }
+    let parts: Vec<&str> = t.split('|').collect();
+    if parts.len() < 5 || parts[2] != "android" {
+        return None;
+    }
+    let ip = match src.ip() {
+        IpAddr::V4(v4) => v4.to_string(),
+        _ => return None,
+    };
+    let name = {
+        let n = parts[3].trim();
+        if n.is_empty() {
+            None
+        } else {
+            Some(n.to_string())
+        }
+    };
+    let ports = parts[4]
+        .split(',')
+        .filter_map(|p| p.trim().parse::<u16>().ok())
+        .collect();
+    Some((ip, name, ports))
+}
+
+/// 广播探测同网段安卓端（同一 Wi-Fi / 同一广播域即可，约 1.2s）
+async fn probe_udp_peers(local: Ipv4Addr) -> Vec<(String, Option<String>, Vec<u16>)> {
+    let sock = match tokio::net::UdpSocket::bind("0.0.0.0:0").await {
+        Ok(s) => s,
+        Err(e) => {
+            log::warn!("[discovery] UDP 探测套接字创建失败: {e}");
+            return vec![];
+        }
+    };
+    if sock.set_broadcast(true).is_err() {
+        return vec![];
+    }
+
+    let o = local.octets();
+    let targets: Vec<SocketAddr> = vec![
+        SocketAddr::from((Ipv4Addr::BROADCAST, DISCOVERY_PORT)),
+        SocketAddr::from((Ipv4Addr::new(o[0], o[1], o[2], 255), DISCOVERY_PORT)),
+    ];
+    for target in targets {
+        let _ = sock.send_to(DISCOVERY_PROBE, target).await;
+    }
+
+    let mut found: Vec<(String, Option<String>, Vec<u16>)> = vec![];
+    let deadline = tokio::time::Instant::now() + Duration::from_millis(1200);
+    let mut buf = [0u8; 1024];
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        match tokio::time::timeout(remaining, sock.recv_from(&mut buf)).await {
+            Ok(Ok((n, src))) => {
+                if let Some(peer) = parse_android_peer(&String::from_utf8_lossy(&buf[..n]), src) {
+                    if !found.iter().any(|(ip, _, _)| ip == &peer.0) {
+                        found.push(peer);
+                    }
+                }
+            }
+            _ => break,
+        }
+    }
+    found
+}
+
+/// 启动 UDP 发现应答线程：让安卓端在同一 Wi-Fi 下能发现本机。
+/// 应答 `ADMT_PEER|1|pc|<hostname>|`。幂等，可重复调用。
+pub fn start_discovery_responder() {
+    static STARTED: AtomicBool = AtomicBool::new(false);
+    if STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    std::thread::spawn(|| {
+        let socket = match UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)) {
+            Ok(s) => s,
+            Err(e) => {
+                log::warn!("[discovery] UDP {DISCOVERY_PORT} 绑定失败（应答器未启动）: {e}");
+                return;
+            }
+        };
+        let hostname = hostname::get()
+            .map(|h| h.to_string_lossy().replace('|', "_"))
+            .unwrap_or_else(|_| "ADMT-PC".into());
+        log::info!("[discovery] UDP 发现应答器已启动 (port {DISCOVERY_PORT}, name {hostname})");
+        let mut buf = [0u8; 512];
+        loop {
+            match socket.recv_from(&mut buf) {
+                Ok((n, from)) => {
+                    let msg = String::from_utf8_lossy(&buf[..n]);
+                    if msg.trim() == "ADMT_DISCOVER?" {
+                        let reply = format!("{DISCOVERY_REPLY_PREFIX}pc|{hostname}|");
+                        let _ = socket.send_to(reply.as_bytes(), from);
+                    }
+                }
+                Err(_) => {
+                    // 套接字异常时稍作退避，避免空转
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+            }
+        }
+    });
+}
+
+// ---------- TCP 兼容扫描（旧版安卓端） ----------
+
+/// 局域网发现装了 ADMTCompanion 的安卓设备：
+/// 先 UDP 广播（快、同 Wi-Fi 即可），再 TCP 端口扫描兜底（兼容旧版），按 IP 合并。
 #[tauri::command]
 pub async fn discover_companion_devices() -> Result<Vec<DiscoveredDevice>, String> {
     let local = local_ipv4().ok_or_else(|| "无法获取本机局域网 IP".to_string())?;
     let o = local.octets();
 
-    let client = reqwest::Client::builder()
+    // 并行：UDP 广播探测 + TCP /24 扫描
+    let udp_fut = probe_udp_peers(local);
+    let tcp_fut = tcp_scan_companion(local, o);
+
+    let (udp_hits, tcp_hits) = tokio::join!(udp_fut, tcp_fut);
+
+    // 按 IP 合并：UDP 自报端口优先补充，TCP 实测端口取并集
+    let mut merged: BTreeMap<String, DiscoveredDevice> = BTreeMap::new();
+
+    for (ip, name, ports) in udp_hits {
+        merged.insert(
+            ip.clone(),
+            DiscoveredDevice {
+                ip,
+                ports,
+                name,
+                source: "udp".to_string(),
+            },
+        );
+    }
+
+    for (ip, mut ports) in tcp_hits {
+        ports.sort_unstable();
+        match merged.get_mut(&ip) {
+            Some(dev) => {
+                for p in ports {
+                    if !dev.ports.contains(&p) {
+                        dev.ports.push(p);
+                    }
+                }
+                dev.ports.sort_unstable();
+                dev.source = "both".to_string();
+            }
+            None => {
+                merged.insert(
+                    ip.clone(),
+                    DiscoveredDevice {
+                        ip,
+                        ports,
+                        name: None,
+                        source: "tcp".to_string(),
+                    },
+                );
+            }
+        }
+    }
+
+    Ok(merged.into_values().collect())
+}
+
+/// 旧版兼容：TCP 扫描 /24 子网的三个服务端口并用 auth_challenge 验明正身
+async fn tcp_scan_companion(local: Ipv4Addr, o: [u8; 4]) -> Vec<(String, Vec<u16>)> {
+    let client = match reqwest::Client::builder()
         .timeout(CONFIRM_TIMEOUT)
         .build()
-        .map_err(|e| e.to_string())?;
+    {
+        Ok(c) => c,
+        Err(e) => {
+            log::warn!("[discovery] TCP 扫描 HTTP 客户端创建失败: {e}");
+            return vec![];
+        }
+    };
 
     let mut probes = FuturesUnordered::new();
     for host in 1..=254u8 {
@@ -58,7 +247,9 @@ pub async fn discover_companion_devices() -> Result<Vec<DiscoveredDevice>, Strin
             let client = client.clone();
             probes.push(async move {
                 let addr = SocketAddr::new(IpAddr::V4(ip), port);
-                let connect = tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(addr)).await;
+                let connect =
+                    tokio::time::timeout(CONNECT_TIMEOUT, tokio::net::TcpStream::connect(addr))
+                        .await;
                 if !matches!(connect, Ok(Ok(_))) {
                     return None;
                 }
@@ -70,7 +261,10 @@ pub async fn discover_companion_devices() -> Result<Vec<DiscoveredDevice>, Strin
                 let body = resp.json::<serde_json::Value>().await.ok()?;
                 // auth_challenge 返回 { success, challenge, ts }，以此排除同端口的无关服务
                 let looks_companion = body.get("challenge").is_some()
-                    || body.get("success").and_then(|v| v.as_bool()).unwrap_or(false);
+                    || body
+                        .get("success")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false);
                 if looks_companion {
                     Some((ip.to_string(), port))
                 } else {
@@ -86,17 +280,11 @@ pub async fn discover_companion_devices() -> Result<Vec<DiscoveredDevice>, Strin
             hits.entry(ip).or_default().push(port);
         }
     }
-
-    let mut devices: Vec<DiscoveredDevice> = hits
-        .into_iter()
-        .map(|(ip, mut ports)| {
-            ports.sort_unstable();
-            DiscoveredDevice { ip, ports }
-        })
-        .collect();
-    devices.sort_by(|a, b| a.ip.cmp(&b.ip));
-    Ok(devices)
+    let _ = local; // local 仅用于子网推导（o），保留签名一致性
+    hits.into_iter().collect()
 }
+
+// ---------- 右下角悬浮窗 ----------
 
 fn position_bottom_right(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     let monitor = window.current_monitor()?.or(window.primary_monitor()?);

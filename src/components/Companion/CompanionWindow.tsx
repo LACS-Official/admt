@@ -472,6 +472,11 @@ export const CompanionWindow: React.FC = () => {
                 onClick={() => handleSelectDevice(device.ip)}
               >
                 <div>
+                  {device.name && (
+                    <Text className={styles.deviceIp} style={{ fontWeight: 600 }}>
+                      {device.name}
+                    </Text>
+                  )}
                   <Text className={styles.deviceIp}>{device.ip}</Text>
                   <div className={styles.chipRow} style={{ marginTop: "4px" }}>
                     {(["clipboard", "files", "notify"] as CompanionServiceId[])
@@ -481,6 +486,11 @@ export const CompanionWindow: React.FC = () => {
                           {t(`companion.services.${id}`)}
                         </span>
                       ))}
+                    {device.ports.length === 0 && (
+                      <span className={styles.chip}>
+                        {t("companion.service_off")}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <Link24Regular style={{ color: "var(--colorNeutralForeground3)" }} />

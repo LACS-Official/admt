@@ -47,6 +47,10 @@ export const COMPANION_SERVICE_LIST: CompanionServiceDef[] = [
 export interface DiscoveredDevice {
   ip: string;
   ports: number[];
+  /** 设备名（UDP 发现时由对端自报） */
+  name?: string;
+  /** 发现来源：udp / tcp / both */
+  source?: string;
 }
 
 export interface CompanionSharedFile {
