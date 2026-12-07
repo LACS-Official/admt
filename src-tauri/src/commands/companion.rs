@@ -142,24 +142,48 @@ pub fn start_discovery_responder() {
                 return;
             }
         };
+        let _ = socket.set_broadcast(true);
         let hostname = hostname::get()
             .map(|h| h.to_string_lossy().replace('|', "_"))
             .unwrap_or_else(|_| "ADMT-PC".into());
-        log::info!("[discovery] UDP 发现应答器已启动 (port {DISCOVERY_PORT}, name {hostname})");
+        let mut targets = vec![Ipv4Addr::BROADCAST];
+        if let Some(local) = local_ipv4() {
+            let o = local.octets();
+            targets.push(Ipv4Addr::new(o[0], o[1], o[2], 255));
+        }
+        targets.dedup();
+        let reply = format!("{DISCOVERY_REPLY_PREFIX}pc|{hostname}|");
+        let reply = reply.as_bytes();
+        let _ = socket.set_read_timeout(Some(Duration::from_secs(2)));
+        let mut last_announce = std::time::Instant::now();
+        // 启动即广播一次在线状态，随后每 3 秒续播：
+        // 即使 Windows 防火墙拦住了手机发来的探测包，手机也能被动收到电脑广播。
+        for target in &targets {
+            let _ = socket.send_to(reply, SocketAddr::from((*target, DISCOVERY_PORT)));
+        }
+        log::info!("[discovery] UDP 发现应答器已启动 (port {DISCOVERY_PORT}, name {hostname}, broadcast=3s)");
         let mut buf = [0u8; 512];
         loop {
             match socket.recv_from(&mut buf) {
                 Ok((n, from)) => {
                     let msg = String::from_utf8_lossy(&buf[..n]);
                     if msg.trim() == "ADMT_DISCOVER?" {
-                        let reply = format!("{DISCOVERY_REPLY_PREFIX}pc|{hostname}|");
-                        let _ = socket.send_to(reply.as_bytes(), from);
+                        let _ = socket.send_to(reply, from);
                     }
                 }
+                Err(e)
+                    if e.kind() == std::io::ErrorKind::WouldBlock
+                        || e.kind() == std::io::ErrorKind::TimedOut => {}
                 Err(_) => {
                     // 套接字异常时稍作退避，避免空转
                     std::thread::sleep(Duration::from_millis(200));
                 }
+            }
+            if last_announce.elapsed() >= Duration::from_secs(3) {
+                for target in &targets {
+                    let _ = socket.send_to(reply, SocketAddr::from((*target, DISCOVERY_PORT)));
+                }
+                last_announce = std::time::Instant::now();
             }
         }
     });
