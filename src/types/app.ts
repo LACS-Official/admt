@@ -74,7 +74,6 @@ export type AppView =
   | "device-management"
   | "extended-features"
   | "online-resources"
-  | "plugin-system"
   | "settings"
   | "demo"
   | "root"

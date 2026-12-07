@@ -22,13 +22,32 @@ import { LogRecordingLevel } from "../types/app";
 
 // 兼容性接口导出
 export type { LogLevel, LogCategory, StructuredLogEntry, DeviceEvent, FirmwareFlashEvent, LogRetentionPolicy, LogStats };
+
+/** 日志附加数据：任意可序列化值。用 unknown 而非 any，调用方可传任意类型，内部消费前必须收敛 */
+export type LogDetails = unknown;
+
+/** 把任意附加数据规范化为可展开的对象（日志内部统一用对象承载） */
+function toLogObject(value: LogDetails): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  if (value === undefined || value === null) return {};
+  return { value };
+}
+
+/** 判断附加数据是否为带 category 字段的对象 */
+function hasCategory(details: LogDetails): details is Record<string, unknown> & { category: string } {
+  return typeof details === "object" && details !== null && !(details instanceof Error) &&
+    !Array.isArray(details) && typeof (details as Record<string, unknown>).category === "string";
+}
+
 export interface SimpleLogEntry {
   id: string;
   timestamp: Date;
   level: LogLevel;
   message: string;
   source?: string;
-  details?: any;
+  details?: LogDetails;
 }
 export type LogFilter = StructuredLogFilter;
 
@@ -252,10 +271,35 @@ export class LogService {
   }
 
   /**
-   * 向 Tauri 日志插件异步写盘（后台无锁管线，非阻塞）
+   * 向 Tauri 日志插件异步写盘（后台无锁管线，非阻塞）。
+   * 注意：插件 API 只接受字符串，必须把 context/errorCode/stack 序列化进消息，
+   * 否则 Error 详情只在内存与日志页可见，LogDir 文件丢失错误链。
    */
-  private sendToPluginLog(level: LogLevel, source: string, message: string): void {
-    const formatted = `[FE] [${source}] ${message}`;
+  private sendToPluginLog(
+    level: LogLevel,
+    source: string,
+    message: string,
+    details?: { errorCode?: string; stackTrace?: string; context?: LogDetails }
+  ): void {
+    const segments: string[] = [`[FE] [${source}] ${message}`];
+    if (details?.errorCode) segments.push(`errorCode=${details.errorCode}`);
+    if (details?.stackTrace) segments.push(`stack=${details.stackTrace}`);
+    if (details?.context) {
+      try {
+        const serialized = JSON.stringify(details.context);
+        if (serialized && serialized !== "{}" && serialized !== "null") {
+          segments.push(`context=${serialized}`);
+        }
+      } catch {
+        segments.push("context=<unserializable>");
+      }
+    }
+    let formatted = segments.join(" | ");
+    // 单条日志上限，避免大对象/长堆栈写爆日志文件
+    const MAX_LOG_LINE = 4000;
+    if (formatted.length > MAX_LOG_LINE) {
+      formatted = `${formatted.slice(0, MAX_LOG_LINE)}...(truncated)`;
+    }
     switch (level) {
       case "fatal":
       case "error":
@@ -281,7 +325,7 @@ export class LogService {
     category: LogCategory;
     message: string;
     source: string;
-    context?: any;
+    context?: LogDetails;
     errorCode?: string;
     stackTrace?: string;
   }): void {
@@ -300,7 +344,7 @@ export class LogService {
         sessionId: this.sessionId,
         errorCode: params.errorCode,
         stackTrace: params.stackTrace,
-        ...params.context,
+        ...toLogObject(params.context),
       },
       metadata: {
         version: "1.0.0",
@@ -309,33 +353,37 @@ export class LogService {
     };
 
     this.pushLogEntry(entry, true);
-    this.sendToPluginLog(params.level, params.source, params.message);
+    this.sendToPluginLog(params.level, params.source, params.message, {
+      errorCode: params.errorCode,
+      stackTrace: params.stackTrace || (typeof toLogObject(params.context).stack === "string" ? toLogObject(params.context).stack as string : undefined),
+      context: params.context,
+    });
     this.logToConsole(entry);
   }
 
   /**
    * 通用简易记录方法（向前兼容）
    */
-  log(level: LogLevel | string, message: string, source?: string, details?: any): void {
+  log(level: LogLevel | string, message: string, source?: string, details?: LogDetails): void {
     let validLevel: LogLevel = "info";
     if (["fatal", "error", "warning", "info", "debug"].includes(level as string)) {
       validLevel = level as LogLevel;
     }
 
     let category: LogCategory = "system";
-    let context: any = {};
+    let context: Record<string, unknown> = {};
 
     if (details) {
       // Error 对象的 message/stack 为非枚举属性，直接作 context 会被序列化丢失。
       // 显式提取，保证日志页与 LogDir 文件都能读到完整错误链（规范 §6.2）。
       if (details instanceof Error) {
         context = { name: details.name, message: details.message, stack: details.stack };
-      } else if (details.category && ["device", "firmware", "system", "user", "network", "security", "ai"].includes(details.category)) {
-        category = details.category;
+      } else if (hasCategory(details) && ["device", "firmware", "system", "user", "network", "security", "ai"].includes(details.category)) {
+        category = details.category as LogCategory;
         const { category: _, ...rest } = details;
         context = rest;
       } else {
-        context = details;
+        context = toLogObject(details);
       }
     }
 
@@ -349,35 +397,35 @@ export class LogService {
   }
 
   // 基础分级日志快捷方法
-  error(message: string, source?: string, details?: any): void {
+  error(message: string, source?: string, details?: LogDetails): void {
     this.log("error", message, source, details);
   }
 
-  warning(message: string, source?: string, details?: any): void {
+  warning(message: string, source?: string, details?: LogDetails): void {
     this.log("warning", message, source, details);
   }
 
-  warn(message: string, source?: string, details?: any): void {
+  warn(message: string, source?: string, details?: LogDetails): void {
     this.log("warning", message, source, details);
   }
 
-  info(message: string, source?: string, details?: any): void {
+  info(message: string, source?: string, details?: LogDetails): void {
     this.log("info", message, source, details);
   }
 
-  debug(message: string, source?: string, details?: any): void {
+  debug(message: string, source?: string, details?: LogDetails): void {
     this.log("debug", message, source, details);
   }
 
   // 增强 API 方法（合并自 EnhancedLogService）
-  logError(message: string, source: string = "App", context?: any, errorCode?: string, error?: Error): void {
+  logError(message: string, source: string = "App", context?: LogDetails, errorCode?: string, error?: Error): void {
     this.logStructured({
       level: "error",
       category: "system",
       message,
       source,
       context: {
-        ...context,
+        ...toLogObject(context),
         errorName: error?.name,
         errorMessage: error?.message,
       },
@@ -386,7 +434,7 @@ export class LogService {
     });
   }
 
-  logWarning(message: string, source: string = "App", context?: any): void {
+  logWarning(message: string, source: string = "App", context?: LogDetails): void {
     this.logStructured({
       level: "warning",
       category: "system",
@@ -396,7 +444,7 @@ export class LogService {
     });
   }
 
-  logInfo(message: string, source: string = "App", context?: any): void {
+  logInfo(message: string, source: string = "App", context?: LogDetails): void {
     this.logStructured({
       level: "info",
       category: "system",
@@ -406,7 +454,7 @@ export class LogService {
     });
   }
 
-  logDebug(message: string, source: string = "App", context?: any): void {
+  logDebug(message: string, source: string = "App", context?: LogDetails): void {
     this.logStructured({
       level: "debug",
       category: "system",
@@ -416,14 +464,14 @@ export class LogService {
     });
   }
 
-  logFatal(message: string, source: string = "App", context?: any, error?: Error): void {
+  logFatal(message: string, source: string = "App", context?: LogDetails, error?: Error): void {
     this.logStructured({
       level: "fatal",
       category: "system",
       message,
       source,
       context: {
-        ...context,
+        ...toLogObject(context),
         errorName: error?.name,
         errorMessage: error?.message,
       },
@@ -515,7 +563,7 @@ export class LogService {
     });
   }
 
-  logUserAction(action: string, source: string = "User", context?: any): void {
+  logUserAction(action: string, source: string = "User", context?: LogDetails): void {
     this.logStructured({
       level: "info",
       category: "user",
@@ -525,7 +573,7 @@ export class LogService {
     });
   }
 
-  logNetworkRequest(url: string, method: string, status: number, source: string = "Network", context?: any): void {
+  logNetworkRequest(url: string, method: string, status: number, source: string = "Network", context?: LogDetails): void {
     const level: LogLevel = status >= 400 ? "error" : status >= 300 ? "warning" : "info";
     this.logStructured({
       level,
@@ -536,12 +584,12 @@ export class LogService {
         url,
         method,
         status,
-        ...context,
+        ...toLogObject(context),
       },
     });
   }
 
-  logSecurityEvent(event: string, source: string = "Security", context?: any): void {
+  logSecurityEvent(event: string, source: string = "Security", context?: LogDetails): void {
     this.logStructured({
       level: "warning",
       category: "security",
@@ -551,7 +599,7 @@ export class LogService {
     });
   }
 
-  logAppStartup(source: string = "App", context?: any): void {
+  logAppStartup(source: string = "App", context?: LogDetails): void {
     this.logStructured({
       level: "info",
       category: "system",
@@ -559,12 +607,12 @@ export class LogService {
       source,
       context: {
         startupTime: new Date().toISOString(),
-        ...context,
+        ...toLogObject(context),
       },
     });
   }
 
-  logAppShutdown(source: string = "App", context?: any): void {
+  logAppShutdown(source: string = "App", context?: LogDetails): void {
     this.logStructured({
       level: "info",
       category: "system",
@@ -572,12 +620,12 @@ export class LogService {
       source,
       context: {
         shutdownTime: new Date().toISOString(),
-        ...context,
+        ...toLogObject(context),
       },
     });
   }
 
-  logPageNavigation(page: string, source: string = "Navigation", context?: any): void {
+  logPageNavigation(page: string, source: string = "Navigation", context?: LogDetails): void {
     this.logStructured({
       level: "info",
       category: "user",
@@ -586,12 +634,12 @@ export class LogService {
       context: {
         page,
         timestamp: new Date().toISOString(),
-        ...context,
+        ...toLogObject(context),
       },
     });
   }
 
-  logDeviceConnection(deviceId: string, action: "connected" | "disconnected", source: string = "DeviceManager", context?: any): void {
+  logDeviceConnection(deviceId: string, action: "connected" | "disconnected", source: string = "DeviceManager", context?: LogDetails): void {
     this.logStructured({
       level: action === "connected" ? "info" : "warning",
       category: "device",
@@ -601,12 +649,12 @@ export class LogService {
         deviceId,
         action,
         timestamp: new Date().toISOString(),
-        ...context,
+        ...toLogObject(context),
       },
     });
   }
 
-  logFileOperation(operation: string, filePath: string, source: string = "FileOps", context?: any): void {
+  logFileOperation(operation: string, filePath: string, source: string = "FileOps", context?: LogDetails): void {
     this.logStructured({
       level: "info",
       category: "system",
@@ -616,12 +664,12 @@ export class LogService {
         operation,
         filePath,
         timestamp: new Date().toISOString(),
-        ...context,
+        ...toLogObject(context),
       },
     });
   }
 
-  logSettingChange(setting: string, oldValue: any, newValue: any, source: string = "Settings", context?: any): void {
+  logSettingChange(setting: string, oldValue: unknown, newValue: unknown, source: string = "Settings", context?: LogDetails): void {
     this.logStructured({
       level: "info",
       category: "user",
@@ -632,12 +680,12 @@ export class LogService {
         oldValue,
         newValue,
         timestamp: new Date().toISOString(),
-        ...context,
+        ...toLogObject(context),
       },
     });
   }
 
-  logNetworkStatus(status: "online" | "offline", source: string = "Network", context?: any): void {
+  logNetworkStatus(status: "online" | "offline", source: string = "Network", context?: LogDetails): void {
     this.logStructured({
       level: status === "online" ? "info" : "warning",
       category: "network",
@@ -646,12 +694,12 @@ export class LogService {
       context: {
         status,
         timestamp: new Date().toISOString(),
-        ...context,
+        ...toLogObject(context),
       },
     });
   }
 
-  logPerformance(operation: string, duration: number, source: string = "Performance", context?: any): void {
+  logPerformance(operation: string, duration: number, source: string = "Performance", context?: LogDetails): void {
     this.logStructured({
       level: duration > 1000 ? "warning" : "info",
       category: "system",
@@ -661,12 +709,12 @@ export class LogService {
         operation,
         duration,
         timestamp: new Date().toISOString(),
-        ...context,
+        ...toLogObject(context),
       },
     });
   }
 
-  logErrorBoundary(error: Error, component: string, source: string = "ErrorBoundary", context?: any): void {
+  logErrorBoundary(error: Error, component: string, source: string = "ErrorBoundary", context?: LogDetails): void {
     this.logStructured({
       level: "error",
       category: "system",
@@ -677,7 +725,7 @@ export class LogService {
         errorMessage: error.message,
         component,
         stackTrace: error.stack,
-        ...context,
+        ...toLogObject(context),
       },
       stackTrace: error.stack,
     });

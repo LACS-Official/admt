@@ -525,7 +525,7 @@ export const RomDownloadCenterCard: React.FC = () => {
     );
 
     return () => {
-      unlistenPromise.then((f) => f());
+      unlistenPromise.then((f) => f()).catch((error) => { logService.error("未处理的异步操作失败", "RomDownloadCenterCard", error instanceof Error ? error : { error: String(error) }); });
     };
   }, []);
 

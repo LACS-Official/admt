@@ -131,3 +131,7 @@ output/*.exe
 
 # WorkBuddy 项目数据（本地保留，不纳入版本控制）
 .workbuddy/
+
+# 本地临时下载与浏览器调试产物（不删除本地文件）
+browse/
+dist-wsl/

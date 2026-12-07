@@ -104,7 +104,7 @@
     "hour_12": "12 小时制",
     "general_settings": "常规设置",
     "general_settings_desc": "应用行为和系统启动选项",
-    "syncing_status": "正在同步系统状态...",
+    "syncing_status": "正在读取系统设置...",
     "enable_tray": "启用系统托盘",
     "tray_desc": "程序运行在系统托盘，关闭窗口将最小化到托盘",
     "tray_not_supported": "当前环境不支持托盘。",
@@ -170,7 +170,6 @@
     "system_zone": "系统专区",
     "flash_zone": "刷机专区",
     "online_resources": "在线资源",
-    "plugin_system": "插件系统",
     "root_zone": "Root专区",
     "extended_features": "扩展功能",
     "settings": "软件设置",
@@ -2005,7 +2004,11 @@
     "download_kb": "下载(KB/s)",
     "upload_kb": "上传(KB/s)",
     "gpu_load": "GPU负载(%)",
-    "gpu_freq": "GPU频率(MHz)"
+    "gpu_freq": "GPU频率(MHz)",
+    "a11y_chart_summary": "共 {{count}} 个数据点，最新：{{latest}}",
+    "a11y_chart_table": "设备监控历史数值",
+    "a11y_time": "时间",
+    "a11y_metrics": "指标"
   },
   "online_resources": {
     "search_placeholder": "搜索软件名称、功能或描述...",
@@ -2024,33 +2027,8 @@
     "no_software_available": "暂无可用的软件资源",
     "tabs": {
       "software_store": "软件商店",
-      "plugin_store": "插件商店",
       "ai_resources": "AI 资源 (Skills / MCP)",
       "download_manager": "下载管理"
-    },
-    "plugin_store": {
-      "title": "ADMT 插件应用商店",
-      "subtitle": "探索官方与社区开发者精心打造的玩机与深度定制扩展插件",
-      "search_placeholder": "搜索插件名称、作者或功能标签...",
-      "categories": {
-        "all": "全部插件",
-        "flash": "刷机与救砖",
-        "tuning": "系统调优",
-        "tools": "实用工具",
-        "ai": "AI 助手",
-        "ui": "界面与投屏"
-      },
-      "install": "在线安装",
-      "installed": "已安装",
-      "installing": "安装中...",
-      "view_details": "查看详情",
-      "author": "作者",
-      "version": "版本",
-      "rating": "评分",
-      "downloads": "下载量",
-      "permissions_required": "所需权限",
-      "install_success": "插件已成功安装并启用！",
-      "installed_notice": "该插件已在您的插件系统中就绪"
     },
     "ai_resources": {
       "title": "AI 技能库与 MCP 扩展中心",
@@ -2065,47 +2043,6 @@
       "copy_config": "复制客户端配置",
       "setup_guide": "接入指引"
     }
-  },
-  "plugin_system": {
-    "title": "插件生态系统",
-    "subtitle": "模块化扩展 ADMT 玩机能力，支持第三方插件、本地与在线安装",
-    "tabs": {
-      "installed": "已安装插件",
-      "import_install": "导入与安装",
-      "dev_docs": "开发文档",
-      "publish_docs": "上架与发布"
-    },
-    "installed": {
-      "empty_title": "暂无已安装插件",
-      "empty_desc": "前往“插件商店”或“导入与安装”体验更多强大插件",
-      "enabled": "已启用",
-      "disabled": "已禁用",
-      "run_action": "启动功能",
-      "settings": "插件设置",
-      "uninstall": "卸载插件",
-      "confirm_uninstall": "确定要卸载该插件吗？",
-      "uninstall_success": "插件卸载成功"
-    },
-    "import": {
-      "local_title": "本地安装插件",
-      "local_desc": "支持导入 .admt-plugin / .zip / manifest.json 本地插件包",
-      "drag_or_click": "点击或拖拽插件包到此处进行安装",
-      "online_title": "远程在线导入",
-      "online_desc": "从 Git 仓库或远程清单 URL 直接安装",
-      "url_placeholder": "https://github.com/user/plugin-repo 或 manifest.json 链接",
-      "install_btn": "解析并安装",
-      "permission_review": "插件权限安全审查",
-      "permission_review_desc": "该插件申请了以下系统特权，请仔细确认来源安全：",
-      "confirm_install": "确认安装并信任"
-    },
-    "docs": {
-      "dev_title": "ADMT 插件开发全景指南",
-      "publish_title": "ADMT 插件上架与审核规范",
-      "download_template": "下载开发工程模板",
-      "copy_code": "复制代码"
-    },
-    "under_dev_desc": "插件与脚本功能暂未开放。",
-    "under_dev_title": "插件与扩展系统开发中..."
   },
   "mcp": {
     "server_title": "ADMT MCP 本地服务端 (Model Context Protocol)",

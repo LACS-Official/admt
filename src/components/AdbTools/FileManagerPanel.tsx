@@ -473,7 +473,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
             type: "success",
             message: t('file_manager.msg_list_success', { count: fileItems.length, path: pathInfo }),
           });
-        });
+        }).catch((error) => { logService.error("未处理的异步操作失败", "FileManagerPanel", error instanceof Error ? error : { error: String(error) }); });
       } else {
         setStatusBarMessage({
           type: "error",
@@ -983,7 +983,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
     })();
 
     return () => {
-      unlistenPromise.then(unlisten => unlisten());
+      unlistenPromise.then(unlisten => unlisten()).catch((error) => { logService.error("未处理的异步操作失败", "FileManagerPanel", error instanceof Error ? error : { error: String(error) }); });
     };
   }, [device, currentPath]);
 

@@ -367,7 +367,7 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
       if (list && list.length > 0) {
         setAvailableVersions(list);
       }
-    });
+    }).catch((error) => { logService.error("未处理的异步操作失败", "OneClickRootPanel", error instanceof Error ? error : { error: String(error) }); });
   }, [patchType, useMirror]);
 
   const currentToolVersion =

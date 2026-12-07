@@ -175,7 +175,7 @@ const openUrl = (url: string) => {
     if (!ok) {
       logService.error(`打开外部链接失败: ${url}`, '在线资源UI');
     }
-  });
+  }).catch((error) => { logService.error("未处理的异步操作失败", "ResourceDetailModalSimple", error instanceof Error ? error : { error: String(error) }); });
 };
 
 interface ResourceDetailModalProps {

@@ -715,7 +715,7 @@ const AIChatPanel: React.FC = () => {
     });
     
     return () => {
-      unlisten.then(f => f());
+      unlisten.then(f => f()).catch((error) => { logService.error("未处理的异步操作失败", "AIChatPanel", error instanceof Error ? error : { error: String(error) }); });
     };
   }, []);
 

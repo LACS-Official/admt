@@ -21,7 +21,7 @@ import {
   Spinner,
   Tooltip,
 } from "@fluentui/react-components";
-import {Code24Regular, Settings24Regular, CloudArrowUp24Regular, CloudArrowDown24Regular, Home24Regular, Dismiss24Regular, Notepad24Regular, AppsAddIn24Regular, Flash24Regular, Bot24Regular, PanelLeftContract24Regular, PanelLeftExpand24Regular, Prompt24Regular} from "@fluentui/react-icons";
+import {Code24Regular, Settings24Regular, CloudArrowUp24Regular, CloudArrowDown24Regular, Home24Regular, Dismiss24Regular, Notepad24Regular, Flash24Regular, Bot24Regular, PanelLeftContract24Regular, PanelLeftExpand24Regular, Prompt24Regular} from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 // import DeviceSelectionDialog from "./DeviceSelectionDialog";
 import { getDeviceIcon } from "../../assets/icons";
@@ -46,7 +46,6 @@ const FlashZonePanel = React.lazy(() => import("../FlashZone/FlashZonePanel"));
 const RootPanel = React.lazy(() => import("../Root/RootPanel"));
 const ExtendedFeaturesPanel = React.lazy(() => import("../ExtendedFeatures/ExtendedFeaturesPanel"));
 const OnlineZonePanel = React.lazy(() => import("../OnlineResources/OnlineZonePanel"));
-const PluginSystemPanel = React.lazy(() => import("../PluginSystem/PluginSystemPanel"));
 const SettingsPanel = React.lazy(() => import("../Settings/SettingsPanel"));
 const CommandExecutePanel = React.lazy(() => import("../Others/CommandExecutePanel"));
 const LogsPanel = React.lazy(() => import("../Others/LogsPanel"));
@@ -832,13 +831,6 @@ const MainContent: React.FC = () => {
       label: t("sidebar.online_resources"),
       icon: <CloudArrowDown24Regular />,
     },
-    /* 暂时隐藏 插件系统 入口
-    {
-      id: "plugin-system" as AppView,
-      label: t("sidebar.plugin_system", "插件系统"),
-      icon: <AppsAddIn24Regular />,
-    },
-    */
     {
       id: "settings" as AppView,
       label: t("sidebar.settings"),
@@ -1064,22 +1056,22 @@ const MainContent: React.FC = () => {
       }).then((fn) => {
         if (cancelled) fn();
         else unlisten1 = fn;
-      });
+      }).catch((error) => { logService.error("未处理的异步操作失败", "MainContent", error instanceof Error ? error : { error: String(error) }); });
 
       listen("execute-command-from-ai", () => {
         setCurrentView("command-line");
       }).then((fn) => {
         if (cancelled) fn();
         else unlisten2 = fn;
-      });
+      }).catch((error) => { logService.error("未处理的异步操作失败", "MainContent", error instanceof Error ? error : { error: String(error) }); });
 
       listen("open-logs-modal", () => {
         setCurrentView("logs");
       }).then((fn) => {
         if (cancelled) fn();
         else unlisten3 = fn;
-      });
-    });
+      }).catch((error) => { logService.error("未处理的异步操作失败", "MainContent", error instanceof Error ? error : { error: String(error) }); });
+    }).catch((error) => { logService.error("未处理的异步操作失败", "MainContent", error instanceof Error ? error : { error: String(error) }); });
 
     return () => {
       cancelled = true;
@@ -1300,8 +1292,6 @@ const MainContent: React.FC = () => {
         return <ExtendedFeaturesPanel />;
       case "online-resources":
         return <OnlineZonePanel />;
-      case "plugin-system":
-        return <PluginSystemPanel />;
       case "settings":
         return <SettingsPanel />;
       case "command-line":

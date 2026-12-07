@@ -162,6 +162,18 @@ const useStyles = makeStyles({
     padding: "2px",
     border: "1px solid var(--colorNeutralStroke2)",
   },
+  // 屏幕阅读器可读、视觉隐藏：让监控图表的数值细节可被辅助技术读取
+  srOnly: {
+    position: "absolute",
+    width: "1px",
+    height: "1px",
+    padding: 0,
+    margin: "-1px",
+    overflow: "hidden",
+    clip: "rect(0, 0, 0, 0)",
+    whiteSpace: "nowrap",
+    border: 0,
+  },
   chartContainer: {
     height: "380px",
     minHeight: "340px",
@@ -722,6 +734,41 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
               {t('monitor.exception', { error })}
             </div>
           )}
+          {/* 无障碍：图表本身声明为图像并给出口头摘要；下方表格供屏幕阅读器逐项读取数值 */}
+          <div
+            className={styles.srOnly}
+            role="status"
+            aria-live="polite"
+          >
+            {t('monitor.a11y_chart_summary', {
+              count: displayedDataPoints.length,
+              latest: displayedDataPoints.length > 0
+                ? Object.entries(displayedDataPoints[displayedDataPoints.length - 1])
+                    .filter(([key]) => key !== 'time' && key !== 'timestamp' && typeof (displayedDataPoints[displayedDataPoints.length - 1] as Record<string, unknown>)[key] === 'number')
+                    .map(([key, value]) => `${key}: ${value}`)
+                    .join('，')
+                : '',
+            })}
+          </div>
+          <table className={styles.srOnly} aria-label={t('monitor.a11y_chart_table', '设备监控历史数值')}>
+            <thead>
+              <tr><th>{t('monitor.a11y_time', '时间')}</th><th>{t('monitor.a11y_metrics', '指标')}</th></tr>
+            </thead>
+            <tbody>
+              {displayedDataPoints.slice(-10).map((point) => (
+                <tr key={point.timestamp}>
+                  <td>{point.time}</td>
+                  <td>
+                    {Object.entries(point)
+                      .filter(([key, value]) => key !== 'time' && key !== 'timestamp' && typeof value === 'number')
+                      .map(([key, value]) => `${key}: ${value}`)
+                      .join('，')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div aria-hidden="true" style={{ width: '100%', height: '100%' }}>
           <ResponsiveContainer width="100%" height="100%" debounce={50}>
             <LineChart data={displayedDataPoints} margin={{ top: 12, right: 24, left: -10, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--colorNeutralStroke2)" opacity={0.35} />
@@ -824,6 +871,7 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
               )}
             </LineChart>
           </ResponsiveContainer>
+          </div>
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: "240px", display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', opacity: 0.7 }}>

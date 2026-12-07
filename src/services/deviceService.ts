@@ -522,7 +522,8 @@ export class DeviceService {
         const devices = await this.scanDevices();
         useDeviceStore.getState().setDevices(devices);
       } catch (error) {
-        // 静默处理轮询中的常规错误
+        // 轮询失败常见（设备暂未授权/离线），记录 debug 级日志便于追溯，不打断轮询
+        logService.debug("设备自动检测轮询失败", "DeviceService", error instanceof Error ? error : { error: String(error) });
       }
     };
 

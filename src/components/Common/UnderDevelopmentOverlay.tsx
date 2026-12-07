@@ -70,7 +70,7 @@ const useStyles = makeStyles({
 });
 
 interface UnderDevelopmentOverlayProps {
-  featureKey: string; // 唯一标识，如 "root_zone" | "plugin_system" | "online_skills" | "online_mcp"
+  featureKey: string; // 唯一标识，如 "root_zone" | "online_skills" | "online_mcp"
   title?: string;
   description?: string;
   icon?: React.ReactNode;

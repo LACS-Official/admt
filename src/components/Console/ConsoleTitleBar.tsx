@@ -16,6 +16,7 @@ import {
 import { getCurrentWebviewWindow as getCurrentWindow } from "@tauri-apps/api/webviewWindow";
 
 import { admtLogo64 } from "../../assets/icons";
+import logService from "../../services/logService";
 
 const useStyles = makeStyles({
   titleBar: {
@@ -100,7 +101,7 @@ const ConsoleTitleBar: React.FC = () => {
     });
 
     return () => {
-      unlisten.then((f) => f());
+      unlisten.then((f) => f()).catch((error) => { logService.error("未处理的异步操作失败", "ConsoleTitleBar", error instanceof Error ? error : { error: String(error) }); });
     };
   }, []);
 

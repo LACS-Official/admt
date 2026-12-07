@@ -7,6 +7,7 @@ import {
 } from "@fluentui/react-components";
 import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "../../stores/appStore";
+import logService from "../../services/logService";
 
 const LogsPanel = React.lazy(() => import("../Others/LogsPanel"));
 
@@ -43,7 +44,7 @@ export const LogsModal: React.FC = () => {
     let unlisten: (() => void) | undefined;
     listen("open-logs-modal", () => {
       setLogsModalOpen(true);
-    }).then((fn) => (unlisten = fn));
+    }).then((fn) => (unlisten = fn)).catch((error) => { logService.error("未处理的异步操作失败", "LogsModal", error instanceof Error ? error : { error: String(error) }); });
 
     return () => {
       if (unlisten) unlisten();

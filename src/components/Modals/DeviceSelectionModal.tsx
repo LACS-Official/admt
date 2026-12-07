@@ -25,6 +25,7 @@ import { useAppStore } from "../../stores/appStore";
 import { useDeviceService } from "../../services/deviceService";
 import { DeviceInfo } from "../../types/device";
 import { listen } from "@tauri-apps/api/event";
+import logService from "../../services/logService";
 
 const useStyles = makeStyles({
   dialogSurface: {
@@ -241,7 +242,7 @@ export const DeviceSelectionModal: React.FC = () => {
     let unlisten: (() => void) | undefined;
     listen("open-device-selection-modal", () => {
       setDeviceSelectionModalOpen(true);
-    }).then((fn) => (unlisten = fn));
+    }).then((fn) => (unlisten = fn)).catch((error) => { logService.error("未处理的异步操作失败", "DeviceSelectionModal", error instanceof Error ? error : { error: String(error) }); });
 
     return () => {
       if (unlisten) unlisten();

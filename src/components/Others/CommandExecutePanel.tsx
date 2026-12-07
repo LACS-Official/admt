@@ -640,7 +640,7 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
     };
 
     let unlistenFn: (() => void) | undefined;
-    setupListener().then((fn) => (unlistenFn = fn));
+    setupListener().then((fn) => (unlistenFn = fn)).catch((error) => { logService.error("未处理的异步操作失败", "CommandExecutePanel", error instanceof Error ? error : { error: String(error) }); });
 
     return () => {
       if (unlistenFn) unlistenFn();

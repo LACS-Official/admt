@@ -10,14 +10,12 @@ import {
 } from "@fluentui/react-components";
 import {
   CloudArrowUp24Regular,
-  Apps24Regular,
   Brain24Regular,
   Server24Regular,
   ArrowDownload24Regular,
 } from "@fluentui/react-icons";
 import { DownloadManagerPanel } from "./DownloadManagerPanel";
 import OnlineResourcesPanel from "./OnlineResourcesPanel";
-import PluginStorePanel from "./PluginStorePanel";
 import SkillsResourcesPanel from "./SkillsResourcesPanel";
 import McpResourcesPanel from "./McpResourcesPanel";
 import { RomDownloadCenterCard } from "../FlashZone/RomDownloadCenterCard";
@@ -175,7 +173,7 @@ const useStyles = makeStyles({
   },
 });
 
-type FlashZoneView = "online-resources" | "rom-download" | "plugin-store" | "skills-resources" | "mcp-resources" | "download-manager";
+type FlashZoneView = "online-resources" | "rom-download" | "skills-resources" | "mcp-resources" | "download-manager";
 
 const OnlineZonePanel: React.FC = () => {
   const styles = useStyles();
@@ -236,11 +234,6 @@ const OnlineZonePanel: React.FC = () => {
       icon: <ArrowDownload24Regular />,
     },
     {
-      id: "plugin-store" as FlashZoneView,
-      label: t('online_resources.tabs.plugin_store', '插件商店'),
-      icon: <Apps24Regular />,
-    },
-    {
       id: "skills-resources" as FlashZoneView,
       label: "Skills 技能库",
       icon: <Brain24Regular />,
@@ -258,8 +251,6 @@ const OnlineZonePanel: React.FC = () => {
         return <OnlineResourcesPanel />;
       case "rom-download":
         return <RomDownloadCenterCard />;
-      case "plugin-store":
-        return <PluginStorePanel />;
       case "skills-resources":
         return <SkillsResourcesPanel />;
       case "mcp-resources":

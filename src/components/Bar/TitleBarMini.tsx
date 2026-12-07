@@ -151,8 +151,8 @@ const TitleBar: React.FC = () => {
     });
 
     return () => {
-      unlistenResize.then((fn) => fn());
-      unlistenFocus.then((fn) => fn());
+      unlistenResize.then((fn) => fn()).catch((error) => { logService.error("未处理的异步操作失败", "TitleBarMini", error instanceof Error ? error : { error: String(error) }); });
+      unlistenFocus.then((fn) => fn()).catch((error) => { logService.error("未处理的异步操作失败", "TitleBarMini", error instanceof Error ? error : { error: String(error) }); });
     };
   }, []);
 

@@ -139,7 +139,7 @@ const PatchImagePanel: React.FC<PatchImagePanelProps> = ({ device }) => {
       setProgress(event.payload.progress);
     });
     return () => {
-      unlisten.then(f => f());
+      unlisten.then(f => f()).catch((error) => { logService.error("未处理的异步操作失败", "PatchImagePanel", error instanceof Error ? error : { error: String(error) }); });
     };
   }, []);
 

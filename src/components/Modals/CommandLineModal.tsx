@@ -7,6 +7,7 @@ import {
 } from "@fluentui/react-components";
 import { listen } from "@tauri-apps/api/event";
 import { useAppStore } from "../../stores/appStore";
+import logService from "../../services/logService";
 
 const CommandExecutePanel = React.lazy(() => import("../Others/CommandExecutePanel"));
 
@@ -49,14 +50,14 @@ export const CommandLineModal: React.FC = () => {
       if (event.payload?.command) {
         setPendingCommand(event.payload.command);
       }
-    }).then((fn) => (unlistenOpen = fn));
+    }).then((fn) => (unlistenOpen = fn)).catch((error) => { logService.error("未处理的异步操作失败", "CommandLineModal", error instanceof Error ? error : { error: String(error) }); });
 
     listen<{ command?: string }>("execute-command-from-ai", (event) => {
       setCommandLineModalOpen(true);
       if (event.payload?.command) {
         setPendingCommand(event.payload.command);
       }
-    }).then((fn) => (unlistenAi = fn));
+    }).then((fn) => (unlistenAi = fn)).catch((error) => { logService.error("未处理的异步操作失败", "CommandLineModal", error instanceof Error ? error : { error: String(error) }); });
 
     return () => {
       if (unlistenOpen) unlistenOpen();
