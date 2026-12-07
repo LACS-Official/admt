@@ -5,6 +5,8 @@
 
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { logService } from '../services/logService';
+
 
 // 隐私政策版本
 export const PRIVACY_POLICY_VERSION = '1.0.0';
@@ -128,7 +130,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
           privacyPolicyRevokedAt: undefined,
           privacyPolicyVersion: PRIVACY_POLICY_VERSION,
         });
-        console.log(' 用户已同意隐私政策');
+        logService.debug(' 用户已同意隐私政策', 'privacyConsentStore');
       },
 
       acceptUserAgreement: () => {
@@ -139,7 +141,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
           userAgreementRevokedAt: undefined,
           userAgreementVersion: USER_AGREEMENT_VERSION,
         });
-        console.log(' 用户已同意用户协议');
+        logService.debug(' 用户已同意用户协议', 'privacyConsentStore');
       },
 
       acceptDataCollection: () => {
@@ -157,7 +159,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
             performanceMetrics: true,
           },
         });
-        console.log(' 用户已同意数据收集');
+        logService.debug(' 用户已同意数据收集', 'privacyConsentStore');
       },
 
       // 撤销操作
@@ -168,7 +170,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
           privacyPolicyRevokedAt: now,
           shouldExitApp: true,
         });
-        console.log(' 用户已撤销隐私政策同意');
+        logService.debug(' 用户已撤销隐私政策同意', 'privacyConsentStore');
       },
 
       revokeUserAgreement: () => {
@@ -178,7 +180,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
           userAgreementRevokedAt: now,
           shouldExitApp: true,
         });
-        console.log(' 用户已撤销用户协议同意');
+        logService.debug(' 用户已撤销用户协议同意', 'privacyConsentStore');
       },
 
       revokeDataCollection: () => {
@@ -189,21 +191,21 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
           dataCollectionTypes: { ...defaultDataCollectionTypes },
           shouldExitApp: true,
         });
-        console.log(' 用户已撤销数据收集同意');
+        logService.debug(' 用户已撤销数据收集同意', 'privacyConsentStore');
       },
 
       // 数据收集类型控制
       updateDataCollectionTypes: (types: Partial<DataCollectionTypes>) => {
         const currentState = get();
         if (!currentState.hasAcceptedDataCollection) {
-          console.warn(' 用户未同意数据收集，无法更新数据收集类型');
+          logService.warn(' 用户未同意数据收集，无法更新数据收集类型', 'privacyConsentStore');
           return;
         }
         
         set((state) => ({
           dataCollectionTypes: { ...state.dataCollectionTypes, ...types }
         }));
-        console.log(' 数据收集类型已更新:', types);
+        logService.debug(' 数据收集类型已更新:', 'privacyConsentStore', types);
       },
 
       // 批量操作
@@ -230,7 +232,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
           },
           shouldExitApp: false,
         });
-        console.log(' 用户已同意所有条款');
+        logService.debug(' 用户已同意所有条款', 'privacyConsentStore');
       },
 
       revokeAll: () => {
@@ -245,7 +247,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
           dataCollectionTypes: { ...defaultDataCollectionTypes },
           shouldExitApp: true,
         });
-        console.log(' 用户已撤销所有同意');
+        logService.debug(' 用户已撤销所有同意', 'privacyConsentStore');
       },
 
       // 状态检查
@@ -277,7 +279,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
           hasCompletedPrivacySetup: true,
           isFirstLaunch: false,
         });
-        console.log(' 隐私设置已完成');
+        logService.debug(' 隐私设置已完成', 'privacyConsentStore');
       },
 
       setFirstLaunch: (isFirst: boolean) => {
@@ -291,7 +293,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
       // 重置操作
       resetPrivacyConsent: () => {
         set({ ...initialState });
-        console.log(' 隐私同意状态已重置');
+        logService.debug(' 隐私同意状态已重置', 'privacyConsentStore');
       },
 
       // 版本更新检查
@@ -310,7 +312,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
           hasAcceptedUserAgreement: false,
           hasCompletedPrivacySetup: false,
         });
-        console.log(' 隐私政策版本已更新，需要重新同意');
+        logService.debug(' 隐私政策版本已更新，需要重新同意', 'privacyConsentStore');
       },
     }),
     {
@@ -341,7 +343,7 @@ export const usePrivacyConsentStore = create<PrivacyConsentState & PrivacyConsen
 export const shouldShowPrivacyConsent = (): boolean => {
   const state = usePrivacyConsentStore.getState();
 
-  console.log(' 检查是否需要显示隐私政策同意界面:', {
+  logService.debug(' 检查是否需要显示隐私政策同意界面:', 'privacyConsentStore', {
     isFirstLaunch: state.isFirstLaunch,
     hasCompletedPrivacySetup: state.hasCompletedPrivacySetup,
     hasAcceptedPrivacyPolicy: state.hasAcceptedPrivacyPolicy,
@@ -357,7 +359,7 @@ export const shouldShowPrivacyConsent = (): boolean => {
                    !state.hasAcceptedUserAgreement ||
                    state.checkVersionUpdates();
 
-  console.log(' 隐私政策显示检查结果:', { needsShow });
+  logService.debug(' 隐私政策显示检查结果:', 'privacyConsentStore', { needsShow });
   return needsShow;
 };
 

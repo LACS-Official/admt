@@ -326,7 +326,11 @@ export class LogService {
     let context: any = {};
 
     if (details) {
-      if (details.category && ["device", "firmware", "system", "user", "network", "security", "ai"].includes(details.category)) {
+      // Error 对象的 message/stack 为非枚举属性，直接作 context 会被序列化丢失。
+      // 显式提取，保证日志页与 LogDir 文件都能读到完整错误链（规范 §6.2）。
+      if (details instanceof Error) {
+        context = { name: details.name, message: details.message, stack: details.stack };
+      } else if (details.category && ["device", "firmware", "system", "user", "network", "security", "ai"].includes(details.category)) {
         category = details.category;
         const { category: _, ...rest } = details;
         context = rest;

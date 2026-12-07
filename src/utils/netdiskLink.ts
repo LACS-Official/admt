@@ -1,3 +1,5 @@
+
+import { logService } from '../services/logService';
 /**
  * 网盘分享链接识别与浏览器跳转。
  *
@@ -113,7 +115,7 @@ export async function openInBrowser(rawUrl: string): Promise<boolean> {
     await openUrl(url);
     return true;
   } catch (error) {
-    console.warn('[netdisk] opener 打开失败，尝试 shell 插件', error);
+    logService.warn('[netdisk] opener 打开失败，尝试 shell 插件', 'netdiskLink', error);
   }
 
   try {
@@ -121,14 +123,14 @@ export async function openInBrowser(rawUrl: string): Promise<boolean> {
     await open(url);
     return true;
   } catch (error) {
-    console.warn('[netdisk] shell 打开失败，回退 window.open', error);
+    logService.warn('[netdisk] shell 打开失败，回退 window.open', 'netdiskLink', error);
   }
 
   try {
     const opened = window.open(url, '_blank', 'noopener,noreferrer');
     return !!opened;
   } catch (error) {
-    console.error('[netdisk] 无法打开浏览器', error);
+    logService.error('[netdisk] 无法打开浏览器', 'netdiskLink', error);
     return false;
   }
 }

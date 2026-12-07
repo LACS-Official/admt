@@ -8,6 +8,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { usePrivacyConsentStore } from '../stores/privacyConsentStore';
 import { SecurityConfigManager } from '../config/securityConfig';
 import { tauriHttpService } from './tauriHttpService';
+import { logService } from './logService';
+
 
 // 使用数据接口
 interface UsageData {
@@ -82,36 +84,36 @@ export class UsageTrackingService {
       const { getCurrentWebviewWindow } = await import('@tauri-apps/api/webviewWindow');
       const label = getCurrentWebviewWindow().label;
       if (label !== 'main') {
-        console.log(` 非主窗口 (${label})，跳过数据统计上传`);
+        logService.debug(` 非主窗口 (${label})，跳过数据统计上传`, 'usageTrackingService');
         return;
       }
 
-      console.log(' trackMainPageEntry 方法被调用');
+      logService.debug(' trackMainPageEntry 方法被调用', 'usageTrackingService');
 
       // 检查是否已初始化
       if (!this.isInitialized) {
-        console.log(' 服务未初始化，开始初始化...');
+        logService.debug(' 服务未初始化，开始初始化...', 'usageTrackingService');
         await this.initialize();
       } else {
-        console.log(' 服务已初始化');
+        logService.debug(' 服务已初始化', 'usageTrackingService');
       }
 
       // 检查本会话是否已经发送过数据
       if (this.hasTrackedThisSession || this.isTrackingInProgress) {
-        console.log(' 数据发送已完成或正在进行中，跳过本次请求');
+        logService.debug(' 数据发送已完成或正在进行中，跳过本次请求', 'usageTrackingService');
         return;
       }
 
       // 检查用户是否同意隐私政策
       const canCollect = this.canCollectData();
       if (!canCollect) {
-        console.log(' 用户未同意数据收集，跳过使用数据发送');
+        logService.debug(' 用户未同意数据收集，跳过使用数据发送', 'usageTrackingService');
         return;
       } else {
-        console.log(' 用户已同意数据收集，继续发送...');
+        logService.debug(' 用户已同意数据收集，继续发送...', 'usageTrackingService');
       }
 
-      console.log(' 开始发送用户使用数据...');
+      logService.debug(' 开始发送用户使用数据...', 'usageTrackingService');
 
       // 获取安全配置
       const securityConfig = SecurityConfigManager.getInstance();
@@ -119,14 +121,14 @@ export class UsageTrackingService {
       // 确保安全配置已初始化
       try {
         await securityConfig.initialize();
-        console.log(' 安全配置初始化成功');
+        logService.debug(' 安全配置初始化成功', 'usageTrackingService');
       } catch (error) {
-        console.error(' 安全配置初始化失败:', error);
+        logService.error(' 安全配置初始化失败:', 'usageTrackingService', error);
         throw error;
       }
 
       const config = securityConfig.getConfig();
-      console.log(' 获取到安全配置:', {
+      logService.debug(' 获取到安全配置:', 'usageTrackingService', {
         api_base_url: config.api_base_url,
         software_id: config.software_id,
         app_version: config.app_version
@@ -143,7 +145,7 @@ export class UsageTrackingService {
       };
 
       // 发送数据到API
-      console.log(' 准备发送使用数据:', {
+      logService.debug(' 准备发送使用数据:', 'usageTrackingService', {
         softwareId: usageData.softwareId,
         softwareName: usageData.softwareName,
         softwareVersion: usageData.softwareVersion,
@@ -157,16 +159,16 @@ export class UsageTrackingService {
 
         if (success) {
           this.hasTrackedThisSession = true;
-          console.log(' 用户使用数据发送成功，会话状态已更新');
+          logService.debug(' 用户使用数据发送成功，会话状态已更新', 'usageTrackingService');
         } else {
-          console.warn(' 用户使用数据发送失败，但不影响应用正常使用');
+          logService.warn(' 用户使用数据发送失败，但不影响应用正常使用', 'usageTrackingService');
         }
       } finally {
         this.isTrackingInProgress = false;
       }
 
     } catch (error) {
-      console.error(' 追踪主页面进入失败:', error);
+      logService.error(' 追踪主页面进入失败:', 'usageTrackingService', error);
       // 不抛出错误，避免影响应用正常功能
     }
   }
@@ -195,7 +197,7 @@ export class UsageTrackingService {
     // 检查是否允许收集用户行为数据
     const canCollectBehavior = privacyStore.canCollectUserBehavior();
 
-    console.log(' 详细的数据收集权限检查:', {
+    logService.debug(' 详细的数据收集权限检查:', 'usageTrackingService', {
       privacyStatus,
       hasConsent,
       canCollectBehavior,
@@ -231,9 +233,9 @@ export class UsageTrackingService {
         count,
       }));
 
-      console.log(`[UsageTracking] 本地会话统计更新完成 (累计使用: ${count} 次)`);
+      logService.debug(`[UsageTracking] 本地会话统计更新完成 (累计使用: ${count} 次)`, 'usageTrackingService');
     } catch (error) {
-      console.warn('[UsageTracking] 本地统计记录异常:', error);
+      logService.warn('[UsageTracking] 本地统计记录异常:', 'usageTrackingService', error);
     }
 
     // 2. 真实上报服务端（记录启动软件的设备 OS：windows/macos/linux/android）
@@ -250,7 +252,7 @@ export class UsageTrackingService {
         osPlatform: data.osPlatform || undefined
       };
 
-      console.log(` [使用统计] 请求: POST ${endpoint}`, {
+      logService.debug(` [使用统计] 请求: POST ${endpoint}`, 'usageTrackingService', {
         softwareId: apiData.softwareId,
         osPlatform: apiData.osPlatform,
         deviceFingerprint: apiData.deviceFingerprint.substring(0, 8) + '...'
@@ -265,14 +267,14 @@ export class UsageTrackingService {
       });
 
       if (!response.success) {
-        console.warn('[UsageTracking] 使用数据上报失败:', response.error);
+        logService.warn('[UsageTracking] 使用数据上报失败:', 'usageTrackingService', response.error);
         return false;
       }
 
-      console.log('[UsageTracking] 使用数据上报成功:', response.data?.message || '成功');
+      logService.debug('[UsageTracking] 使用数据上报成功:', 'usageTrackingService', response.data?.message || '成功');
       return true;
     } catch (error) {
-      console.warn('[UsageTracking] 使用数据上报异常:', error);
+      logService.warn('[UsageTracking] 使用数据上报异常:', 'usageTrackingService', error);
       return false;
     }
   }
@@ -282,26 +284,26 @@ export class UsageTrackingService {
    */
   private async generateDeviceFingerprint(): Promise<void> {
     try {
-      console.log(' 开始生成设备指纹...');
+      logService.debug(' 开始生成设备指纹...', 'usageTrackingService');
       // 调用Tauri命令获取设备指纹
       const fingerprint: DetailedDeviceFingerprint = await invoke('get_detailed_device_fingerprint');
       this.deviceFingerprint = fingerprint.fingerprint;
       this.osPlatform = fingerprint.os || null;
 
-      console.log(' 设备指纹生成成功:', this.deviceFingerprint.substring(0, 8) + '...');
-      console.log(' 设备指纹详细信息:', {
+      logService.debug(' 设备指纹生成成功:', 'usageTrackingService', this.deviceFingerprint.substring(0, 8) + '...');
+      logService.debug(' 设备指纹详细信息:', 'usageTrackingService', {
         os: fingerprint.os,
         arch: fingerprint.arch,
         hostname: fingerprint.hostname,
         timestamp: fingerprint.timestamp
       });
     } catch (error) {
-      console.error(' 生成设备指纹失败:', error);
-      console.log(' 尝试使用备用方案生成设备指纹...');
+      logService.error(' 生成设备指纹失败:', 'usageTrackingService', error);
+      logService.debug(' 尝试使用备用方案生成设备指纹...', 'usageTrackingService');
       // 使用备用方案生成简单指纹
       this.deviceFingerprint = this.generateFallbackFingerprint();
       this.osPlatform = (navigator as any).userAgentData?.platform || navigator.platform || null;
-      console.log(' 使用备用设备指纹:', this.deviceFingerprint.substring(0, 8) + '...');
+      logService.debug(' 使用备用设备指纹:', 'usageTrackingService', this.deviceFingerprint.substring(0, 8) + '...');
     }
   }
 

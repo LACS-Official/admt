@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { logService } from './logService';
+
 
 /**
  * 投屏进程监控服务 - 负责系统级监控scrcpy进程状态
@@ -41,7 +43,7 @@ export class ScreenMirrorProcessMonitor {
     }, 2000); // 每2秒检查一次
 
     this.monitoringIntervals.set(sessionId, interval);
-    console.log(`Started monitoring session ${sessionId} with process ${processId}`);
+    logService.debug(`Started monitoring session ${sessionId} with process ${processId}`, 'screenMirrorProcessMonitor');
   }
 
   /**
@@ -59,7 +61,7 @@ export class ScreenMirrorProcessMonitor {
     this.sessionProcessMap.delete(sessionId);
     this.callbacks.delete(sessionId);
 
-    console.log(`Stopped monitoring session ${sessionId}`);
+    logService.debug(`Stopped monitoring session ${sessionId}`, 'screenMirrorProcessMonitor');
   }
 
   /**
@@ -69,7 +71,7 @@ export class ScreenMirrorProcessMonitor {
   private async checkProcessStatus(sessionId: string): Promise<void> {
     const processId = this.sessionProcessMap.get(sessionId);
     if (!processId) {
-      console.warn(`No process ID found for session ${sessionId}`);
+      logService.warn(`No process ID found for session ${sessionId}`, 'screenMirrorProcessMonitor');
       return;
     }
 
@@ -81,7 +83,7 @@ export class ScreenMirrorProcessMonitor {
 
       // 如果进程已终止，触发回调
       if (!isAlive) {
-        console.log(`Process ${processId} for session ${sessionId} is no longer alive`);
+        logService.debug(`Process ${processId} for session ${sessionId} is no longer alive`, 'screenMirrorProcessMonitor');
         const callback = this.callbacks.get(sessionId);
         if (callback) {
           callback(false);
@@ -91,7 +93,7 @@ export class ScreenMirrorProcessMonitor {
         this.unregisterSession(sessionId);
       }
     } catch (error) {
-      console.error(`Failed to check process status for ${sessionId}:`, error);
+      logService.error(`Failed to check process status for ${sessionId}:`, 'screenMirrorProcessMonitor', error);
     }
   }
 
@@ -103,7 +105,7 @@ export class ScreenMirrorProcessMonitor {
   async terminateProcess(sessionId: string): Promise<boolean> {
     const processId = this.sessionProcessMap.get(sessionId);
     if (!processId) {
-      console.warn(`No process ID found for session ${sessionId}`);
+      logService.warn(`No process ID found for session ${sessionId}`, 'screenMirrorProcessMonitor');
       return false;
     }
 
@@ -114,7 +116,7 @@ export class ScreenMirrorProcessMonitor {
       });
 
       if (success) {
-        console.log(`Successfully terminated process ${processId} for session ${sessionId}`);
+        logService.debug(`Successfully terminated process ${processId} for session ${sessionId}`, 'screenMirrorProcessMonitor');
         // 停止监控
         this.unregisterSession(sessionId);
         
@@ -127,7 +129,7 @@ export class ScreenMirrorProcessMonitor {
 
       return success;
     } catch (error) {
-      console.error(`Failed to terminate process for session ${sessionId}:`, error);
+      logService.error(`Failed to terminate process for session ${sessionId}:`, 'screenMirrorProcessMonitor', error);
       return false;
     }
   }
@@ -154,7 +156,7 @@ export class ScreenMirrorProcessMonitor {
    * 启动进程监控服务
    */
   startMonitoring(): void {
-    console.log("ScreenMirrorProcessMonitor started");
+    logService.debug("ScreenMirrorProcessMonitor started", 'screenMirrorProcessMonitor');
     // 这里可以添加全局监控初始化逻辑
   }
 
@@ -162,7 +164,7 @@ export class ScreenMirrorProcessMonitor {
    * 停止进程监控服务
    */
   stopMonitoring(): void {
-    console.log("ScreenMirrorProcessMonitor stopping");
+    logService.debug("ScreenMirrorProcessMonitor stopping", 'screenMirrorProcessMonitor');
     this.stopAllMonitoring();
   }
 
@@ -180,6 +182,6 @@ export class ScreenMirrorProcessMonitor {
     this.sessionProcessMap.clear();
     this.callbacks.clear();
 
-    console.log("Stopped all process monitoring");
+    logService.debug("Stopped all process monitoring", 'screenMirrorProcessMonitor');
   }
 }

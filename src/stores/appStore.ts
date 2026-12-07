@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import {AppState, AppView, AppConfig, NotificationMessage} from "../types/app";
 import { invoke } from "@tauri-apps/api/core";
+import { logService } from '../services/logService';
+
 
 // 状态栏消息类型
 export interface StatusBarMessage {
@@ -95,6 +97,7 @@ const defaultConfig: AppConfig = {
   autoScreenMirror: false,
   overviewAutoRefresh: true,
   overviewRefreshInterval: 5000,
+  demoModeEnabled: false,
   ai: {
     enabled: false,
     provider: "openai",
@@ -281,7 +284,7 @@ export const useAppStore = create<AppStoreState>()(
           
           return await invoke<boolean>("save_app_config", { config: backendConfig });
         } catch (error) {
-          console.error("Failed to save config to disk:", error);
+          logService.error("Failed to save config to disk:", 'appStore', error);
           return false;
         }
       },
@@ -316,7 +319,7 @@ export const useAppStore = create<AppStoreState>()(
             });
           }
         } catch (error) {
-          console.error("Failed to load config from disk:", error);
+          logService.error("Failed to load config from disk:", 'appStore', error);
         }
         set({ isInitialized: true });
       },
@@ -342,10 +345,10 @@ export const useAppStore = create<AppStoreState>()(
                 setTimeout(() => {
                   isSyncingFromStorage = false;
                 }, 50);
-                console.log('应用配置状态已从其他页面同步');
+                logService.debug('应用配置状态已从其他页面同步', 'appStore');
               }
             } catch (error) {
-              console.error('Failed to parse app storage data:', error);
+              logService.error('Failed to parse app storage data:', 'appStore', error);
             }
           }
         };

@@ -79,7 +79,7 @@ export const useAppStartup = () => {
   // 监听应用退出状态
   useEffect(() => {
     if (shouldExitApp) {
-      console.log(' 用户拒绝同意必要条款，应用将退出');
+      logService.debug(' 用户拒绝同意必要条款，应用将退出', 'useAppStartup');
       handleStartupFlowError('用户拒绝同意必要条款，应用将退出');
     }
   }, [shouldExitApp]);
@@ -98,11 +98,11 @@ export const useAppStartup = () => {
             deviceService.resetConnectionState();
             const hasUpdate = versionCheckResult?.hasUpdate;
             if (currentPhase !== 'version-check' || !hasUpdate) {
-              console.log(' 允许进入主页面');
+              logService.debug(' 允许进入主页面', 'useAppStartup');
               setShowStartupFlow(false);
               completeStartup();
             } else {
-              console.log(' 检测到新版本，停留在版本检查阶段，不进入主页面');
+              logService.debug(' 检测到新版本，停留在版本检查阶段，不进入主页面', 'useAppStartup');
             }
           }, 500);
         }, 1000);
@@ -118,7 +118,7 @@ export const useAppStartup = () => {
     initializationRef.current = true;
 
     try {
-      console.log(' 初始化启动流程...');
+      logService.debug(' 初始化启动流程...', 'useAppStartup');
       startPreload();
 
       // 并行执行初始化任务
@@ -126,24 +126,24 @@ export const useAppStartup = () => {
         // 预加载资源
         (async () => {
           try {
-            console.log(' 预加载资源...');
+            logService.debug(' 预加载资源...', 'useAppStartup');
             await preloadService.preloadEssentialResources();
             preloadRef.current = true;
-            console.log(' 资源预加载完成');
+            logService.debug(' 资源预加载完成', 'useAppStartup');
           } catch (error) {
-            console.error(' 资源预加载失败:', error);
+            logService.error(' 资源预加载失败:', 'useAppStartup', error);
           }
         })(),
 
         // 安全配置初始化
         (async () => {
           try {
-            console.log(' 初始化安全配置...');
+            logService.debug(' 初始化安全配置...', 'useAppStartup');
             await SecurityConfigManager.initialize();
             securityConfigRef.current = true;
-            console.log(' 安全配置初始化完成');
+            logService.debug(' 安全配置初始化完成', 'useAppStartup');
           } catch (error) {
-            console.error(' 安全配置初始化失败:', error);
+            logService.error(' 安全配置初始化失败:', 'useAppStartup', error);
             throw new Error('安全配置初始化失败，无法继续启动');
           }
         })(),
@@ -151,12 +151,12 @@ export const useAppStartup = () => {
         // 版本检查
         (async () => {
           try {
-            console.log(' 检查应用版本...');
+            logService.debug(' 检查应用版本...', 'useAppStartup');
             await unifiedVersionService.checkVersionSync();
             versionCheckRef.current = true;
-            console.log(' 版本检查完成');
+            logService.debug(' 版本检查完成', 'useAppStartup');
           } catch (error) {
-            console.error(' 版本检查失败:', error);
+            logService.error(' 版本检查失败:', 'useAppStartup', error);
           }
         })(),
 
@@ -164,17 +164,17 @@ export const useAppStartup = () => {
         // ADB工具初始化
         (async () => {
           try {
-            console.log(' 初始化ADB工具...');
+            logService.debug(' 初始化ADB工具...', 'useAppStartup');
             await adbToolsManager.initialize();
             adbInitRef.current = true;
-            console.log(' ADB工具初始化完成');
+            logService.debug(' ADB工具初始化完成', 'useAppStartup');
 
             // 加载ADB命令配置
-            console.log(' 加载ADB命令配置...');
+            logService.debug(' 加载ADB命令配置...', 'useAppStartup');
             await useConfigStore.getState().loadAdbCommands();
-            console.log(' ADB命令配置加载完成');
+            logService.debug(' ADB命令配置加载完成', 'useAppStartup');
           } catch (error) {
-            console.error(' ADB工具初始化失败:', error);
+            logService.error(' ADB工具初始化失败:', 'useAppStartup', error);
           }
         })(),
 
@@ -183,9 +183,9 @@ export const useAppStartup = () => {
           try {
             const status = await checkEnvironment();
             useAppStore.getState().setEnvStatus(status);
-            console.log(" 环境检测完成:", status);
+            logService.debug(" 环境检测完成:", 'useAppStartup', status);
           } catch (error) {
-            console.error(" 环境检测失败:", error);
+            logService.error(" 环境检测失败:", 'useAppStartup', error);
           }
         })(),
 
@@ -198,25 +198,25 @@ export const useAppStartup = () => {
         throw new Error('安全配置初始化失败，无法继续启动');
       }
 
-      console.log(' 启动流程初始化完成');
+      logService.debug(' 启动流程初始化完成', 'useAppStartup');
 
       // 根据当前状态决定进入哪个阶段
       if (!hasCompletedPrivacySetup) {
-        console.log(' 需要完成隐私政策设置，进入隐私政策同意阶段');
+        logService.debug(' 需要完成隐私政策设置，进入隐私政策同意阶段', 'useAppStartup');
         setCurrentPhase('privacy-consent');
       } else {
         // 检查版本是否最新
-        console.log(' 检查版本是否最新...');
+        logService.debug(' 检查版本是否最新...', 'useAppStartup');
         try {
           const versionCheckResult = await unifiedVersionService.checkForUpdates();
           setVersionCheckResult(versionCheckResult);
           setVersionCheckCompleted(true);
 
           if (!versionCheckResult.hasUpdate) {
-            console.log(' 版本已是最新，所有检查通过，进入主应用');
+            logService.debug(' 版本已是最新，所有检查通过，进入主应用', 'useAppStartup');
             handleStartupFlowComplete();
           } else {
-            console.log(' 检测到新版本，进入版本检查阶段');
+            logService.debug(' 检测到新版本，进入版本检查阶段', 'useAppStartup');
             setCurrentPhase('version-check');
             // 不再继续执行后续流程，用户必须处理更新
             // 确保不会调用 handleStartupFlowComplete
@@ -225,8 +225,8 @@ export const useAppStartup = () => {
             return;
           }
         } catch (error) {
-          console.error(' 版本检查失败:', error);
-          console.log(' 版本检查失败，进入版本检查阶段');
+          logService.error(' 版本检查失败:', 'useAppStartup', error);
+          logService.debug(' 版本检查失败，进入版本检查阶段', 'useAppStartup');
           setCurrentPhase('version-check');
           // 不再继续执行后续流程，用户必须处理版本检查问题
           // 确保不会调用 handleStartupFlowComplete
@@ -234,7 +234,7 @@ export const useAppStartup = () => {
         }
       }
     } catch (error) {
-      console.error(' 启动流程初始化失败:', error);
+      logService.error(' 启动流程初始化失败:', 'useAppStartup', error);
       handleStartupFlowError(`启动流程初始化失败: ${error}`);
     }
   }, [
@@ -263,10 +263,10 @@ export const useAppStartup = () => {
 
       // 启动流程彻底完成后，再开启设备扫描，并给予一定的缓冲时间
       if (config.autoDetectDevices) {
-        console.log(' 启动流程彻底完成，开启设备扫描...');
+        logService.debug(' 启动流程彻底完成，开启设备扫描...', 'useAppStartup');
         deviceService.startScanning(config.scanInterval, 2000);
       } else {
-        console.log(' 自动检测设备已禁用，跳过开启扫描');
+        logService.debug(' 自动检测设备已禁用，跳过开启扫描', 'useAppStartup');
       }
     }, 1000);
 
@@ -299,7 +299,7 @@ export const useAppStartup = () => {
               const { exit } = await import('@tauri-apps/plugin-process');
               await exit(1);
             } catch (exitError) {
-              console.error('退出应用失败:', exitError);
+              logService.error('退出应用失败:', 'useAppStartup', exitError);
               window.close();
             }
           }, 100);
@@ -312,9 +312,9 @@ export const useAppStartup = () => {
 
   // 处理激活验证成功
   const handleActivationSuccess = useCallback((activationStatus: any) => {
-    console.log('激活验证成功:', activationStatus);
+    logService.debug('激活验证成功:', 'useAppStartup', activationStatus);
 
-    console.log(' 激活成功后检查版本是否最新...');
+    logService.debug(' 激活成功后检查版本是否最新...', 'useAppStartup');
     unifiedVersionService.checkForUpdates()
       .then((versionCheckResult) => {
         setVersionCheckResult(versionCheckResult);
@@ -324,20 +324,20 @@ export const useAppStartup = () => {
           // 如果用户已经完成了所有设置（在隐私政策页面已经全部同意），则直接进入主应用
           const privacyState = usePrivacyConsentStore.getState();
           if (privacyState.hasAcceptedDataCollection && privacyState.hasCompletedPrivacySetup) {
-            console.log(' 用户已完成所有隐私和数据设置，直接进入主应用');
+            logService.debug(' 用户已完成所有隐私和数据设置，直接进入主应用', 'useAppStartup');
             handleStartupFlowComplete();
           } else {
-            console.log(' 版本已是最新，进入数据收集同意阶段');
+            logService.debug(' 版本已是最新，进入数据收集同意阶段', 'useAppStartup');
             setCurrentPhase('data-collection');
           }
         } else {
-          console.log(' 检测到新版本，进入版本检查阶段');
+          logService.debug(' 检测到新版本，进入版本检查阶段', 'useAppStartup');
           setCurrentPhase('version-check');
         }
       })
       .catch((error) => {
-        console.error(' 版本检查失败:', error);
-        console.log(' 版本检查失败，进入版本检查阶段');
+        logService.error(' 版本检查失败:', 'useAppStartup', error);
+        logService.debug(' 版本检查失败，进入版本检查阶段', 'useAppStartup');
         setCurrentPhase('version-check');
       });
 
@@ -346,7 +346,7 @@ export const useAppStartup = () => {
 
   // 处理隐私政策同意
   const handlePrivacyConsent = useCallback(() => {
-    console.log('隐私政策已同意');
+    logService.debug('隐私政策已同意', 'useAppStartup');
     markPrivacyConsentCompleted();
 
     // 开源纯净版：默认已授权，直接推进后续流程
@@ -355,7 +355,7 @@ export const useAppStartup = () => {
 
   // 处理数据收集同意
   const handleDataCollectionConsent = useCallback((consent: boolean) => {
-    console.log(` 用户数据收集同意: ${consent ? '同意' : '拒绝'}`);
+    logService.debug(` 用户数据收集同意: ${consent ? '同意' : '拒绝'}`, 'useAppStartup');
 
     unifiedVersionService.checkForUpdates()
       .then((versionCheckResult) => {
@@ -363,18 +363,18 @@ export const useAppStartup = () => {
         setVersionCheckCompleted(true);
 
         if (!versionCheckResult.hasUpdate) {
-          console.log(' 版本已是最新，所有检查通过，进入主应用');
+          logService.debug(' 版本已是最新，所有检查通过，进入主应用', 'useAppStartup');
           handleStartupFlowComplete();
         } else {
-          console.log(' 检测到新版本，进入版本检查阶段');
+          logService.debug(' 检测到新版本，进入版本检查阶段', 'useAppStartup');
           setCurrentPhase('version-check');
           // 不再继续执行后续流程，用户必须处理更新
           // 这里不需要return，因为已经设置了phase，后续流程会被阻止
         }
       })
       .catch((error) => {
-        console.error(' 版本检查失败:', error);
-        console.log(' 版本检查失败，进入版本检查阶段');
+        logService.error(' 版本检查失败:', 'useAppStartup', error);
+        logService.debug(' 版本检查失败，进入版本检查阶段', 'useAppStartup');
         setCurrentPhase('version-check');
         // 不再继续执行后续流程，用户必须处理版本检查问题
         // 这里不需要return，因为已经设置了phase，后续流程会被阻止

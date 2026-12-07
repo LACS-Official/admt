@@ -12,6 +12,8 @@ import {
 } from "@fluentui/react-icons";
 import { useAppStore, StatusBarMessage } from "../../stores/appStore";
 import { NotificationMessage } from "../../types/app";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   statusBar: {
@@ -174,7 +176,7 @@ const StatusBar: React.FC = () => {
 
         // 确保数据存在
         if (!rawData) {
-          console.error(`获取${type}音效文件数据为空`);
+          logService.error(`获取${type}音效文件数据为空`, 'StatusBarMini');
           return;
         }
         
@@ -191,7 +193,7 @@ const StatusBar: React.FC = () => {
           arrayBuffer = rawData;
         } else {
           // 尝试其他转换方式
-          console.error(`无法识别的${type}音效数据类型`);
+          logService.error(`无法识别的${type}音效数据类型`, 'StatusBarMini');
           return;
         }
 
@@ -209,14 +211,14 @@ const StatusBar: React.FC = () => {
         });
         
         audio.addEventListener('error', (error) => {
-          console.error(`${type}音效播放出错:`, error);
+          logService.error(`${type}音效播放出错:`, 'StatusBarMini', error);
           URL.revokeObjectURL(blobUrl); // 清理资源
         });
         
         // 尝试播放
         await audio.play();
       } catch (error) {
-        console.error(`读取或播放${type}音效失败:`, error);
+        logService.error(`读取或播放${type}音效失败:`, 'StatusBarMini', error);
         
         // 添加更多的错误处理和日志记录
         try {
@@ -224,13 +226,13 @@ const StatusBar: React.FC = () => {
           const resourcePath = await invoke('get_resource_path', {
             path: `music/${soundFile}`
           }) as string;
-          console.log(`备选路径: ${resourcePath}`);
+          logService.debug(`备选路径: ${resourcePath}`, 'StatusBarMini');
         } catch (pathError) {
-          console.error(`获取${type}音效资源路径失败:`, pathError);
+          logService.error(`获取${type}音效资源路径失败:`, 'StatusBarMini', pathError);
         }
       }
     } catch (error) {
-      console.error(`创建${type}音效失败:`, error);
+      logService.error(`创建${type}音效失败:`, 'StatusBarMini', error);
     }
   };
 
@@ -263,7 +265,7 @@ const StatusBar: React.FC = () => {
         setIsStatusBarMessageCopied(false);
       }, 1000);
     } catch (err) {
-      console.error('复制失败:', err);
+      logService.error('复制失败:', 'StatusBarMini', err);
     }
   };
 
@@ -279,7 +281,7 @@ const StatusBar: React.FC = () => {
         setCopiedNotificationId(null);
       }, 1000);
     } catch (err) {
-      console.error('复制失败:', err);
+      logService.error('复制失败:', 'StatusBarMini', err);
     }
   };
 

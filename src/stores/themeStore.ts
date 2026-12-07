@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { logService } from '../services/logService';
+
 
 interface ThemeState {
   isDarkMode: boolean;
@@ -128,7 +130,7 @@ export const useThemeStore = create<ThemeState>()(
                 }, 50);
               }
             } catch (error) {
-              console.error('解析主题存储数据失败:', error);
+              logService.error('解析主题存储数据失败:', 'themeStore', error);
             }
           }
         };

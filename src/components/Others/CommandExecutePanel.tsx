@@ -69,6 +69,8 @@ import {
   pushCommandHistory,
   type CommandHistoryMap,
 } from "../../utils/commandHistory";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   container: {
@@ -608,7 +610,7 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
         }
         setCommandsConfig(conf);
       } catch (err) {
-        console.error("加载命令配置失败:", err);
+        logService.error("加载命令配置失败:", 'CommandExecutePanel', err);
       }
     };
 
@@ -756,7 +758,7 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
         window.getSelection()?.removeAllRanges();
       }, 1200);
     } catch (e) {
-      console.error("复制选中内容失败:", e);
+      logService.error("复制选中内容失败:", 'CommandExecutePanel', e);
     }
   }, [selectedText]);
 
@@ -955,7 +957,7 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
       setIsCopiedOutput(true);
       setTimeout(() => setIsCopiedOutput(false), 2000);
     } catch (e) {
-      console.error("复制输出失败:", e);
+      logService.error("复制输出失败:", 'CommandExecutePanel', e);
     }
   }, [output]);
 
@@ -1064,7 +1066,7 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
         });
       }
     } catch (err) {
-      console.error("保存命令配置失败:", err);
+      logService.error("保存命令配置失败:", 'CommandExecutePanel', err);
     }
   };
 
@@ -1084,7 +1086,7 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
         setCommandsConfig(updatedConfig);
       }
     } catch (err) {
-      console.error("删除命令失败:", err);
+      logService.error("删除命令失败:", 'CommandExecutePanel', err);
     }
   };
 
@@ -1106,7 +1108,7 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
       await saveFn(updatedConfig);
       setCommandsConfig(updatedConfig);
     } catch (err) {
-      console.error("删除分类失败:", err);
+      logService.error("删除分类失败:", 'CommandExecutePanel', err);
     }
   };
 

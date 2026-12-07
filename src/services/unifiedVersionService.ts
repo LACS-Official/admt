@@ -6,6 +6,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { API_CONFIG, getApiBaseUrl, getSoftwareId } from '../config/api';
 import { tauriHttpService } from './tauriHttpService';
+import { logService } from './logService';
+
 
 export interface VersionInfo {
   version: string;
@@ -80,7 +82,7 @@ class VersionCheckMonitor {
 
     // 开发环境输出详细日志
     if (import.meta.env.DEV) {
-      console.log(` 版本检测监控 [${event}]:`, data);
+      logService.debug(` 版本检测监控 [${event}]:`, 'unifiedVersionService', data);
     }
 
     // 保持最近100条记录

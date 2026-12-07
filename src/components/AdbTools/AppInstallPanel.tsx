@@ -21,6 +21,8 @@ import { readDir } from "@tauri-apps/plugin-fs";
 import ErrorDialog from "../Common/ErrorDialog";
 import { ErrorInfo } from "../../utils/errorHandler";
 import { useTranslation } from "react-i18next";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   container: {
@@ -400,7 +402,7 @@ const AppInstallPanel: React.FC<AppInstallPanelProps> = ({ device, onAdbRequired
                   });
 
               } catch (fsError) {
-                   console.error("Failed to read dir", fsError);
+                   logService.error("Failed to read dir", 'AppInstallPanel', fsError);
                    setStatusBarMessage({ type: "error", message: t('app_install.read_dir_fail', { error: String(fsError) }) });
               }
           }
@@ -430,7 +432,7 @@ const AppInstallPanel: React.FC<AppInstallPanelProps> = ({ device, onAdbRequired
       
       setLocalApkFiles(apkFiles);
     } catch (error) {
-      console.error('加载本地APK文件列表失败:', error);
+      logService.error('加载本地APK文件列表失败:', 'AppInstallPanel', error);
     }
   }, [t]);
 

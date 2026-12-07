@@ -449,7 +449,7 @@ const AIChatPanel: React.FC = () => {
         setCopiedMsgId((curr) => (curr === msg.id ? null : curr));
       }, 2000);
     } catch (e) {
-      console.warn("复制对话气泡失败:", e);
+      logService.warn("复制对话气泡失败:", 'AIChatPanel', e);
     }
   };
 
@@ -472,7 +472,7 @@ const AIChatPanel: React.FC = () => {
         setCopiedCodeKey((curr) => (curr === key ? null : curr));
       }, 2000);
     } catch (e) {
-      console.warn("复制代码失败:", e);
+      logService.warn("复制代码失败:", 'AIChatPanel', e);
     }
   };
   
@@ -710,7 +710,7 @@ const AIChatPanel: React.FC = () => {
 
   useEffect(() => {
     const unlisten = listen<{ prompt: string }>("ai-prompt-sync", (event) => {
-      console.log("收到内容同步:", event.payload);
+      logService.debug("收到内容同步:", 'AIChatPanel', event.payload);
       setInputValue(event.payload.prompt);
     });
     

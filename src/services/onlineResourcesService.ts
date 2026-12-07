@@ -93,7 +93,7 @@ class OnlineResourcesService {
       }
 
       const endpoint = `/app/software?${queryParams.toString()}`;
-      console.log(' 获取在线软件列表:', endpoint);
+      logService.debug(' 获取在线软件列表:', 'onlineResourcesService', endpoint);
 
       const response = await tauriHttpService.get(endpoint);
 
@@ -126,11 +126,11 @@ class OnlineResourcesService {
         pagination: pagination,
       };
 
-      console.log(' 获取软件列表成功:', result.data.length, '个软件');
+      logService.debug(' 获取软件列表成功:', 'onlineResourcesService', [result.data.length, '个软件']);
       return result;
 
     } catch (error) {
-      console.error(' 获取软件列表失败:', error);
+      logService.error(' 获取软件列表失败:', 'onlineResourcesService', error);
       return {
         success: false,
         data: [],
@@ -181,7 +181,7 @@ class OnlineResourcesService {
 
       return result;
     } catch (error) {
-      console.error('Failed to get software by categories:', error);
+      logService.error('Failed to get software by categories:', 'onlineResourcesService', error);
       return {
         'ADMT': [],
         '脚本': [],
@@ -203,7 +203,7 @@ class OnlineResourcesService {
       await this.ensureInitialized();
 
       const endpoint = `/app/software/id/${id}`;
-      console.log(' 获取软件详情:', endpoint);
+      logService.debug(' 获取软件详情:', 'onlineResourcesService', endpoint);
 
       const response = await tauriHttpService.get(endpoint);
 
@@ -627,7 +627,7 @@ class OnlineResourcesService {
 
     // 启动后台下载任务
     this.startTauriDownload(task).catch((err) => {
-      console.error('自定义下载任务执行失败:', err);
+      logService.error('自定义下载任务执行失败:', 'onlineResourcesService', err);
     });
 
     return taskId;
@@ -898,7 +898,7 @@ class OnlineResourcesService {
       const { invoke } = await import('@tauri-apps/api/core');
       return await invoke('get_downloads_directory');
     } catch (error) {
-      console.error(' 获取下载目录失败:', error);
+      logService.error(' 获取下载目录失败:', 'onlineResourcesService', error);
       return '';
     }
   }
@@ -911,7 +911,7 @@ class OnlineResourcesService {
       const { invoke } = await import('@tauri-apps/api/core');
       return await invoke('cleanup_downloads', { olderThanDays });
     } catch (error) {
-      console.error(' 清理下载文件失败:', error);
+      logService.error(' 清理下载文件失败:', 'onlineResourcesService', error);
       return 0;
     }
   }
@@ -941,7 +941,7 @@ class OnlineResourcesService {
         });
       }
     } catch (error) {
-      console.error('加载持久化下载任务失败:', error);
+      logService.error('加载持久化下载任务失败:', 'onlineResourcesService', error);
     }
   }
 
@@ -951,7 +951,7 @@ class OnlineResourcesService {
       const tasks = Array.from(this.downloadTasks.values());
       localStorage.setItem(this.STORAGE_KEY, JSON.stringify(tasks));
     } catch (error) {
-      console.error('保存下载任务失败:', error);
+      logService.error('保存下载任务失败:', 'onlineResourcesService', error);
     }
   }
 

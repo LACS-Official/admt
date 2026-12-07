@@ -243,6 +243,22 @@ const DeviceSettingsPanel: React.FC = () => {
                 </TabList>
               </div>
             </div>
+
+            <Divider />
+
+            {/* 演示模式 */}
+            <div className={styles.settingRow}>
+              <div className={styles.settingInfo}>
+                <Text weight="semibold">演示模式</Text>
+                <Text className={styles.settingDescription}>
+                  未连接设备时用模拟数据填充主页概览、监控与操作卡片，便于预览界面
+                </Text>
+              </div>
+              <Switch
+                checked={config.demoModeEnabled === true}
+                onChange={(_, data) => updateConfig({ demoModeEnabled: data.checked === true })}
+              />
+            </div>
           </div>
         </Card>
 

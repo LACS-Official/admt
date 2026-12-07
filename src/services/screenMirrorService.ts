@@ -5,6 +5,8 @@ import {
   ScreenMirrorConfig,
 } from "../types/screenMirror";
 import { ScreenMirrorProcessMonitor } from "./screenMirrorProcessMonitor";
+import { logService } from './logService';
+
 
 /**
  * 投屏服务 - 处理与后端的投屏相关通信
@@ -17,20 +19,17 @@ export class ScreenMirrorService {
     deviceSerial: string,
   ): Promise<ScreenMirrorDevice> {
     try {
-      console.log("Checking device support for:", deviceSerial);
+      logService.debug("Checking device support for:", 'screenMirrorService', deviceSerial);
       const device = await invoke<ScreenMirrorDevice>(
         "check_screen_mirror_support",
         {
           deviceSerial,
         },
       );
-      console.log("Device support result:", device);
+      logService.debug("Device support result:", 'screenMirrorService', device);
       return device;
     } catch (error) {
-      console.error(
-        `Failed to check screen mirror support for ${deviceSerial}:`,
-        error,
-      );
+      logService.error(`Failed to check screen mirror support for ${deviceSerial}:`, 'screenMirrorService', error);
       throw new Error(`检查设备支持失败: ${error}`);
     }
   }
@@ -87,10 +86,7 @@ export class ScreenMirrorService {
 
       return session;
     } catch (error: any) {
-      console.error(
-        `Failed to start screen mirror for ${deviceSerial}:`,
-        error,
-      );
+      logService.error(`Failed to start screen mirror for ${deviceSerial}:`, 'screenMirrorService', error);
       // 处理错误对象，避免 [object Object]
       const errorMessage =
         typeof error === "object"
@@ -105,7 +101,7 @@ export class ScreenMirrorService {
    */
   static async stopMirror(deviceSerial: string): Promise<boolean> {
     try {
-      console.log("Stopping screen mirror for device:", deviceSerial);
+      logService.debug("Stopping screen mirror for device:", 'screenMirrorService', deviceSerial);
 
       // 1. 调用后端专门的停止命令（它会清理进程和 MirrorManager 状态并移除端口映射）
       const result = await invoke<boolean>("stop_screen_mirror", {
@@ -114,10 +110,7 @@ export class ScreenMirrorService {
 
       return result;
     } catch (error) {
-      console.error(
-        `Failed to stop screen mirror for device ${deviceSerial}:`,
-        error,
-      );
+      logService.error(`Failed to stop screen mirror for device ${deviceSerial}:`, 'screenMirrorService', error);
       throw new Error(`停止投屏失败: ${error}`);
     }
   }
@@ -127,10 +120,10 @@ export class ScreenMirrorService {
    */
   static async stopAllMirrors(): Promise<boolean> {
     try {
-      console.log("Stopping all screen mirrors...");
+      logService.debug("Stopping all screen mirrors...", 'screenMirrorService');
       return await invoke<boolean>("stop_all_screen_mirrors");
     } catch (error) {
-      console.error("Failed to stop all screen mirrors:", error);
+      logService.error("Failed to stop all screen mirrors:", 'screenMirrorService', error);
       return false;
     }
   }
@@ -142,7 +135,7 @@ export class ScreenMirrorService {
     try {
       return await invoke<ScreenMirrorSession[]>("get_active_mirror_sessions");
     } catch (error) {
-      console.error("Failed to get active mirror sessions:", error);
+      logService.error("Failed to get active mirror sessions:", 'screenMirrorService', error);
       return [];
     }
   }
@@ -154,10 +147,7 @@ export class ScreenMirrorService {
     try {
       return await invoke<boolean>("is_device_mirroring", { deviceSerial });
     } catch (error) {
-      console.error(
-        `Failed to check mirroring status for ${deviceSerial}:`,
-        error,
-      );
+      logService.error(`Failed to check mirroring status for ${deviceSerial}:`, 'screenMirrorService', error);
       return false;
     }
   }

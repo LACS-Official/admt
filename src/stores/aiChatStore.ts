@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { useAppStore } from "./appStore";
+import { logService } from '../services/logService';
+
 
 export interface Message {
   id: string;
@@ -220,7 +222,7 @@ export const useAIChatStore = create<AIChatState>()(
               temperature: preset.temperature,
             }
           });
-          appStore.saveToDisk().catch(err => console.error("保存方案配置至磁盘失败:", err));
+          appStore.saveToDisk().catch(err => logService.error("保存方案配置至磁盘失败:", 'aiChatStore', err));
         }
       },
 
@@ -273,11 +275,11 @@ export const useAIChatStore = create<AIChatState>()(
                   isSyncingFromStorage = false;
                 }, 50);
                 // eslint-disable-next-line no-console
-                console.log('AI对话记录和配置方案已从其他页面同步');
+                logService.debug('AI对话记录和配置方案已从其他页面同步', 'aiChatStore');
               }
             } catch (error) {
               // eslint-disable-next-line no-console
-              console.error('解析AI存储数据失败:', error);
+              logService.error('解析AI存储数据失败:', 'aiChatStore', error);
             }
           }
         };

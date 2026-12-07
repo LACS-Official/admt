@@ -38,6 +38,8 @@ import {
 import { ConfirmDialog, ResultDialog } from './XiaomiUnlock/DialogComponents';
 import { UnlockService } from './XiaomiUnlock/UnlockService';
 import XiaomiUnlockGuide from './XiaomiUnlock/XiaomiUnlockGuide';
+import { logService } from '../../services/logService';
+
 
 // 重构点：保持样式定义不变，确保UI兼容性
 const useStyles = makeStyles({
@@ -199,7 +201,7 @@ const XiaomiUnlockCard: React.FC<XiaomiUnlockCardProps> = ({ device }) => {
       await UnlockService.executeUnlockTool(toolId, device, setStatusBarMessage, appStore);
     } catch (error) {
       // 错误处理已在服务类中完成
-      console.error(t('unlock.execute_failed_log'), error);
+      logService.error(t('unlock.execute_failed_log'), 'XiaomiUnlockCard', error);
     } finally {
       setIsExecuting(false);
       setSelectedAction("");

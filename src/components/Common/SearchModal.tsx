@@ -5,6 +5,8 @@ import { useAppStore } from "../../stores/appStore";
 import { useDeviceStore } from "../../stores/deviceStore";
 import { useThemeStore } from "../../stores/themeStore";
 import { deviceService } from "../../services/deviceService";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   dialogSurface: {
@@ -573,7 +575,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
     try {
       await item.onExecute();
     } catch (err) {
-      console.error("执行指令失败:", err);
+      logService.error("执行指令失败:", 'SearchModal', err);
     }
   };
 

@@ -385,13 +385,13 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
 
   const loadFiles = useCallback(async (path: string) => {
     if (!checkMode()) return;
-    console.log('loadFiles 被调用，路径:', path);
+    logService.debug('loadFiles 被调用，路径:', 'FileManagerPanel', path);
     if (!device) {
-      console.log('没有选中的设备，退出');
+      logService.debug('没有选中的设备，退出', 'FileManagerPanel');
       return;
     }
 
-    console.log('开始加载文件，设备:', device.serial);
+    logService.debug('开始加载文件，设备:', 'FileManagerPanel', device.serial);
     setIsLoading(true);
     try {
       // 规范化路径，处理符号链接
@@ -639,7 +639,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
         }
       }
     } catch (error) {
-      console.log('获取真实路径失败:', error);
+      logService.debug('获取真实路径失败:', 'FileManagerPanel', error);
     }
     return path;
   }, [device, deviceService]);
@@ -649,12 +649,12 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
   };
 
   const handleFileClick = async (file: FileItem) => {
-    console.log('点击文件:', file);
-    console.log('文件类型:', file.type);
-    console.log('文件路径:', file.path);
+    logService.debug('点击文件:', 'FileManagerPanel', file);
+    logService.debug('文件类型:', 'FileManagerPanel', file.type);
+    logService.debug('文件路径:', 'FileManagerPanel', file.path);
 
     if (file.type === 'directory') {
-      console.log('这是一个目录，准备加载:', file.path);
+      logService.debug('这是一个目录，准备加载:', 'FileManagerPanel', file.path);
       loadFiles(file.path);
       return;
     }
@@ -663,22 +663,22 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
     try {
       if (!device) return;
       const probe = `test -d "${file.path}" && echo DIR || echo FILE`;
-      console.log('进行目录检测:', probe);
+      logService.debug('进行目录检测:', 'FileManagerPanel', probe);
       const res = await deviceService.executeAdbCommand(
         device.serial,
         'shell',
         ['sh', '-lc', probe],
         15
       );
-      console.log('目录检测结果:', res);
+      logService.debug('目录检测结果:', 'FileManagerPanel', res);
       if (res.success && res.output && res.output.includes('DIR')) {
-        console.log('检测为目录，进入:', file.path);
+        logService.debug('检测为目录，进入:', 'FileManagerPanel', file.path);
         loadFiles(file.path);
         return;
       }
-      console.log('检测结果为文件或检测失败，不进入');
+      logService.debug('检测结果为文件或检测失败，不进入', 'FileManagerPanel');
     } catch (e) {
-      console.log('目录检测发生异常:', e);
+      logService.debug('目录检测发生异常:', 'FileManagerPanel', e);
     }
   };
 
@@ -705,7 +705,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
     if (!device) return;
 
     // 检查设备是否处于离线状态
-    console.log('单文件传出设备模式检查:', device.mode, '设备信息:', device);
+    logService.debug('单文件传出设备模式检查:', 'FileManagerPanel', [device.mode, '设备信息:', device]);
     if (device.mode === 'offline') {
       setStatusBarMessage({
         type: "error",
@@ -723,7 +723,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
       const dirExists = await exists(downloadDir);
       if (!dirExists) {
         await mkdir(downloadDir, { recursive: true });
-        console.log('创建传出目录:', downloadDir);
+        logService.debug('创建传出目录:', 'FileManagerPanel', downloadDir);
       }
       
       const localPath = await join(downloadDir, file.name);
@@ -761,7 +761,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
     if (!device || selectedFiles.size === 0) return;
 
     // 检查设备是否处于离线状态
-    console.log('设备模式检查:', device.mode, '设备信息:', device);
+    logService.debug('设备模式检查:', 'FileManagerPanel', [device.mode, '设备信息:', device]);
     if (device.mode === 'offline') {
       setStatusBarMessage({
         type: "error",
@@ -788,7 +788,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
       const dirExists = await exists(downloadDir);
       if (!dirExists) {
         await mkdir(downloadDir, { recursive: true });
-        console.log('创建传出目录:', downloadDir);
+        logService.debug('创建传出目录:', 'FileManagerPanel', downloadDir);
       }
 
       for (const file of selectedFileItems) {

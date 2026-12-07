@@ -7,6 +7,8 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { exit } from '@tauri-apps/plugin-process';
 import { useDeviceStore } from '../stores/deviceStore';
+import { logService } from './logService';
+
 
 // 扩展 Window 接口以包含 Tauri 全局对象
 declare global {
@@ -50,7 +52,7 @@ export class SystemTrayService {
         this.currentWindow = getCurrentWindow();
         this.windowInitialized = true;
       } catch (error) {
-        console.warn('无法获取当前窗口:', error);
+        logService.warn('无法获取当前窗口:', 'systemTrayService', error);
         this.windowInitialized = true; // 即使失败也标记为已尝试，避免重复尝试
       }
     }
@@ -68,7 +70,7 @@ export class SystemTrayService {
         const svc = (mod as any).screenMirrorService || (mod as any).default || mod;
         if (svc?.stop && typeof svc.stop === 'function') {
           await svc.stop();
-          console.log(' 已停止屏幕镜像服务');
+          logService.debug(' 已停止屏幕镜像服务', 'systemTrayService');
         }
       } catch (_) {
         // ignore screen mirror stop errors
@@ -83,7 +85,7 @@ export class SystemTrayService {
         for (const fn of stopFns) {
           if (mgr && typeof mgr[fn] === 'function') {
             await mgr[fn]();
-            console.log(` 已执行 adbToolsManager.${fn}()`);
+            logService.debug(` 已执行 adbToolsManager.${fn}()`, 'systemTrayService');
             break;
           }
         }
@@ -95,7 +97,7 @@ export class SystemTrayService {
       // try { const mod = await import('../services/deviceService'); await mod.deviceService?.shutdown?.(); } catch (_) {}
 
     } catch (err) {
-      console.warn(' 清理子进程时出现问题（已忽略）：', err);
+      logService.warn(' 清理子进程时出现问题（已忽略）：', 'systemTrayService', err);
     }
   }
 
@@ -103,12 +105,12 @@ export class SystemTrayService {
    * 统一的优雅退出流程：销毁托盘 → 清理子进程 → 退出（插件优先，后端兜底）
    */
   private async performGracefulExit(exitCode: number = 0): Promise<void> {
-    console.log(' 执行优雅退出流程...');
+    logService.debug(' 执行优雅退出流程...', 'systemTrayService');
     // 1) 销毁托盘与事件
     try {
       await this.cleanup();
     } catch (e) {
-      console.warn(' 清理托盘时出现问题（已忽略）：', e);
+      logService.warn(' 清理托盘时出现问题（已忽略）：', 'systemTrayService', e);
     }
 
     // 2) 清理子进程/后台任务
@@ -119,7 +121,7 @@ export class SystemTrayService {
       await exit(exitCode);
       return;
     } catch (pluginErr) {
-      console.warn(' 插件退出失败，尝试后端兜底：', pluginErr);
+      logService.warn(' 插件退出失败，尝试后端兜底：', 'systemTrayService', pluginErr);
     }
 
     // 4) 后端兜底：exit_app；不可用则最终 window.close()
@@ -127,7 +129,7 @@ export class SystemTrayService {
       await invoke('exit_app', { exitCode });
       return;
     } catch (backendErr) {
-      console.error(' 后端兜底退出失败：', backendErr);
+      logService.error(' 后端兜底退出失败：', 'systemTrayService', backendErr);
       if (typeof window !== 'undefined') {
         window.close();
       }
@@ -151,7 +153,7 @@ export class SystemTrayService {
     try {
       // 如果已经初始化，先清理旧的托盘
       if (this.isInitialized) {
-        console.log(' 检测到托盘已存在，先清理旧托盘...');
+        logService.debug(' 检测到托盘已存在，先清理旧托盘...', 'systemTrayService');
         await this.cleanup();
         
         // 添加延迟确保清理完成
@@ -181,9 +183,9 @@ export class SystemTrayService {
       await this.setupTrayEventListeners();
 
       this.isInitialized = true;
-      console.log(' 系统托盘初始化成功');
+      logService.debug(' 系统托盘初始化成功', 'systemTrayService');
     } catch (error) {
-      console.error(' 系统托盘初始化失败:', error);
+      logService.error(' 系统托盘初始化失败:', 'systemTrayService', error);
       throw new Error(`Failed to initialize system tray: ${error}`);
     }
   }
@@ -210,7 +212,7 @@ export class SystemTrayService {
       );
 
     } catch (error) {
-      console.error(' 设置托盘事件监听器失败:', error);
+      logService.error(' 设置托盘事件监听器失败:', 'systemTrayService', error);
       throw error;
     }
   }
@@ -221,7 +223,7 @@ export class SystemTrayService {
       try {
         unlisten();
       } catch (err) {
-        console.warn('移除托盘事件监听失败:', err);
+        logService.warn('移除托盘事件监听失败:', 'systemTrayService', err);
       }
     }
   }
@@ -234,13 +236,13 @@ export class SystemTrayService {
   private async rebootActiveDevice(mode: 'system' | 'bootloader' | 'recovery'): Promise<void> {
     const serial = useDeviceStore.getState().selectedDevice?.serial;
     if (!serial) {
-      console.warn(`托盘重启失败：当前没有选中设备 (mode=${mode})`);
+      logService.warn(`托盘重启失败：当前没有选中设备 (mode=${mode})`, 'systemTrayService');
       return;
     }
     try {
       await invoke('reboot_device', { serial, mode });
     } catch (e) {
-      console.error(`托盘重启设备失败 (mode=${mode}):`, e);
+      logService.error(`托盘重启设备失败 (mode=${mode}):`, 'systemTrayService', e);
     }
   }
 
@@ -249,7 +251,7 @@ export class SystemTrayService {
    */
   private async handleTrayMenuClick(menuId: string): Promise<void> {
     try {
-      console.log(` 托盘菜单点击事件: ${menuId}`);
+      logService.debug(` 托盘菜单点击事件: ${menuId}`, 'systemTrayService');
       
       switch (menuId) {
         case 'show':
@@ -289,13 +291,13 @@ export class SystemTrayService {
           } else if (id.includes('显示') || id.includes('show')) {
             await this.showWindow();
           } else {
-            console.warn(`未识别的托盘菜单ID: ${menuId}`);
+            logService.warn(`未识别的托盘菜单ID: ${menuId}`, 'systemTrayService');
           }
           break;
         }
       }
     } catch (error) {
-      console.error(' 处理托盘菜单点击失败:', error);
+      logService.error(' 处理托盘菜单点击失败:', 'systemTrayService', error);
     }
   }
 
@@ -306,7 +308,7 @@ export class SystemTrayService {
     try {
       await this.ensureWindowInitialized();
       if (!this.currentWindow) {
-        console.warn('无法获取窗口对象，跳过托盘图标点击处理');
+        logService.warn('无法获取窗口对象，跳过托盘图标点击处理', 'systemTrayService');
         return;
       }
       
@@ -321,7 +323,7 @@ export class SystemTrayService {
         await this.showWindow();
       }
     } catch (error) {
-      console.error(' 处理托盘图标点击失败:', error);
+      logService.error(' 处理托盘图标点击失败:', 'systemTrayService', error);
     }
   }
 
@@ -339,9 +341,9 @@ export class SystemTrayService {
       await this.currentWindow.unminimize();
       await this.currentWindow.show();
       await this.currentWindow.setFocus();
-      console.log(' 窗口已显示');
+      logService.debug(' 窗口已显示', 'systemTrayService');
     } catch (error) {
-      console.error(' 显示窗口失败:', error);
+      logService.error(' 显示窗口失败:', 'systemTrayService', error);
       throw error;
     }
   }
@@ -357,9 +359,9 @@ export class SystemTrayService {
       }
       
       await this.currentWindow.hide();
-      console.log(' 窗口已隐藏到托盘');
+      logService.debug(' 窗口已隐藏到托盘', 'systemTrayService');
     } catch (error) {
-      console.error(' 隐藏窗口失败:', error);
+      logService.error(' 隐藏窗口失败:', 'systemTrayService', error);
       throw error;
     }
   }
@@ -374,7 +376,7 @@ export class SystemTrayService {
       }
       await this.hideWindow();
     } catch (error) {
-      console.error(' 最小化到托盘失败:', error);
+      logService.error(' 最小化到托盘失败:', 'systemTrayService', error);
       throw error;
     }
   }
@@ -392,7 +394,7 @@ export class SystemTrayService {
   async cleanup(): Promise<void> {
     try {
       if (this.isInitialized) {
-        console.log(' 开始清理系统托盘资源...');
+        logService.debug(' 开始清理系统托盘资源...', 'systemTrayService');
         
         // 移除事件监听器
         if (this.closeEventUnlisten) {
@@ -405,15 +407,15 @@ export class SystemTrayService {
         try {
           await invoke('destroy_system_tray');
         } catch (destroyError) {
-          console.warn(' 销毁托盘时出现警告:', destroyError);
+          logService.warn(' 销毁托盘时出现警告:', 'systemTrayService', destroyError);
         }
         
         this.isInitialized = false;
         this.closeToTrayEnabled = false;
-        console.log(' 系统托盘已清理');
+        logService.debug(' 系统托盘已清理', 'systemTrayService');
       }
     } catch (error) {
-      console.error(' 清理系统托盘失败:', error);
+      logService.error(' 清理系统托盘失败:', 'systemTrayService', error);
       // 即使清理失败，也要重置状态
       this.isInitialized = false;
       this.closeToTrayEnabled = false;
@@ -444,11 +446,11 @@ export class SystemTrayService {
         return await invoke<boolean>('is_system_tray_supported');
       } catch (err) {
         // 旧版本后端没有该命令时，退化为「在 Tauri 桌面环境内即视为支持」
-        console.warn('后端托盘能力探测失败，回退到环境判定:', err);
+        logService.warn('后端托盘能力探测失败，回退到环境判定:', 'systemTrayService', err);
         return true;
       }
     } catch (error) {
-      console.error('检查系统托盘支持时出错:', error);
+      logService.error('检查系统托盘支持时出错:', 'systemTrayService', error);
       return false;
     }
   }
@@ -490,9 +492,9 @@ export class SystemTrayService {
         minimizeToTray: enabled 
       });
 
-      console.log(` 窗口关闭处理器已设置: ${enabled ? '最小化到托盘' : '直接退出'}`);
+      logService.debug(` 窗口关闭处理器已设置: ${enabled ? '最小化到托盘' : '直接退出'}`, 'systemTrayService');
     } catch (error) {
-      console.error(' 设置窗口关闭处理器失败:', error);
+      logService.error(' 设置窗口关闭处理器失败:', 'systemTrayService', error);
       throw error;
     }
   }
@@ -507,9 +509,9 @@ export class SystemTrayService {
       }
 
       await invoke('update_tray_menu', { menuItems });
-      console.log(' 托盘菜单已更新');
+      logService.debug(' 托盘菜单已更新', 'systemTrayService');
     } catch (error) {
-      console.error(' 更新托盘菜单失败:', error);
+      logService.error(' 更新托盘菜单失败:', 'systemTrayService', error);
       throw error;
     }
   }
@@ -524,9 +526,9 @@ export class SystemTrayService {
       }
 
       await invoke('update_tray_tooltip', { tooltip });
-      console.log(' 托盘提示已更新');
+      logService.debug(' 托盘提示已更新', 'systemTrayService');
     } catch (error) {
-      console.error(' 更新托盘提示失败:', error);
+      logService.error(' 更新托盘提示失败:', 'systemTrayService', error);
       throw error;
     }
   }

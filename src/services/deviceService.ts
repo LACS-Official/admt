@@ -67,7 +67,7 @@ export class DeviceService {
 
         return devices;
       } catch (error) {
-        console.error("Failed to scan devices:", error);
+        logService.error("Failed to scan devices:", 'deviceService', error);
         throw error;
       }
     });
@@ -78,7 +78,7 @@ export class DeviceService {
       const properties = await invoke<DeviceProperties>("get_device_properties", { serial });
       return properties;
     } catch (error) {
-      console.error("Failed to get device properties:", error);
+      logService.error("Failed to get device properties:", 'deviceService', error);
       throw error;
     }
   }
@@ -100,7 +100,7 @@ export class DeviceService {
         });
         return result;
       } catch (error) {
-        console.error("Failed to execute ADB command:", error);
+        logService.error("Failed to execute ADB command:", 'deviceService', error);
         throw error;
       }
     });
@@ -120,7 +120,7 @@ export class DeviceService {
         });
         return result;
       } catch (error) {
-        console.error("Failed to execute direct ADB command:", error);
+        logService.error("Failed to execute direct ADB command:", 'deviceService', error);
         throw error;
       }
     });
@@ -135,7 +135,7 @@ export class DeviceService {
         });
         return result;
       } catch (error) {
-        console.error("Failed to reboot device:", error);
+        logService.error("Failed to reboot device:", 'deviceService', error);
         throw error;
       }
     });
@@ -151,7 +151,7 @@ export class DeviceService {
         });
         return result;
       } catch (error) {
-        console.error("Failed to install APK:", error);
+        logService.error("Failed to install APK:", 'deviceService', error);
         throw error;
       }
     });
@@ -166,7 +166,7 @@ export class DeviceService {
       });
       return result;
     } catch (error) {
-      console.error("Failed to push file:", error);
+      logService.error("Failed to push file:", 'deviceService', error);
       throw error;
     }
   }
@@ -180,7 +180,7 @@ export class DeviceService {
       });
       return result;
     } catch (error) {
-      console.error("Failed to pull file:", error);
+      logService.error("Failed to pull file:", 'deviceService', error);
       throw error;
     }
   }
@@ -193,7 +193,7 @@ export class DeviceService {
       });
       return files;
     } catch (error) {
-      console.error("Failed to list device files:", error);
+      logService.error("Failed to list device files:", 'deviceService', error);
       throw error;
     }
   }
@@ -206,7 +206,7 @@ export class DeviceService {
       });
       return apps;
     } catch (error) {
-      console.error("Failed to get installed apps:", error);
+      logService.error("Failed to get installed apps:", 'deviceService', error);
       throw error;
     }
   }
@@ -220,7 +220,7 @@ export class DeviceService {
       });
       return result;
     } catch (error) {
-      console.error("Failed to uninstall app:", error);
+      logService.error("Failed to uninstall app:", 'deviceService', error);
       throw error;
     }
   }
@@ -232,7 +232,7 @@ export class DeviceService {
       });
       return info;
     } catch (error) {
-      console.error("Failed to get APK info:", error);
+      logService.error("Failed to get APK info:", 'deviceService', error);
       throw error;
     }
   }
@@ -246,7 +246,7 @@ export class DeviceService {
       });
       return operation;
     } catch (error) {
-      console.error("Failed to batch install APKs:", error);
+      logService.error("Failed to batch install APKs:", 'deviceService', error);
       throw error;
     }
   }
@@ -260,7 +260,7 @@ export class DeviceService {
       });
       return operation;
     } catch (error) {
-      console.error("Failed to batch uninstall apps:", error);
+      logService.error("Failed to batch uninstall apps:", 'deviceService', error);
       throw error;
     }
   }
@@ -274,7 +274,7 @@ export class DeviceService {
       });
       return result;
     } catch (error) {
-      console.error("Failed to export APK:", error);
+      logService.error("Failed to export APK:", 'deviceService', error);
       throw error;
     }
   }
@@ -286,7 +286,7 @@ export class DeviceService {
       });
       return apps;
     } catch (error) {
-      console.error("Failed to get frozen apps:", error);
+      logService.error("Failed to get frozen apps:", 'deviceService', error);
       throw error;
     }
   }
@@ -296,7 +296,7 @@ export class DeviceService {
       const result = await invoke<CommandResult>("check_fastboot_availability");
       return result;
     } catch (error) {
-      console.error("Failed to check Fastboot availability:", error);
+      logService.error("Failed to check Fastboot availability:", 'deviceService', error);
       throw error;
     }
   }
@@ -307,21 +307,21 @@ export class DeviceService {
     args: string[] = [],
     timeout?: number
   ): Promise<CommandResult> {
-    console.log(`[DeviceService] executeFastbootCommand called with:`, { serial, command, args, timeout });
+    logService.debug(`[DeviceService] executeFastbootCommand called with:`, 'deviceService', { serial, command, args, timeout });
     
     return await adbToolsManager.executeWithFallback(async () => {
       try {
-        console.log(`[DeviceService] 调用Tauri命令: execute_fastboot_command`);
+        logService.debug(`[DeviceService] 调用Tauri命令: execute_fastboot_command`, 'deviceService');
         const result = await invoke<CommandResult>("execute_fastboot_command", {
           serial,
           command,
           args,
           timeout,
         });
-        console.log(`[DeviceService] Tauri命令返回结果:`, result);
+        logService.debug(`[DeviceService] Tauri命令返回结果:`, 'deviceService', result);
         return result;
       } catch (error) {
-        console.error("[DeviceService] Failed to execute Fastboot command:", error);
+        logService.error("[DeviceService] Failed to execute Fastboot command:", 'deviceService', error);
         throw error;
       }
     });
@@ -340,7 +340,7 @@ export class DeviceService {
       });
       return result;
     } catch (error) {
-      console.error("[DeviceService] Failed to execute SSH command:", error);
+      logService.error("[DeviceService] Failed to execute SSH command:", 'deviceService', error);
       throw error;
     }
   }
@@ -354,7 +354,7 @@ export class DeviceService {
       });
       return result;
     } catch (error) {
-      console.error("Failed to flash image via fastboot:", error);
+      logService.error("Failed to flash image via fastboot:", 'deviceService', error);
       throw error;
     }
   }
@@ -362,17 +362,17 @@ export class DeviceService {
   async getFastbootPartitions(serial: string): Promise<CommandResult> {
     return await adbToolsManager.executeWithFallback(async () => {
       try {
-        console.log(`[DeviceService] 获取 fastboot 分区信息: ${serial}`);
+        logService.debug(`[DeviceService] 获取 fastboot 分区信息: ${serial}`, 'deviceService');
         const result = await invoke<CommandResult>("execute_fastboot_command", {
           serial,
           command: "oem",
           args: ["partition", "list"],
           timeout: 30000, // 分区列表可能需要较长时间
         });
-        console.log(`[DeviceService] fastboot 分区信息获取结果:`, result);
+        logService.debug(`[DeviceService] fastboot 分区信息获取结果:`, 'deviceService', result);
         return result;
       } catch (error) {
-        console.error("[DeviceService] 获取 fastboot 分区信息失败:", error);
+        logService.error("[DeviceService] 获取 fastboot 分区信息失败:", 'deviceService', error);
         throw error;
       }
     });
@@ -381,17 +381,17 @@ export class DeviceService {
   async getFastbootVariables(serial: string): Promise<CommandResult> {
     return await adbToolsManager.executeWithFallback(async () => {
       try {
-        console.log(`[DeviceService] 获取 fastboot 变量信息: ${serial}`);
+        logService.debug(`[DeviceService] 获取 fastboot 变量信息: ${serial}`, 'deviceService');
         const result = await invoke<CommandResult>("execute_fastboot_command", {
           serial,
           command: "getvar",
           args: ["all"],
           timeout: 30000, // 变量列表可能需要较长时间
         });
-        console.log(`[DeviceService] fastboot 变量信息获取结果:`, result);
+        logService.debug(`[DeviceService] fastboot 变量信息获取结果:`, 'deviceService', result);
         return result;
       } catch (error) {
-        console.error("[DeviceService] 获取 fastboot 变量信息失败:", error);
+        logService.error("[DeviceService] 获取 fastboot 变量信息失败:", 'deviceService', error);
         throw error;
       }
     });
@@ -404,7 +404,7 @@ export class DeviceService {
       });
       return result;
     } catch (error) {
-      console.error("Failed to check device connection:", error);
+      logService.error("Failed to check device connection:", 'deviceService', error);
       throw error;
     }
   }
@@ -416,7 +416,7 @@ export class DeviceService {
       });
       return info;
     } catch (error) {
-      console.error("Failed to get device connection info:", error);
+      logService.error("Failed to get device connection info:", 'deviceService', error);
       throw error;
     }
   }
@@ -449,7 +449,7 @@ export class DeviceService {
       const result = await invoke("get_device_memory_storage_info", { serial });
       return result as any;
     } catch (error) {
-      console.error("Failed to get device memory/storage/battery info:", error);
+      logService.error("Failed to get device memory/storage/battery info:", 'deviceService', error);
       throw error;
     }
   }
@@ -459,7 +459,7 @@ export class DeviceService {
       const partitions = await invoke<string[]>("get_device_partitions", { serial });
       return partitions;
     } catch (error) {
-      console.error("Failed to get device partitions:", error);
+      logService.error("Failed to get device partitions:", 'deviceService', error);
       throw error;
     }
   }
@@ -547,7 +547,7 @@ export class DeviceService {
     }
 
     try {
-      console.log(' 执行初始设备扫描，检查启动前已连接的设备...');
+      logService.debug(' 执行初始设备扫描，检查启动前已连接的设备...', 'deviceService');
       logService.info('开始初始设备扫描', 'DeviceService');
       
       const devices = await this.scanDevices();
@@ -559,29 +559,29 @@ export class DeviceService {
       const connectedDevices = devices.filter(device => device.connected);
       
       if (connectedDevices.length > 0) {
-        console.log(` 检测到 ${connectedDevices.length} 台启动前已连接的设备，开始记录连接统计...`);
+        logService.debug(` 检测到 ${connectedDevices.length} 台启动前已连接的设备，开始记录连接统计...`, 'deviceService');
         logService.info(`检测到 ${connectedDevices.length} 台启动前已连接的设备`, 'DeviceService');
         
         // 为每个已连接的设备记录连接统计
         for (const device of connectedDevices) {
           try {
-            console.log(` 记录启动前连接设备: ${device.serial}`);
+            logService.debug(` 记录启动前连接设备: ${device.serial}`, 'deviceService');
             await this.recordDeviceConnection(device, true); // 标记为启动扫描
           } catch (error) {
-            console.warn(`记录设备连接统计失败: ${device.serial}`, error);
+            logService.warn(`记录设备连接统计失败: ${device.serial}`, 'deviceService', error);
             logService.warning(`记录设备连接统计失败: ${device.serial}`, 'DeviceService', error);
           }
         }
         
-        console.log(' 启动前已连接设备的连接统计记录完成');
+        logService.debug(' 启动前已连接设备的连接统计记录完成', 'deviceService');
         logService.info('启动前已连接设备的连接统计记录完成', 'DeviceService');
       } else {
-        console.log(' 未检测到启动前已连接的设备');
+        logService.debug(' 未检测到启动前已连接的设备', 'deviceService');
         logService.info('未检测到启动前已连接的设备', 'DeviceService');
       }
       
     } catch (error) {
-      console.error('初始设备扫描失败:', error);
+      logService.error('初始设备扫描失败:', 'deviceService', error);
       logService.error('初始设备扫描失败', 'DeviceService', error);
       
       // 初始扫描失败不应阻止应用正常运行，继续执行常规扫描
@@ -589,7 +589,7 @@ export class DeviceService {
         const devices = await this.scanDevices();
         useDeviceStore.getState().setDevices(devices);
       } catch (fallbackError) {
-        console.error('备用设备扫描也失败:', fallbackError);
+        logService.error('备用设备扫描也失败:', 'deviceService', fallbackError);
         logService.error('备用设备扫描也失败', 'DeviceService', fallbackError);
       }
     }
@@ -693,7 +693,7 @@ export class DeviceService {
       // 更新连接设备记录
       this.updateConnectedDevicesRecord(currentDevices);
     } catch (error) {
-      console.warn('处理设备连接变化失败:', error);
+      logService.warn('处理设备连接变化失败:', 'deviceService', error);
     }
   }
 
@@ -703,14 +703,14 @@ export class DeviceService {
   private async recordDeviceConnection(device: DeviceInfo, isStartupScan: boolean = false): Promise<void> {
     try {
       const scanType = isStartupScan ? '启动前连接' : '运行时连接';
-      console.log(`记录设备连接 (${scanType}):`, device.serial);
+      logService.debug(`记录设备连接 (${scanType}):`, 'deviceService', device.serial);
 
       // 获取设备详细属性
       let properties: DeviceProperties | undefined;
       try {
         properties = await this.getDeviceProperties(device.serial);
       } catch (error) {
-        console.warn('获取设备属性失败:', error);
+        logService.warn('获取设备属性失败:', 'deviceService', error);
         logService.logWarning(
           `获取设备属性失败: ${device.serial}`,
           "DeviceService",
@@ -746,9 +746,9 @@ export class DeviceService {
       };
 
       await deviceConnectionTrackingService.recordDeviceConnection(connectionData);
-      console.log(`设备连接统计已记录 (${scanType}):`, device.serial);
+      logService.debug(`设备连接统计已记录 (${scanType}):`, 'deviceService', device.serial);
     } catch (error) {
-      console.error('记录设备连接失败:', error);
+      logService.error('记录设备连接失败:', 'deviceService', error);
       logService.logError(
         `记录设备连接失败: ${device.serial}`,
         "DeviceService",
@@ -767,7 +767,7 @@ export class DeviceService {
     connectionInfo: { connectedAt: Date; properties?: DeviceProperties }
   ): Promise<void> {
     try {
-      console.log('设备断开:', serial);
+      logService.debug('设备断开:', 'deviceService', serial);
       
       // 计算连接持续时间
       const connectionDuration = Date.now() - connectionInfo.connectedAt.getTime();
@@ -787,7 +787,7 @@ export class DeviceService {
       });
       
     } catch (error) {
-      console.error('处理设备断开失败:', error);
+      logService.error('处理设备断开失败:', 'deviceService', error);
       logService.logError(
         `记录设备断开失败: ${serial}`,
         "DeviceService",
@@ -819,7 +819,7 @@ export class DeviceService {
       }
       return null;
     } catch (error) {
-      console.error("Failed to get board serial number:", error);
+      logService.error("Failed to get board serial number:", 'deviceService', error);
       return null;
     }
   }
@@ -827,43 +827,43 @@ export class DeviceService {
   // A/B分区切换相关功能
   async switchABPartition(serial: string, slot: string): Promise<CommandResult> {
     try {
-      console.log(`[DeviceService] 切换A/B分区: ${serial} 到 ${slot}`);
+      logService.debug(`[DeviceService] 切换A/B分区: ${serial} 到 ${slot}`, 'deviceService');
       const result = await invoke<CommandResult>("switch_ab_partition", {
         serial,
         slot,
       });
-      console.log(`[DeviceService] A/B分区切换结果:`, result);
+      logService.debug(`[DeviceService] A/B分区切换结果:`, 'deviceService', result);
       return result;
     } catch (error) {
-      console.error("[DeviceService] 切换A/B分区失败:", error);
+      logService.error("[DeviceService] 切换A/B分区失败:", 'deviceService', error);
       throw error;
     }
   }
 
   async getCurrentActiveSlot(serial: string): Promise<CommandResult> {
     try {
-      console.log(`[DeviceService] 获取当前活跃分区: ${serial}`);
+      logService.debug(`[DeviceService] 获取当前活跃分区: ${serial}`, 'deviceService');
       const result = await invoke<CommandResult>("get_current_active_slot", {
         serial,
       });
-      console.log(`[DeviceService] 当前活跃分区:`, result);
+      logService.debug(`[DeviceService] 当前活跃分区:`, 'deviceService', result);
       return result;
     } catch (error) {
-      console.error("[DeviceService] 获取当前活跃分区失败:", error);
+      logService.error("[DeviceService] 获取当前活跃分区失败:", 'deviceService', error);
       throw error;
     }
   }
 
   async getSlotInfo(serial: string): Promise<CommandResult> {
     try {
-      console.log(`[DeviceService] 获取分区信息: ${serial}`);
+      logService.debug(`[DeviceService] 获取分区信息: ${serial}`, 'deviceService');
       const result = await invoke<CommandResult>("get_slot_info", {
         serial,
       });
-      console.log(`[DeviceService] 分区信息:`, result);
+      logService.debug(`[DeviceService] 分区信息:`, 'deviceService', result);
       return result;
     } catch (error) {
-      console.error("[DeviceService] 获取分区信息失败:", error);
+      logService.error("[DeviceService] 获取分区信息失败:", 'deviceService', error);
       throw error;
     }
   }
@@ -910,7 +910,7 @@ export class DeviceService {
         airplaneModeEnabled,
       };
     } catch (error) {
-      console.error("Failed to get network status:", error);
+      logService.error("Failed to get network status:", 'deviceService', error);
       return {
         wifiEnabled: false,
         wifiSsid: null,

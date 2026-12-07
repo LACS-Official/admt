@@ -181,16 +181,17 @@ const HomePage: React.FC = () => {
   const styles = useStyles();
   const { devices, selectedDevice, isScanning } = useDeviceStore();
   const { t } = useTranslation();
-  const { setStatusBarMessage, clearStatusBarMessage } = useAppStore();
+  const { setStatusBarMessage, clearStatusBarMessage, config } = useAppStore();
+  const demoModeEnabled = config.demoModeEnabled === true;
 
   const connectedDevices = devices.filter((d) => d.connected);
 
   // 标签页状态：info | monitor | actions | connect
   const [activeTab, setActiveTab] = useState<string>("connect");
 
-  // 演示模式提示联动状态栏：处于演示模式时在底部状态栏提示，离开页面或连接真实设备时自动清除
+  // 演示模式提示联动状态栏：仅在开关开启且未连接真实设备时提示
   useEffect(() => {
-    const isDemo = !selectedDevice;
+    const isDemo = !selectedDevice && demoModeEnabled;
     if (isDemo) {
       setStatusBarMessage({
         type: "info",
@@ -205,7 +206,7 @@ const HomePage: React.FC = () => {
     return () => {
       clearStatusBarMessage("home:demo");
     };
-  }, [selectedDevice, setStatusBarMessage, clearStatusBarMessage, t]);
+  }, [selectedDevice, demoModeEnabled, setStatusBarMessage, clearStatusBarMessage, t]);
 
   // 监听设备连接状态，自动切换标签页
   useEffect(() => {
@@ -245,8 +246,9 @@ const HomePage: React.FC = () => {
     }
   };
 
-  // 连接设备面板
-  const renderConnectTab = () => (
+  // 未连接设备且未开启演示模式时，统一显示空态引导
+  const displayDevice = selectedDevice || (demoModeEnabled ? mockDevice : null);
+  const renderNoDevice = () => (
     <div className={styles.tabPanel}>
       <div className="card-enter">
         <NoDevicePrompt
@@ -257,9 +259,12 @@ const HomePage: React.FC = () => {
     </div>
   );
 
+  // 连接设备面板（与无设备空态共用同一引导）
+  const renderConnectTab = renderNoDevice;
+
   // 设备概览面板
   const renderOverviewTab = () => {
-    const displayDevice = selectedDevice || mockDevice;
+    if (!displayDevice) return renderNoDevice();
 
     return (
       <div className={styles.tabPanel}>
@@ -277,7 +282,7 @@ const HomePage: React.FC = () => {
 
   // 实时监控面板 (独立 Tab)
   const renderMonitorTab = () => {
-    const displayDevice = selectedDevice || mockDevice;
+    if (!displayDevice) return renderNoDevice();
 
     return (
       <div className={styles.tabPanel}>
@@ -290,7 +295,7 @@ const HomePage: React.FC = () => {
 
   // 重启与辅助控制面板 (独立 Tab)
   const renderActionsTab = () => {
-    const displayDevice = selectedDevice || mockDevice;
+    if (!displayDevice) return renderNoDevice();
 
     return (
       <div className={styles.tabPanel}>

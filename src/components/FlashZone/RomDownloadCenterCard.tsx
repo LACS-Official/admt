@@ -23,6 +23,8 @@ import {POPULAR_XIAOMI_DEVICES, XiaomiRomItem, extractXiaomiDeviceCode, extractX
 import {RomBrandCategory, multiBrandRomService, AOSP_PROJECTS, EXOTIC_CATEGORIES} from "../../services/multiBrandRomService";
 import { onlineResourcesService } from "../../services/onlineResourcesService";
 import { detectNetdiskLink, extractHttpUrl, openInBrowser } from "../../utils/netdiskLink";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   container: {
@@ -512,7 +514,7 @@ export const RomDownloadCenterCard: React.FC = () => {
   useEffect(() => {
     invoke<string>("get_downloads_directory")
       .then((dir) => setOutputDir(dir))
-      .catch((err) => console.error("获取下载目录失败:", err));
+      .catch((err) => logService.error("获取下载目录失败:", 'RomDownloadCenterCard', err));
 
     const unlistenPromise = listen<{ progress: number; status: string }>(
       "rom-extract-progress",
@@ -584,7 +586,7 @@ export const RomDownloadCenterCard: React.FC = () => {
         }
       })
       .catch((err) => {
-        console.error("加载支持系统版本列表失败:", err);
+        logService.error("加载支持系统版本列表失败:", 'RomDownloadCenterCard', err);
         if (isMounted) {
           setSupportedVersions([]);
           setIsLoadingVersions(false);
@@ -708,7 +710,7 @@ export const RomDownloadCenterCard: React.FC = () => {
         setIsFilterExpanded(false);
       }
     } catch (err: any) {
-      console.error(err);
+      logService.error(err, 'RomDownloadCenterCard');
       setErrorMsg(err.message || String(err));
       setStatusBarMessage({ type: "error", message: `获取 ROM 失败: ${err.message || String(err)}` });
     } finally {

@@ -5,6 +5,8 @@
 
 import { invoke } from '@tauri-apps/api/core'
 import { getVersion } from '@tauri-apps/api/app'
+import { logService } from '../services/logService';
+
 
 // 检查是否在Tauri环境中
 const isTauriEnvironment = typeof window !== 'undefined' && (window.__TAURI__ || (window as any).__TAURI_INTERNALS__);
@@ -63,15 +65,15 @@ export class SecurityConfigManager {
         this.validateConfig(config);
         this.config = config;
         this.isInitialized = true;
-        console.log(' 安全配置初始化成功');
+        logService.debug(' 安全配置初始化成功', 'securityConfig');
       } catch (error) {
         const isNotTauri = error instanceof Error && 
           (error.message.includes('window.__TAURI_IPC__') || error.message.includes('not found'));
         
         if (isNotTauri) {
-          console.log(' 非Tauri环境，使用默认配置...');
+          logService.debug(' 非Tauri环境，使用默认配置...', 'securityConfig');
         } else {
-          console.warn(' 获取安全配置失败 (可能在开发环境):', error);
+          logService.warn(' 获取安全配置失败 (可能在开发环境):', 'securityConfig', error);
         }
         
         await this.initializeWithDefaults();

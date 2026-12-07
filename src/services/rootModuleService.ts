@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { fetchGithubJson, reportRootDataSource } from "./rootToolsService";
+import { logService } from './logService';
+
 
 // 在线 / 离线数据源状态：统一由 rootToolsService 维护，此处转出供 UI 直接使用
 export { getRootDataSourceStatus } from "./rootToolsService";
@@ -253,7 +255,7 @@ export async function fetchOnlineRootModules(
     } else {
       const msg = r.reason instanceof Error ? r.reason.message : String(r.reason);
       errors.push(`${staticList[idx].id}: ${msg}`);
-      console.warn(`[RootModule] 拉取在线模块失败 (${staticList[idx].id}):`, msg);
+      logService.warn(`[RootModule] 拉取在线模块失败 (${staticList[idx].id}):`, 'rootModuleService', msg);
     }
   });
 
@@ -492,7 +494,7 @@ done`;
         });
       }
     } catch (e) {
-      console.error("扫描 Magisk / KSU 模块异常:", e);
+      logService.error("扫描 Magisk / KSU 模块异常:", 'rootModuleService', e);
     }
 
     return modules;
@@ -614,7 +616,7 @@ done`;
         });
       }
     } catch (e) {
-      console.error("扫描 LSPosed 模块异常:", e);
+      logService.error("扫描 LSPosed 模块异常:", 'rootModuleService', e);
     }
 
     return modules;
@@ -903,7 +905,7 @@ rm -f "${remoteZip}"
         if (unlistenProgress) unlistenProgress();
       } catch (beErr) {
         if (unlistenProgress) unlistenProgress();
-        console.warn("[RootModule] invoke download_file 异常，回退至 fetch 模式:", beErr);
+        logService.warn("[RootModule] invoke download_file 异常，回退至 fetch 模式:", 'rootModuleService', beErr);
         onProgress(30, `正在通过备用通道拉取数据: ${mod.fileName}...`);
         const resp = await fetch(downloadUrl);
         if (!resp.ok) {

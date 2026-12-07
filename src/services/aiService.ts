@@ -382,7 +382,7 @@ class AIService {
 
       while (true) {
         if (signal?.aborted) {
-          reader.cancel().catch(() => {});
+          reader.cancel().catch((err) => logService.debug('取消流式读取失败', 'AIService', String(err)));
           break;
         }
 

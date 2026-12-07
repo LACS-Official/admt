@@ -27,6 +27,8 @@ import html2canvas from 'html2canvas';
 import { useAppStore } from '../../stores/appStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useTranslation } from "react-i18next";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   card: {
@@ -326,7 +328,7 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
   useEffect(() => {
     let timer: any;
     if (isMonitoring && selectedDevice && selectedDevice.mode === 'sys') {
-      console.log(`[Monitor] Starting monitoring for device: ${selectedDevice.serial}`);
+      logService.debug(`[Monitor] Starting monitoring for device: ${selectedDevice.serial}`, 'DeviceMonitorCard');
 
       const fetchData = async () => {
         if (!isMonitoringRef.current || isFetching.current || selectedDevice?.mode !== 'sys') return;
@@ -421,10 +423,10 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
 
           const duration = Date.now() - startTime;
           if (duration > 1500) {
-            console.warn(`[Monitor] Fetch data took too long: ${duration}ms`);
+            logService.warn(`[Monitor] Fetch data took too long: ${duration}ms`, 'DeviceMonitorCard');
           }
         } catch (e: any) {
-          console.error("[Monitor] Fetch failed:", e);
+          logService.error("[Monitor] Fetch failed:", 'DeviceMonitorCard', e);
           if (isMonitoringRef.current) {
             setError(e.message || String(e));
           }
@@ -468,14 +470,14 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
           await mkdir(admtDir, { recursive: true });
           await writeTextFile(csvFileRef.current, header);
         } catch (err) {
-          console.error("准备 CSV 存储目录或写入头部失败:", err);
+          logService.error("准备 CSV 存储目录或写入头部失败:", 'DeviceMonitorCard', err);
           throw err;
         }
       }
       const line = `${data.time},${data.totalCpuUsage.toFixed(1)},${data.memUsedPercent.toFixed(1)},${data.cpuTemp.toFixed(1)},${data.battTemp.toFixed(1)},${data.battCap},${data.battPower.toFixed(2)}\n`;
       await writeTextFile(csvFileRef.current, line, { append: true });
     } catch (e) {
-      console.error("CSV Auto Write Failed:", e);
+      logService.error("CSV Auto Write Failed:", 'DeviceMonitorCard', e);
     }
   };
 

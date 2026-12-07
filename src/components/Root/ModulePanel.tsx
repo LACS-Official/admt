@@ -28,12 +28,14 @@ import {
   DEFAULT_ONLINE_CORE_MODULES,
 } from "../../services/rootModuleService";
 import { useAppStore } from "../../stores/appStore";
+import { logService } from '../../services/logService';
+
 
 const openUrl = (url: string) => {
   import("@tauri-apps/plugin-shell")
     .then(({ open }) => {
       open(url).catch((error) => {
-        console.error("Failed to open URL:", error);
+        logService.error("Failed to open URL:", 'ModulePanel', error);
         window.open(url, "_blank");
       });
     })
@@ -278,7 +280,7 @@ export const ModulePanel: React.FC<ModulePanelProps> = ({ device }) => {
       setEnvironment(data.environment);
       setModules(data.modules);
     } catch (err: any) {
-      console.error(err);
+      logService.error(err, 'ModulePanel');
       setStatusBarMessage({
         type: "error",
         message: `扫描模块失败: ${err.message || String(err)}`,
@@ -294,7 +296,7 @@ export const ModulePanel: React.FC<ModulePanelProps> = ({ device }) => {
       const list = await rootModuleService.fetchOnlineCoreModules(forceRefresh, useMirror);
       setOnlineModules(list);
     } catch (err: any) {
-      console.warn("加载在线模块库失败:", err);
+      logService.warn("加载在线模块库失败:", 'ModulePanel', err);
     } finally {
       setIsOnlineLoading(false);
     }
@@ -421,7 +423,7 @@ export const ModulePanel: React.FC<ModulePanelProps> = ({ device }) => {
         }
       }
     } catch (err: any) {
-      console.error(err);
+      logService.error(err, 'ModulePanel');
       setStatusBarMessage({ type: "error", message: `安装中断: ${err.message || String(err)}` });
     } finally {
       setIsInstalling(false);

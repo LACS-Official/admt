@@ -6,6 +6,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { DeviceInfo } from '../../../types/device';
 import { SystemInfo, DetectionResult, CommandOutput } from './types';
+import { logService } from '../../../services/logService';
+
 
 /**
  * 检查设备是否为小米设备
@@ -194,7 +196,7 @@ export const checkFileExists = async (path: string): Promise<boolean> => {
   try {
     return await invoke<boolean>('check_file_exists', { path });
   } catch (error) {
-    console.warn(`检查文件失败: ${path}`, error);
+    logService.warn(`检查文件失败: ${path}`, 'utils', error);
     return false;
   }
 };

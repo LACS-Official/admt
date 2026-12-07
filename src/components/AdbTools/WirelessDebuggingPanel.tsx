@@ -20,6 +20,7 @@ import {
   Delete20Regular,
   ArrowClockwise20Regular,
 } from "@fluentui/react-icons";
+import { logService } from "../../services/logService";
 
 import { useAppStore } from "../../stores/appStore";
 import { useDeviceStore } from "../../stores/deviceStore";
@@ -197,9 +198,9 @@ const WirelessDebuggingPanel: React.FC<WirelessDebuggingPanelProps> = ({ device,
           deviceService
             .scanDevices()
             .then((devices) => useDeviceStore.getState().setDevices(devices))
-            .catch(() => {});
+            .catch((err) => logService.debug('配对后刷新设备列表失败', 'WirelessDebugging', String(err)));
           // 配对完成，收起 QR 界面
-          wirelessService.stopPairingServer().catch(() => {});
+          wirelessService.stopPairingServer().catch((err) => logService.debug('停止配对服务失败', 'WirelessDebugging', String(err)));
           setQrPairingInfo(null);
         } else if (event.status === "failed") {
           setStatusBarMessage({ type: "error", message: event.message || t('wireless.qr_status_failed') });
@@ -209,7 +210,7 @@ const WirelessDebuggingPanel: React.FC<WirelessDebuggingPanelProps> = ({ device,
         if (disposed) unlisten();
         else unlistenFn = unlisten;
       })
-      .catch(() => {});
+      .catch((err) => logService.debug('注册配对事件监听失败', 'WirelessDebugging', String(err)));
     return () => {
       disposed = true;
       if (unlistenFn) unlistenFn();

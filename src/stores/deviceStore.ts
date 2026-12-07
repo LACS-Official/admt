@@ -1,6 +1,8 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { DeviceInfo, DeviceStatus } from "../types/device";
+import { logService } from '../services/logService';
+
 
 interface DeviceState extends DeviceStatus {
   setDevices: (devices: DeviceInfo[]) => void;
@@ -124,7 +126,7 @@ export const useDeviceStore = create<DeviceState>()(
                 }, 50);
               }
             } catch (error) {
-              console.error('Failed to parse device storage data:', error);
+              logService.error('Failed to parse device storage data:', 'deviceStore', error);
             }
           }
         };

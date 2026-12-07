@@ -60,6 +60,8 @@ import ErrorDialog from "../Common/ErrorDialog";
 import APKAuditorPanel from "./APKAuditorPanel";
 
 import { ErrorInfo } from "../../utils/errorHandler";
+import { logService } from '../../services/logService';
+
 // 移除Node.js path模块导入，避免浏览器环境中的兼容性问题
 
 const useStyles = makeStyles({
@@ -569,7 +571,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
           setLastDetectedApp(packageName);
         }
       } catch (versionError) {
-        console.error("获取应用版本信息失败:", versionError);
+        logService.error("获取应用版本信息失败:", 'AppManagerPanel', versionError);
         setViewSource("current");
         if (packageName !== lastDetectedAppRef.current) {
           setStatusBarMessage({
@@ -581,7 +583,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
         }
       }
     } catch (e) {
-      console.debug("获取当前应用轮询中:", e);
+      logService.debug("获取当前应用轮询中:", 'AppManagerPanel', e);
     }
   }, [device, deviceService, setStatusBarMessage, t]);
 
@@ -624,7 +626,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
         });
       }
     } catch (e) {
-      console.error("获取冻结应用失败:", e);
+      logService.error("获取冻结应用失败:", 'AppManagerPanel', e);
       setStatusBarMessage({
         type: "error",
         message: t("app_manager.fail_get_apps", { error: e }),
@@ -688,8 +690,8 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
         const loadTime = Date.now() - startTime;
 
         // 调试输出：查看返回的应用数据结构
-        console.log(" 获取到的应用数据样本:", installedApps.slice(0, 3));
-        console.log(" 第一个应用的详细信息:", installedApps[0]);
+        logService.debug(" 获取到的应用数据样本:", 'AppManagerPanel', installedApps.slice(0, 3));
+        logService.debug(" 第一个应用的详细信息:", 'AppManagerPanel', installedApps[0]);
 
         // 转换字段名格式（从snake_case到camelCase）并创建应用对象数组
         const appsWithVersion: InstalledApp[] = installedApps.map(
@@ -754,7 +756,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
         setApps([]);
 
         // 显示友好的错误提示，提供重试选项
-        console.error("获取应用列表失败:", error);
+        logService.error("获取应用列表失败:", 'AppManagerPanel', error);
       } finally {
         setIsLoadingApps(false);
         setLoadingProgress({ current: 0, total: 0 }); // 清除进度
@@ -849,10 +851,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
           }));
 
           // 调试信息：打印当前批次加载的应用
-          console.log(
-            ` 加载第 ${batchIndex + 1} 批应用，数量: ${appsWithVersion.length}`,
-            appsWithVersion.map((app) => app.packageName),
-          );
+          logService.debug(` 加载第 ${batchIndex + 1} 批应用，数量: ${appsWithVersion.length}`, 'AppManagerPanel', appsWithVersion.map((app) => app.packageName));
 
           // 将新加载的应用添加到总列表中
           allApps = [...allApps, ...appsWithVersion];
@@ -868,7 +867,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
           });
 
           // 调试信息：打印当前进度
-          console.log(` 当前进度: ${allApps.length}/${totalApps}`);
+          logService.debug(` 当前进度: ${allApps.length}/${totalApps}`, 'AppManagerPanel');
 
           // 优化：减少延迟时间，提高响应速度
           // 只在需要时添加延迟，第一批立即显示，后续批次适当延迟
@@ -922,7 +921,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
         setApps([]);
 
         // 显示友好的错误提示，提供重试选项
-        console.error("获取应用列表失败:", error);
+        logService.error("获取应用列表失败:", 'AppManagerPanel', error);
       } finally {
         setIsLoadingApps(false);
         setLoadingProgress({ current: 0, total: 0 }); // 清除进度
@@ -1317,7 +1316,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
             setFrozenAppsWithVersion(frozenAppsWithVersion);
           }
         } catch (e) {
-          console.error("刷新冻结应用列表失败:", e);
+          logService.error("刷新冻结应用列表失败:", 'AppManagerPanel', e);
           // 如果重新获取失败，至少清空当前列表
           setFrozenAppsWithVersion([]);
         }
@@ -1746,7 +1745,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
               setFrozenAppsWithVersion(frozenAppsWithVersion);
             }
           } catch (error) {
-            console.error("重新获取已冻结应用列表失败:", error);
+            logService.error("重新获取已冻结应用列表失败:", 'AppManagerPanel', error);
             // 如果重新获取失败，至少清空当前列表
             setFrozenAppsWithVersion([]);
           }

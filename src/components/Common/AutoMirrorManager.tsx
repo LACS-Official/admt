@@ -3,6 +3,8 @@ import { useAppStore } from '../../stores/appStore';
 import { useDeviceStore } from '../../stores/deviceStore';
 import { useScreenMirrorStore } from '../../stores/screenMirrorStore';
 import ScreenMirrorService from '../../services/screenMirrorService';
+import { logService } from '../../services/logService';
+
 
 /**
  * AutoMirrorManager - 全局自动投屏管理器
@@ -24,7 +26,7 @@ const AutoMirrorManager: React.FC = () => {
     useEffect(() => {
         if (!config.autoScreenMirror) {
             if (attemptedSerials.current.size > 0) {
-                console.log('[AutoMirror] Feature disabled, clearing attempted records.');
+                logService.debug('[AutoMirror] Feature disabled, clearing attempted records.', 'AutoMirrorManager');
                 attemptedSerials.current.clear();
             }
             return;
@@ -33,7 +35,7 @@ const AutoMirrorManager: React.FC = () => {
         // 分析所有连接的设备
         devices.forEach(device => {
             if (device.connected && device.mode !== 'sys') {
-                console.log(`[AutoMirror] Device ${device.serial} connected but in mode: ${device.mode}. Skipping.`);
+                logService.debug(`[AutoMirror] Device ${device.serial} connected but in mode: ${device.mode}. Skipping.`, 'AutoMirrorManager');
             }
         });
 
@@ -52,13 +54,13 @@ const AutoMirrorManager: React.FC = () => {
 
                 const isStreaming = isDeviceStreaming(serial);
                 if (isStreaming) {
-                    console.log(`[AutoMirror] Device ${serial} is already streaming. Marking as attempted.`);
+                    logService.debug(`[AutoMirror] Device ${serial} is already streaming. Marking as attempted.`, 'AutoMirrorManager');
                     attemptedSerials.current.add(serial);
                     return;
                 }
 
                 // 开始尝试自动投屏
-                console.log(`[AutoMirror] Triggering auto-mirror for: ${serial}`);
+                logService.debug(`[AutoMirror] Triggering auto-mirror for: ${serial}`, 'AutoMirrorManager');
                 attemptedSerials.current.add(serial);
 
                 try {
@@ -67,17 +69,17 @@ const AutoMirrorManager: React.FC = () => {
                         serial, 
                         mirrorConfig, 
                         (sessionId) => {
-                            console.log(`[AutoMirror] Session terminated: ${sessionId} (${serial})`);
+                            logService.debug(`[AutoMirror] Session terminated: ${sessionId} (${serial})`, 'AutoMirrorManager');
                             handleProcessTerminated(sessionId);
                             ScreenMirrorService.stopMirror(serial).catch(err => 
-                                console.warn(`[AutoMirror] Error stopping mirror after termination:`, err)
+                                logService.warn(`[AutoMirror] Error stopping mirror after termination:`, 'AutoMirrorManager', err)
                             );
                         }
                     );
                     addActiveSession(session);
-                    console.log(`[AutoMirror] Successfully started auto-mirror for: ${serial}`);
+                    logService.debug(`[AutoMirror] Successfully started auto-mirror for: ${serial}`, 'AutoMirrorManager');
                 } catch (error) {
-                    console.error(`[AutoMirror] Failed to start auto-mirror for ${serial}:`, error);
+                    logService.error(`[AutoMirror] Failed to start auto-mirror for ${serial}:`, 'AutoMirrorManager', error);
                     // 标记为尝试过，防止失败后在同一连接周期内反复重试导致弹窗或性能问题
                 }
             });
@@ -91,7 +93,7 @@ const AutoMirrorManager: React.FC = () => {
             // 如果设备连列表都没了，或者明确断开了，则移除尝试记录，以便下次连接能重试
             if (!currentSerials.has(serial) || !connectedSerials.has(serial)) {
                 attemptedSerials.current.delete(serial);
-                console.log(`[AutoMirror] Device disconnected, cleared auto-mirror record: ${serial}`);
+                logService.debug(`[AutoMirror] Device disconnected, cleared auto-mirror record: ${serial}`, 'AutoMirrorManager');
             }
         });
 

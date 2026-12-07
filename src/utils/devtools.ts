@@ -1,3 +1,5 @@
+
+import { logService } from '../services/logService';
 /**
  * 客户端环境与 Web 专用功能控制管理器
  * 禁用右键菜单、F12 开发者工具、F5 刷新等 Web 浏览器专用功能，保障桌面客户端体验
@@ -204,7 +206,7 @@ export class DevToolsManager {
       const { invoke } = await import("@tauri-apps/api/core");
       await invoke("open_devtools");
     } catch (error) {
-      console.warn("开发者工具调用受限:", error);
+      logService.warn("开发者工具调用受限:", 'devtools', error);
     }
   }
 }

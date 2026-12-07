@@ -25,6 +25,8 @@ import { admtLogo64 } from "../../assets/icons";
 import AnnouncementBar from "./AnnouncementBar";
 import { SearchModal } from "../Common/SearchModal";
 import { Search24Regular } from "@fluentui/react-icons";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   titleText:{
@@ -170,7 +172,7 @@ const TitleBar: React.FC = () => {
         setIsMaximized(maximized);
         setIsAlwaysOnTop(alwaysOnTop);
       } catch (error) {
-        console.error('检查窗口状态失败:', error);
+        logService.error('检查窗口状态失败:', 'TitleBar', error);
       }
     };
 
@@ -199,7 +201,7 @@ const TitleBar: React.FC = () => {
     try {
       await getCurrentWindow().minimize();
     } catch (error) {
-      console.error("最小化窗口失败:", error);
+      logService.error("最小化窗口失败:", 'TitleBar', error);
     }
   };
 
@@ -219,11 +221,11 @@ const TitleBar: React.FC = () => {
           const newState = await getCurrentWindow().isMaximized();
           setIsMaximized(newState);
         } catch (error) {
-          console.error('检查最大化状态失败:', error);
+          logService.error('检查最大化状态失败:', 'TitleBar', error);
         }
       }, 100);
     } catch (error) {
-      console.error('最大化/还原窗口失败:', error);
+      logService.error('最大化/还原窗口失败:', 'TitleBar', error);
     }
   };
 
@@ -241,7 +243,7 @@ const TitleBar: React.FC = () => {
         await getCurrentWindow().close();
       }
     } catch (error) {
-      console.error("关闭窗口失败:", error);
+      logService.error("关闭窗口失败:", 'TitleBar', error);
     }
   };
 
@@ -258,7 +260,7 @@ const TitleBar: React.FC = () => {
       try {
         await invoke('set_window_always_on_top', { alwaysOnTop: newState });
       } catch (invokeError) {
-        console.warn('后端命令失败，使用前端API:', invokeError);
+        logService.warn('后端命令失败，使用前端API:', 'TitleBar', invokeError);
         // 后备方案：使用前端API
         await getCurrentWindow().setAlwaysOnTop(newState);
       }
@@ -271,19 +273,19 @@ const TitleBar: React.FC = () => {
       setIsAlwaysOnTop(actualState);
       
       if (actualState !== newState) {
-        console.warn(`窗口置顶状态同步异常: 期望 ${newState}, 实际 ${actualState}`);
+        logService.warn(`窗口置顶状态同步异常: 期望 ${newState}, 实际 ${actualState}`, 'TitleBar');
       } else {
-        console.log(`窗口置顶状态已更新: ${actualState}`);
+        logService.debug(`窗口置顶状态已更新: ${actualState}`, 'TitleBar');
       }
       
     } catch (error) {
-      console.error('切换置顶状态失败:', error);
+      logService.error('切换置顶状态失败:', 'TitleBar', error);
       // 发生错误时，重新获取当前状态
       try {
         const currentState = await getCurrentWindow().isAlwaysOnTop();
         setIsAlwaysOnTop(currentState);
       } catch (checkError) {
-        console.error('获取置顶状态失败:', checkError);
+        logService.error('获取置顶状态失败:', 'TitleBar', checkError);
       }
     } finally {
       setIsUpdating(false);

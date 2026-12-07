@@ -541,7 +541,7 @@ export const useMcpStore = create<McpStoreState>()(
           try {
             await invoke("stop_mcp_server");
           } catch (rustErr) {
-            console.warn("Tauri stop_mcp_server:", rustErr);
+            logService.warn("Tauri stop_mcp_server:", 'mcpStore', rustErr);
           }
 
           set((state) => ({
@@ -554,7 +554,7 @@ export const useMcpStore = create<McpStoreState>()(
           }));
           return true;
         } catch (e) {
-          console.error("停止 MCP 服务失败:", e);
+          logService.error("停止 MCP 服务失败:", 'mcpStore', e);
           return false;
         }
       },

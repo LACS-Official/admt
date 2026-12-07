@@ -14,6 +14,8 @@ import { useAppStore } from "../../stores/appStore";
 import { systemTrayManager } from "../../services/systemTrayManager";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "react-i18next";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   container: {
@@ -324,7 +326,7 @@ const PrivacyConsentDialog: React.FC<PrivacyConsentDialogProps> = ({
     try {
       import("@tauri-apps/plugin-shell")
         .then(({ open }) => open("https://www.lacs.cc/donate"))
-        .catch(() => {});
+        .catch((err) => logService.debug('打开捐赠页面失败', 'PrivacyConsentDialog', String(err)));
     } catch {
       // 忽略在无网络环境或受限环境下的浏览器弹窗
     }
@@ -626,7 +628,7 @@ const PrivacyConsentDialog: React.FC<PrivacyConsentDialogProps> = ({
                                   });
                                 }
                               } catch (e) {
-                                console.error(e);
+                                logService.error(e, 'PrivacyConsentDialog');
                               }
                             }}
                           />

@@ -172,7 +172,7 @@ const OtherSettingsPanel: React.FC = () => {
       setTraySupported(isTraySupp);
       setAutoStartSupported(isAutoStartSupp);
     } catch (error) {
-      console.error('系统功能检查失败:', error);
+      logService.error('系统功能检查失败:', 'OtherSettingsPanel', error);
     }
   }, []);
 
@@ -202,7 +202,7 @@ const OtherSettingsPanel: React.FC = () => {
           }
         }
       } catch (error) {
-        console.error('状态同步失败:', error);
+        logService.error('状态同步失败:', 'OtherSettingsPanel', error);
       } finally {
         setLoading(false);
       }
@@ -245,7 +245,7 @@ const OtherSettingsPanel: React.FC = () => {
         minimizeToTrayOnClose: checked 
       });
     } catch (error) {
-      console.error('系统托盘设置失败:', error);
+      logService.error('系统托盘设置失败:', 'OtherSettingsPanel', error);
       setMinimizeToTray(!checked);
       setStatusBarMessage({
         type: 'error',
@@ -284,7 +284,7 @@ const OtherSettingsPanel: React.FC = () => {
         updateConfig({ autoStartEnabled: checked });
         setStartWithSystem(checked);
       } catch (error) {
-        console.error('自启动设置失败:', error);
+        logService.error('自启动设置失败:', 'OtherSettingsPanel', error);
         setAutoStartStatus({
           type: 'error',
           message: t('settings.auto_start_fix_failed'),
@@ -312,7 +312,7 @@ const OtherSettingsPanel: React.FC = () => {
     updateConfig({ minimizeToTrayOnClose: checked });
     // 托盘运行时同步关闭行为到托盘管理器
     if (systemTrayManager.isReady()) {
-      systemTrayService().setupWindowCloseHandler(checked).catch(() => {});
+      systemTrayService().setupWindowCloseHandler(checked).catch((err) => logService.debug('设置窗口关闭行为失败', 'OtherSettingsPanel', String(err)));
     }
   };
 

@@ -19,6 +19,7 @@ import {
 import "./styles/global.css";
 import i18n from "./i18n/config";
 import "./utils/devtools";
+import { logService } from "./services/logService";
 
 const CommandLineWindow = React.lazy(() => import("./components/Console/CommandLineWindow"));
 const LogsWindow = React.lazy(() => import("./components/Console/LogsWindow"));
@@ -202,7 +203,7 @@ function useSystemThemeAutoSync() {
       .then((unlisten) => {
         unlistenTheme = unlisten;
       })
-      .catch(() => {});
+      .catch((err) => logService.debug('注册主题监听失败', 'main', String(err)));
 
     // 4. 窗口获得焦点时检查（在 Windows 设置切换主题后点击应用即可生效）
     const handleFocus = () => {

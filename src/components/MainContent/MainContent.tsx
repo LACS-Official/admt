@@ -37,6 +37,8 @@ import EnvCheckBanner from "../Common/EnvCheckBanner";
 import { DeviceSelectionModal } from "../Modals/DeviceSelectionModal";
 import AutoMirrorManager from "../Common/AutoMirrorManager";
 import { systemTrayManager } from "../../services/systemTrayManager";
+import { logService } from '../../services/logService';
+
 
 // 动态懒加载非首屏重型子面板，降低首屏体积并提升启动性能
 const AdbZonePanel = React.lazy(() => import("../AdbTools/AdbZonePanel"));
@@ -949,10 +951,10 @@ const MainContent: React.FC = () => {
   useEffect(() => {
     const trackMainContentEntry = async () => {
       // 启动流程已经处理了 trackMainPageEntry
-      console.log(" MainContent 已挂载");
+      logService.debug(" MainContent 已挂载", 'MainContent');
     };
 
-    console.log(" MainContent useEffect 被触发");
+    logService.debug(" MainContent useEffect 被触发", 'MainContent');
     trackMainContentEntry();
 
     // 标记进入主页面
@@ -975,7 +977,7 @@ const MainContent: React.FC = () => {
         }
       } catch (error) {
         // eslint-disable-next-line no-console
-        console.error("系统托盘初始化失败:", error);
+        logService.error("系统托盘初始化失败:", 'MainContent', error);
       }
     };
 
@@ -998,7 +1000,7 @@ const MainContent: React.FC = () => {
         });
       } catch (error) {
         // eslint-disable-next-line no-console
-        console.error("更新系统托盘配置失败:", error);
+        logService.error("更新系统托盘配置失败:", 'MainContent', error);
       }
     };
 
@@ -1022,7 +1024,7 @@ const MainContent: React.FC = () => {
   // 处理版本检查完成
   const handleUpdateCheckComplete = () => {
     // eslint-disable-next-line no-console
-    console.log(" 版本检查完成");
+    logService.debug(" 版本检查完成", 'MainContent');
     setUpdateCheckCompleted(true);
     setTriggerVersionCheck(false);
   };
@@ -1503,17 +1505,17 @@ const MainContent: React.FC = () => {
         onCheckUpdate={() => { /* noop */ }}
         onUpdateFound={(result) => {
           // eslint-disable-next-line no-console
-          console.log(" 发现新版本:", result);
+          logService.debug(" 发现新版本:", 'MainContent', result);
           handleUpdateCheckComplete();
         }}
         onNoUpdate={(currentVersion) => {
           // eslint-disable-next-line no-console
-          console.log(" 当前已是最新版本:", currentVersion);
+          logService.debug(" 当前已是最新版本:", 'MainContent', currentVersion);
           handleUpdateCheckComplete();
         }}
         onError={(error) => {
           // eslint-disable-next-line no-console
-          console.error(" 版本检查失败:", error);
+          logService.error(" 版本检查失败:", 'MainContent', error);
           handleUpdateCheckComplete();
         }}
         showStatusMessage={false} // 不显示状态消息，避免干扰用户

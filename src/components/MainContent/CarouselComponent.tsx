@@ -8,6 +8,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "react-i18next";
 import { Banner } from "../../types/app";
 import { bannerService } from "../../services/bannerService";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   carousel: {
@@ -136,7 +138,7 @@ const CarouselComponent: React.FC<CarouselProps> = ({
           setBanners(data);
         }
       } catch (error) {
-        console.error("Failed to fetch banners:", error);
+        logService.error("Failed to fetch banners:", 'CarouselComponent', error);
       } finally {
         setIsLoading(false);
       }
@@ -172,7 +174,7 @@ const CarouselComponent: React.FC<CarouselProps> = ({
         import('@tauri-apps/plugin-shell').then(({ open }) => {
           open(banner.linkUrl!);
         }).catch(err => {
-          console.error("Failed to open link via Tauri shell:", err);
+          logService.error("Failed to open link via Tauri shell:", 'CarouselComponent', err);
           window.open(banner.linkUrl, '_blank');
         });
       } else {

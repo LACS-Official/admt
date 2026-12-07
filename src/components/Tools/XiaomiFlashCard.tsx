@@ -10,6 +10,8 @@ import { useTranslation } from "react-i18next";
 
 import { readDir, readTextFile } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   card: {
@@ -310,7 +312,7 @@ const XiaomiFlashCard: React.FC<XiaomiFlashCardProps> = ({ device, onFastbootReq
       setFlashLog("");
       setFlashStatus("idle");
     } catch (e) {
-      console.error(t('flash.read_dir_fail'), e);
+      logService.error(t('flash.read_dir_fail'), 'XiaomiFlashCard', e);
       setMissingFiles([t('flash.read_dir_fail')]);
     }
   };

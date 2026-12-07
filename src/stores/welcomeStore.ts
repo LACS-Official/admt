@@ -9,6 +9,8 @@ import {
   DEFAULT_USER_CONFIG,
   DEFAULT_APP_CONFIG,
 } from '../types/welcome';
+import { logService } from '../services/logService';
+
 
 interface WelcomeStore extends WelcomeState {
   // 状态更新方法
@@ -206,7 +208,7 @@ export const useAppConfigStore = create<AppConfigStore>()(
 
         // 检查是否过期
         if (isExpired()) {
-          console.log('Activation has expired');
+          logService.debug('Activation has expired', 'welcomeStore');
           return false;
         }
 
@@ -224,7 +226,7 @@ export const useAppConfigStore = create<AppConfigStore>()(
 
         // 如果已过期，需要重新激活
         if (isExpired()) {
-          console.log('Activation expired, needs reactivation');
+          logService.debug('Activation expired, needs reactivation', 'welcomeStore');
           return true;
         }
 

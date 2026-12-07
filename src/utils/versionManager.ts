@@ -5,6 +5,8 @@
 
 import React from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { logService } from '../services/logService';
+
 
 export interface VersionInfo {
   version: string;
@@ -74,14 +76,14 @@ class VersionManager {
           version: backendVersionInfo.version || frontendVersion.version
         };
       } catch (backendError) {
-        console.warn('无法获取后端版本信息，使用前端版本:', backendError);
+        logService.warn('无法获取后端版本信息，使用前端版本:', 'versionManager', backendError);
         this.versionInfo = frontendVersion;
       }
 
       this.lastCheckTime = Date.now();
       return this.versionInfo;
     } catch (error) {
-      console.error('获取版本信息失败:', error);
+      logService.error('获取版本信息失败:', 'versionManager', error);
       
       // 返回默认版本信息
       const defaultVersion: VersionInfo = {
@@ -173,7 +175,7 @@ class VersionManager {
         error: result.error
       };
     } catch (error) {
-      console.error('版本检查失败:', error);
+      logService.error('版本检查失败:', 'versionManager', error);
       
       const currentVersion = await this.getVersionString();
       return {

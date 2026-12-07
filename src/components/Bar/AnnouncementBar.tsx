@@ -9,6 +9,8 @@ import { Megaphone24Regular, ChevronRight16Regular } from '@fluentui/react-icons
 import { announcementService } from '../../services/announcementService';
 import { Announcement } from '../../types/app';
 import AnnouncementDialog from './AnnouncementDialog';
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   announcementBar: {
@@ -82,7 +84,7 @@ const AnnouncementBar: React.FC<AnnouncementBarProps> = ({ className }) => {
         throw new Error(response.error || '获取公告失败');
       }
     } catch (err) {
-      console.error('加载公告失败:', err);
+      logService.error('加载公告失败:', 'AnnouncementBar', err);
       setError(err instanceof Error ? err.message : '加载公告失败');
     } finally {
       setIsLoading(false);

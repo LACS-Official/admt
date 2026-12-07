@@ -8,6 +8,8 @@ import { useDeviceStore } from "../../stores/deviceStore";
 import { useAppStore } from "../../stores/appStore";
 import { useTranslation } from "react-i18next";
 import { verifySecurityAction } from "../Common/SecurityVerificationDialog";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   card: {
@@ -203,11 +205,11 @@ const ImageFlashCard: React.FC<ImageFlashCardProps> = ({ device, onFastbootRequi
                          if (match) variables['slot-count'] = match[1];
                     }
 
-                    console.log('Parsed Fastboot Variables:', variables);
+                    logService.debug('Parsed Fastboot Variables:', 'ImageFlashCard', variables);
                     updateDevice(device.serial, { fastbootVariables: variables });
                 }
             })
-            .catch(console.error);
+            .catch((err) => logService.error('读取 Fastboot 变量失败', 'ImageFlashCard', String(err)));
       }
     }
   }, [device?.serial, device?.mode, device?.fastbootVariables, updateDevice]);
@@ -299,7 +301,7 @@ const ImageFlashCard: React.FC<ImageFlashCardProps> = ({ device, onFastbootRequi
         const hash = await invoke<string>('get_file_hash', { path });
         setFileHash(hash);
       } catch (error) {
-        console.error("Failed to calculate hash:", error);
+        logService.error("Failed to calculate hash:", 'ImageFlashCard', error);
         setFileHash(t('flash.hash_error'));
       }
     }

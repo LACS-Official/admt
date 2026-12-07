@@ -4,6 +4,8 @@
  */
 
 import CryptoJS from 'crypto-js'
+import { logService } from '../services/logService';
+
 
 /**
  * 认证配置接口
@@ -188,7 +190,7 @@ export class AuthUtils {
       this.setJwtToken(token)
       return token
     } catch (error) {
-      console.error('Error requesting JWT token:', error)
+      logService.error('Error requesting JWT token:', 'authUtils', error)
       throw error
     }
   }
@@ -199,9 +201,9 @@ export class AuthUtils {
   static async initializeAuth(userDeviceFingerprint?: string): Promise<void> {
     try {
       await this.requestJwtToken(userDeviceFingerprint)
-      console.log(' 用户行为统计API认证初始化成功')
+      logService.debug(' 用户行为统计API认证初始化成功', 'authUtils')
     } catch (error) {
-      console.error(' 用户行为统计API认证初始化失败:', error)
+      logService.error(' 用户行为统计API认证初始化失败:', 'authUtils', error)
       // 在认证失败的情况下，可以选择禁用某些功能或使用降级方案
     }
   }

@@ -30,6 +30,8 @@ import {
 import { deviceService } from "../../services/deviceService";
 import { useAppStore } from "../../stores/appStore";
 import { useTranslation } from "react-i18next";
+import { logService } from '../../services/logService';
+
 // 定义信息面板组件的props类型
 interface InfoPanelProps {
   device: any;
@@ -169,10 +171,10 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
 
   // 解析分区信息
   const parsePartitionInfo = useCallback((output: string): PartitionInfo[] => {
-    console.log("[FastbootStorageInfoPanel] 开始解析分区信息，原始输出长度:", output.length);
+    logService.debug("[FastbootStorageInfoPanel] 开始解析分区信息，原始输出长度:", 'FastbootStorageInfoPanel', output.length);
     const partitions: PartitionInfo[] = [];
     let lines = output.split('\n');
-    console.log("[FastbootStorageInfoPanel] 分割后的行数:", lines.length);
+    logService.debug("[FastbootStorageInfoPanel] 分割后的行数:", 'FastbootStorageInfoPanel', lines.length);
     
     // 预处理：删除每行中的多余空格和制表符
     lines = lines.map(line => {
@@ -192,14 +194,14 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
     
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      console.log(`[FastbootStorageInfoPanel] 处理第${i}行:`, line);
+      logService.debug(`[FastbootStorageInfoPanel] 处理第${i}行:`, 'FastbootStorageInfoPanel', line);
       
       // 尝试匹配不同格式的分区信息
       // 格式1: "(bootloader) partition-size:countrycode: 100000"
       const match1 = line.match(/\(bootloader\) partition-size:([^:]+):\s+([0-9A-Fa-fx]+)/);
       if (match1) {
         const [, name, size] = match1;
-        console.log(`[FastbootStorageInfoPanel] 找到分区大小: ${name} = ${size}`);
+        logService.debug(`[FastbootStorageInfoPanel] 找到分区大小: ${name} = ${size}`, 'FastbootStorageInfoPanel');
         partitionNames.add(name.trim());
         continue;
       }
@@ -208,7 +210,7 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
       const match2 = line.match(/\(bootloader\) partition-type:([^:]+):\s*(\w+)/);
       if (match2) {
         const [, name, type] = match2;
-        console.log(`[FastbootStorageInfoPanel] 找到分区类型: ${name} = ${type}`);
+        logService.debug(`[FastbootStorageInfoPanel] 找到分区类型: ${name} = ${type}`, 'FastbootStorageInfoPanel');
         partitionNames.add(name.trim());
         continue;
       }
@@ -219,7 +221,7 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
         const [, name, size] = match3;
         // 删除分区名称中的空格
         const cleanName = name.replace(/\s+/g, '');
-        console.log(`[FastbootStorageInfoPanel] 找到带空格的分区大小: ${name} -> ${cleanName} = ${size}`);
+        logService.debug(`[FastbootStorageInfoPanel] 找到带空格的分区大小: ${name} -> ${cleanName} = ${size}`, 'FastbootStorageInfoPanel');
         partitionNames.add(cleanName);
         continue;
       }
@@ -230,13 +232,13 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
         const [, name, type] = match4;
         // 删除分区名称中的空格
         const cleanName = name.replace(/\s+/g, '');
-        console.log(`[FastbootStorageInfoPanel] 找到带空格的分区类型: ${name} -> ${cleanName} = ${type}`);
+        logService.debug(`[FastbootStorageInfoPanel] 找到带空格的分区类型: ${name} -> ${cleanName} = ${type}`, 'FastbootStorageInfoPanel');
         partitionNames.add(cleanName);
         continue;
       }
     }
     
-    console.log("[FastbootStorageInfoPanel] 收集到的分区名称:", Array.from(partitionNames));
+    logService.debug("[FastbootStorageInfoPanel] 收集到的分区名称:", 'FastbootStorageInfoPanel', Array.from(partitionNames));
     
     // 为每个分区创建信息对象
     partitionNames.forEach(name => {
@@ -250,7 +252,7 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
       });
     });
     
-    console.log("[FastbootStorageInfoPanel] 创建的分区信息对象数量:", partitions.length);
+    logService.debug("[FastbootStorageInfoPanel] 创建的分区信息对象数量:", 'FastbootStorageInfoPanel', partitions.length);
     
     // 第二遍扫描，更新分区的大小和类型信息
     for (let i = 0; i < lines.length; i++) {
@@ -264,7 +266,7 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
         const partition = partitions.find(p => p.name === cleanName);
         if (partition) {
           partition.size = formatSize(size);
-          console.log(`[FastbootStorageInfoPanel] 更新分区大小: ${cleanName} = ${partition.size}`);
+          logService.debug(`[FastbootStorageInfoPanel] 更新分区大小: ${cleanName} = ${partition.size}`, 'FastbootStorageInfoPanel');
         }
         continue;
       }
@@ -277,7 +279,7 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
         const partition = partitions.find(p => p.name === cleanName);
         if (partition) {
           partition.type = type;
-          console.log(`[FastbootStorageInfoPanel] 更新分区类型: ${cleanName} = ${type}`);
+          logService.debug(`[FastbootStorageInfoPanel] 更新分区类型: ${cleanName} = ${type}`, 'FastbootStorageInfoPanel');
         }
         continue;
       }
@@ -291,7 +293,7 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
         const partition = partitions.find(p => p.name === cleanName);
         if (partition) {
           partition.size = formatSize(size);
-          console.log(`[FastbootStorageInfoPanel] 更新带空格的分区大小: ${name} -> ${cleanName} = ${partition.size}`);
+          logService.debug(`[FastbootStorageInfoPanel] 更新带空格的分区大小: ${name} -> ${cleanName} = ${partition.size}`, 'FastbootStorageInfoPanel');
         }
         continue;
       }
@@ -305,13 +307,13 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
         const partition = partitions.find(p => p.name === cleanName);
         if (partition) {
           partition.type = type;
-          console.log(`[FastbootStorageInfoPanel] 更新带空格的分区类型: ${name} -> ${cleanName} = ${type}`);
+          logService.debug(`[FastbootStorageInfoPanel] 更新带空格的分区类型: ${name} -> ${cleanName} = ${type}`, 'FastbootStorageInfoPanel');
         }
         continue;
       }
     }
     
-    console.log("[FastbootStorageInfoPanel] 最终解析结果:", partitions);
+    logService.debug("[FastbootStorageInfoPanel] 最终解析结果:", 'FastbootStorageInfoPanel', partitions);
     return partitions;
   }, [getPartitionInfo, formatSize]);
 
@@ -326,16 +328,16 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
     setError(null);
 
     try {
-      console.log("[FastbootStorageInfoPanel] 开始获取分区信息...");
+      logService.debug("[FastbootStorageInfoPanel] 开始获取分区信息...", 'FastbootStorageInfoPanel');
       // 获取分区大小信息
       const sizeResult = await deviceService.getFastbootVariables(device.serial);
-      console.log("[FastbootStorageInfoPanel] 获取分区信息结果:", sizeResult);
+      logService.debug("[FastbootStorageInfoPanel] 获取分区信息结果:", 'FastbootStorageInfoPanel', sizeResult);
       
       if (sizeResult.success) {
-        console.log("[FastbootStorageInfoPanel] 开始解析分区信息...");
-        console.log("[FastbootStorageInfoPanel] 原始输出:", sizeResult.output);
+        logService.debug("[FastbootStorageInfoPanel] 开始解析分区信息...", 'FastbootStorageInfoPanel');
+        logService.debug("[FastbootStorageInfoPanel] 原始输出:", 'FastbootStorageInfoPanel', sizeResult.output);
         const parsedPartitions = parsePartitionInfo(sizeResult.output);
-        console.log("[FastbootStorageInfoPanel] 解析后的分区信息:", parsedPartitions);
+        logService.debug("[FastbootStorageInfoPanel] 解析后的分区信息:", 'FastbootStorageInfoPanel', parsedPartitions);
         
         // 按分类分组
         const categories: Record<string, PartitionInfo[]> = {
@@ -416,14 +418,14 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
           },
         ];
         
-        console.log("[FastbootStorageInfoPanel] 分区分类结果:", categoryArray);
+        logService.debug("[FastbootStorageInfoPanel] 分区分类结果:", 'FastbootStorageInfoPanel', categoryArray);
         setPartitionCategories(categoryArray);
       } else {
-        console.error("[FastbootStorageInfoPanel] 获取分区信息失败:", sizeResult.error);
+        logService.error("[FastbootStorageInfoPanel] 获取分区信息失败:", 'FastbootStorageInfoPanel', sizeResult.error);
         setError("无法获取分区信息: " + (sizeResult.error || "未知错误"));
       }
     } catch (err) {
-      console.error("[FastbootStorageInfoPanel] 获取分区信息异常:", err);
+      logService.error("[FastbootStorageInfoPanel] 获取分区信息异常:", 'FastbootStorageInfoPanel', err);
       setError(t('fastboot_storage.get_info_failed', { error: err instanceof Error ? err.message : t('common.unknown_error') }));
     } finally {
       setLoading(false);
@@ -445,7 +447,7 @@ export const FastbootStorageInfoPanel: React.FC<InfoPanelProps> = ({ device, onC
         message: t('fastboot_storage.copied_to_clipboard', { label }),
       });
     }).catch(err => {
-      console.error("复制失败:", err);
+      logService.error("复制失败:", 'FastbootStorageInfoPanel', err);
       setStatusBarMessage({
         type: "error",
         message: t('fastboot_storage.copy_failed', { label }),

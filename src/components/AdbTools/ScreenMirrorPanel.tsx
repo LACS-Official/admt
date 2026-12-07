@@ -36,6 +36,8 @@ import KeyMappingService, { normalizeKeyName } from "../../services/keyMappingSe
 import KeyMappingStudio from "./KeyMapping/KeyMappingStudio";
 import { DeviceInfo } from "../../types/device";
 import { useTranslation } from "react-i18next";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
     container: {
@@ -419,7 +421,7 @@ const MirrorControlCard: React.FC<MirrorControlCardProps> = ({
                     duration: 3000,
                 });
             } catch (err: any) {
-                console.error("Failed to stop key mapping:", err);
+                logService.error("Failed to stop key mapping:", 'ScreenMirrorPanel', err);
             }
         }
     };
@@ -437,7 +439,7 @@ const MirrorControlCard: React.FC<MirrorControlCardProps> = ({
                         duration: 2500,
                     });
                 } catch (e: any) {
-                    console.error("Failed to hot reload mapping:", e);
+                    logService.error("Failed to hot reload mapping:", 'ScreenMirrorPanel', e);
                     setStatusBarMessage({
                         type: "error",
                         message: t('mirror.mapping_reload_failed', '切换配置后重载失败') + `: ${e?.message || e}`,
@@ -924,7 +926,7 @@ const ScreenMirrorPanel: React.FC<ScreenMirrorPanelProps> = ({ device, onAdbRequ
                 const backendSessions = await ScreenMirrorService.getActiveSessions();
                 if (backendSessions.length > 0) setActiveSessions(backendSessions);
             } catch (err) {
-                console.error("Failed to sync screen mirror sessions:", err);
+                logService.error("Failed to sync screen mirror sessions:", 'ScreenMirrorPanel', err);
             }
         };
         syncSessions();
@@ -962,7 +964,7 @@ const ScreenMirrorPanel: React.FC<ScreenMirrorPanelProps> = ({ device, onAdbRequ
                 lastCheckedDevicesRef.current = deviceSerialsKey;
                 if (mirrorDevice && !supported.find(d => d.serial === mirrorDevice.serial)) selectDevice(null);
             } catch (error) {
-                console.error("Failed to prepare devices for mirroring:", error);
+                logService.error("Failed to prepare devices for mirroring:", 'ScreenMirrorPanel', error);
                 setError(t('mirror.error_preparing'));
             } finally {
                 setLoading(false);
@@ -1030,14 +1032,14 @@ const ScreenMirrorPanel: React.FC<ScreenMirrorPanelProps> = ({ device, onAdbRequ
         try {
             const session = await ScreenMirrorService.startMirror(device.serial, config, (sessionId) => {
                 handleProcessTerminated(sessionId);
-                ScreenMirrorService.stopMirror(device.serial).catch(console.error);
+                ScreenMirrorService.stopMirror(device.serial).catch((err) => logService.error('停止镜像失败', 'ScreenMirrorPanel', String(err)));
                 if (useKeyMappingStore.getState().isRunning) {
-                    useKeyMappingStore.getState().stopMapping().catch(console.error);
+                    useKeyMappingStore.getState().stopMapping().catch((err) => logService.error('停止按键映射失败', 'ScreenMirrorPanel', String(err)));
                 }
             });
             addActiveSession(session);
         } catch (error: any) {
-            console.error("Failed to start screen mirror:", error);
+            logService.error("Failed to start screen mirror:", 'ScreenMirrorPanel', error);
             setError(t('mirror.start_failed', { error: String(error) }));
         } finally {
             setLoading(false);
@@ -1070,7 +1072,7 @@ const ScreenMirrorPanel: React.FC<ScreenMirrorPanelProps> = ({ device, onAdbRequ
             await ScreenMirrorService.stopMirror(session.deviceSerial);
             removeActiveSession(session.id);
         } catch (error: any) {
-            console.error("Failed to stop screen mirror:", error);
+            logService.error("Failed to stop screen mirror:", 'ScreenMirrorPanel', error);
             setError(t('mirror.stop_failed', { error: String(error) }));
         } finally {
             setLoading(false);
@@ -1091,7 +1093,7 @@ const ScreenMirrorPanel: React.FC<ScreenMirrorPanelProps> = ({ device, onAdbRequ
                 duration: 3000,
             });
         } catch (error: any) {
-            console.error("Failed to stop all screen mirrors:", error);
+            logService.error("Failed to stop all screen mirrors:", 'ScreenMirrorPanel', error);
             setError(t('mirror.stop_all_failed', { error: String(error) }));
         } finally {
             setLoading(false);

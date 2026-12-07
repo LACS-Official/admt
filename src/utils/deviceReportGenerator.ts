@@ -2,6 +2,8 @@ import { save } from "@tauri-apps/plugin-dialog";
 import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { openPath } from "@tauri-apps/plugin-opener";
 import { DeviceInfo } from "../types/device";
+import { logService } from '../services/logService';
+
 
 export interface MemoryStorageReportData {
   storage_used?: number | null;
@@ -423,7 +425,7 @@ export async function generateDeviceHtmlReport(
       });
     }
   } catch (error: any) {
-    console.error("Failed to generate report:", error);
+    logService.error("Failed to generate report:", 'deviceReportGenerator', error);
     setStatusBarMessage({
       type: "error",
       message: `生成报告失败: ${error.message || String(error)}`,

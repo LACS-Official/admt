@@ -434,7 +434,7 @@ const DeepFlashPanel: React.FC = () => {
         if (disposed) u();
         else unlisten = u;
       })
-      .catch(() => {});
+      .catch((err) => logService.debug('注册深刷日志监听失败', 'DeepFlashPanel', String(err)));
     return () => {
       disposed = true;
       unlisten?.();

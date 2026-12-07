@@ -9,6 +9,8 @@ import {makeStyles, Text, Card, Button, Dialog, DialogSurface, DialogTitle, Dial
 import {Heart24Regular, Code24Regular, Globe24Regular, Person24Regular, ArrowUpload24Regular, BookOpen24Regular, Chat24Regular, Map24Regular, Open20Regular, CheckmarkCircle20Regular} from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import DonationPanel from "./DonationPanel";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   container: {
@@ -318,7 +320,7 @@ const THANKS_PROJECTS = [
 const openUrl = (url: string) => {
   import('@tauri-apps/plugin-shell').then(({ open }) => {
     open(url).catch((error) => {
-      console.error('Failed to open URL:', error);
+      logService.error('Failed to open URL:', 'AboutPanel', error);
       window.open(url, '_blank');
     });
   }).catch(() => {

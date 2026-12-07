@@ -8,6 +8,8 @@ import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { resourceDir, appDataDir } from '@tauri-apps/api/path';
 import { listen } from '@tauri-apps/api/event';
 import i18n from '../i18n/config';
+import { logService } from '../services/logService';
+
 
 // ==================== 统一配置读取入口 ====================
 // 四套快捷命令配置的加载逻辑原本被逐行复制成 4 份。这里收敛为唯一实现；
@@ -24,8 +26,9 @@ async function readConfigWithFallback<T>(
   fallback: () => T,
 ): Promise<T> {
   const { relativePath, label, verbose } = opts;
-  const log = (...args: unknown[]) => { if (verbose) console.log(...args); };
-  const warn = (...args: unknown[]) => { if (verbose) console.warn(...args); };
+  // verbose 门控的调试输出统一走 logService，不直写 console
+  const log = (...args: unknown[]) => { if (verbose) logService.debug(args.map(String).join(' '), 'configLoader'); };
+  const warn = (...args: unknown[]) => { if (verbose) logService.warn(args.map(String).join(' '), 'configLoader'); };
   try {
     try {
       log(`尝试使用invoke API读取${label}配置文件`);
@@ -66,7 +69,7 @@ async function readConfigWithFallback<T>(
       return JSON.parse(configContent) as T;
     }
   } catch (error) {
-    if (verbose) console.error(`加载${label}命令配置失败:`, error);
+    if (verbose) logService.error(`加载${label}命令配置失败:`, 'configLoader', error);
     log('所有方法都失败，使用硬编码的默认配置');
     return fallback();
   }
@@ -406,19 +409,19 @@ export async function saveAdbCommandsConfig(config: AdbCommandsConfig): Promise<
     
     // 使用新实现的write_json_file命令
     try {
-      console.log('尝试使用write_json_file API保存配置文件');
+      logService.debug('尝试使用write_json_file API保存配置文件', 'configLoader');
       await invoke('write_json_file', { 
         path: 'config/adbCommands.json',
         content: configContent
       });
-      console.log('成功使用write_json_file API保存配置文件');
+      logService.debug('成功使用write_json_file API保存配置文件', 'configLoader');
       return true;
     } catch (error) {
-      console.error('保存ADB命令配置失败:', error);
+      logService.error('保存ADB命令配置失败:', 'configLoader', error);
       return false;
     }
   } catch (error) {
-    console.error('保存ADB命令配置失败:', error);
+    logService.error('保存ADB命令配置失败:', 'configLoader', error);
     return false;
   }
 }
@@ -478,14 +481,14 @@ export async function watchConfigFile(callback: (config: AdbCommandsConfig) => v
   try {
     // 启动后端文件监听
     await invoke('watch_config_file');
-    console.log('已启动配置文件监听');
+    logService.debug('已启动配置文件监听', 'configLoader');
     
     // 添加防抖动机制，避免短时间内多次重新加载配置
     let debounceTimer: NodeJS.Timeout | null = null;
     
     // 监听配置文件变化事件
     const unlisten = await listen('config-file-changed', async () => {
-      console.log('检测到配置文件变化，准备重新加载配置');
+      logService.debug('检测到配置文件变化，准备重新加载配置', 'configLoader');
       
       // 清除之前的防抖动定时器
       if (debounceTimer) {
@@ -495,12 +498,12 @@ export async function watchConfigFile(callback: (config: AdbCommandsConfig) => v
       // 设置新的防抖动定时器，延迟500ms执行
       debounceTimer = setTimeout(async () => {
         try {
-          console.log('正在重新加载配置文件...');
+          logService.debug('正在重新加载配置文件...', 'configLoader');
           const newConfig = await loadAdbCommandsConfig();
-          console.log('配置文件重新加载完成，应用新配置');
+          logService.debug('配置文件重新加载完成，应用新配置', 'configLoader');
           callback(newConfig);
         } catch (error) {
-          console.error('重新加载配置失败:', error);
+          logService.error('重新加载配置失败:', 'configLoader', error);
         }
       }, 500);
     });
@@ -511,10 +514,10 @@ export async function watchConfigFile(callback: (config: AdbCommandsConfig) => v
         clearTimeout(debounceTimer);
       }
       unlisten();
-      console.log('已停止配置文件监听');
+      logService.debug('已停止配置文件监听', 'configLoader');
     };
   } catch (error) {
-    console.error('启动配置文件监听失败:', error);
+    logService.error('启动配置文件监听失败:', 'configLoader', error);
     // 返回一个空的停止函数
     return () => {};
   }
@@ -705,19 +708,19 @@ export async function saveFastbootCommandsConfig(config: AdbCommandsConfig): Pro
     
     // 使用新实现的write_json_file命令
     try {
-      console.log('尝试使用write_json_file API保存Fastboot配置文件');
+      logService.debug('尝试使用write_json_file API保存Fastboot配置文件', 'configLoader');
       await invoke('write_json_file', { 
         path: 'config/FastbootCommands.json',
         content: configContent
       });
-      console.log('成功使用write_json_file API保存Fastboot配置文件');
+      logService.debug('成功使用write_json_file API保存Fastboot配置文件', 'configLoader');
       return true;
     } catch (error) {
-      console.error('保存Fastboot命令配置失败:', error);
+      logService.error('保存Fastboot命令配置失败:', 'configLoader', error);
       return false;
     }
   } catch (error) {
-    console.error('保存Fastboot命令配置失败:', error);
+    logService.error('保存Fastboot命令配置失败:', 'configLoader', error);
     return false;
   }
 }
@@ -731,14 +734,14 @@ export async function watchFastbootConfigFile(callback: (config: AdbCommandsConf
   try {
     // 启动后端文件监听
     await invoke('watch_fastboot_config_file');
-    console.log('已启动Fastboot配置文件监听');
+    logService.debug('已启动Fastboot配置文件监听', 'configLoader');
     
     // 添加防抖动机制，避免短时间内多次重新加载配置
     let debounceTimer: NodeJS.Timeout | null = null;
     
     // 监听配置文件变化事件
     const unlisten = await listen('fastboot-config-file-changed', async () => {
-      console.log('检测到Fastboot配置文件变化，准备重新加载配置');
+      logService.debug('检测到Fastboot配置文件变化，准备重新加载配置', 'configLoader');
       
       // 清除之前的防抖动定时器
       if (debounceTimer) {
@@ -748,12 +751,12 @@ export async function watchFastbootConfigFile(callback: (config: AdbCommandsConf
       // 设置新的防抖动定时器，延迟500ms执行
       debounceTimer = setTimeout(async () => {
         try {
-          console.log('正在重新加载Fastboot配置文件...');
+          logService.debug('正在重新加载Fastboot配置文件...', 'configLoader');
           const newConfig = await loadFastbootCommandsConfig();
-          console.log('Fastboot配置文件重新加载完成，应用新配置');
+          logService.debug('Fastboot配置文件重新加载完成，应用新配置', 'configLoader');
           callback(newConfig);
         } catch (error) {
-          console.error('重新加载Fastboot配置失败:', error);
+          logService.error('重新加载Fastboot配置失败:', 'configLoader', error);
         }
       }, 500);
     });
@@ -764,10 +767,10 @@ export async function watchFastbootConfigFile(callback: (config: AdbCommandsConf
         clearTimeout(debounceTimer);
       }
       unlisten();
-      console.log('已停止Fastboot配置文件监听');
+      logService.debug('已停止Fastboot配置文件监听', 'configLoader');
     };
   } catch (error) {
-    console.error('启动Fastboot配置文件监听失败:', error);
+    logService.error('启动Fastboot配置文件监听失败:', 'configLoader', error);
     // 返回一个空的停止函数
     return () => {};
   }

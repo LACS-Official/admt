@@ -520,7 +520,7 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (error) {
-      console.error("导出日志失败:", error);
+      logService.error("导出日志失败:", 'LogsPanel', error);
     }
   }, [levelFilter, categoryFilter, searchFilter, deviceFilter]);
 
@@ -537,7 +537,7 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
       setIsCopiedAll(true);
       setTimeout(() => setIsCopiedAll(false), 2000);
     } catch (e) {
-      console.error("复制日志失败:", e);
+      logService.error("复制日志失败:", 'LogsPanel', e);
     }
   }, [filteredLogs]);
 
@@ -552,7 +552,7 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
       setCopiedRowId(log.id);
       setTimeout(() => setCopiedRowId(null), 1500);
     } catch (err) {
-      console.error("复制行失败:", err);
+      logService.error("复制行失败:", 'LogsPanel', err);
     }
   }, []);
 

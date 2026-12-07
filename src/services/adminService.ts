@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { confirm } from './confirmService';
+import { logService } from './logService';
+
 
 /**
  * 管理员权限管理服务
@@ -22,7 +24,7 @@ class AdminService {
     try {
       return await invoke<boolean>('is_admin');
     } catch (error) {
-      console.error('检查管理员权限失败:', error);
+      logService.error('检查管理员权限失败:', 'adminService', error);
       return false;
     }
   }
@@ -34,7 +36,7 @@ class AdminService {
     try {
       return await invoke<boolean>('restart_as_admin');
     } catch (error) {
-      console.error('重新启动管理员权限失败:', error);
+      logService.error('重新启动管理员权限失败:', 'adminService', error);
       throw error;
     }
   }
@@ -55,7 +57,7 @@ class AdminService {
         registry_path: config.registry_path || ''
       };
     } catch (error) {
-      console.error('获取自启动配置失败:', error);
+      logService.error('获取自启动配置失败:', 'adminService', error);
       return {
         enabled: false,
         path: '',
@@ -79,7 +81,7 @@ class AdminService {
       }
       return true;
     } catch (error) {
-      console.error('设置自启动失败:', error);
+      logService.error('设置自启动失败:', 'adminService', error);
       return false;
     }
   }
@@ -91,7 +93,7 @@ class AdminService {
     const isAdmin = await this.isAdmin();
 
     if (isAdmin) {
-      console.log('应用已在管理员权限下运行');
+      logService.debug('应用已在管理员权限下运行', 'adminService');
       return;
     }
 
@@ -107,7 +109,7 @@ class AdminService {
       try {
         await this.restartAsAdmin();
       } catch (error) {
-        console.error('请求管理员权限失败:', error);
+        logService.error('请求管理员权限失败:', 'adminService', error);
         throw new Error('无法获取管理员权限，请手动以管理员身份运行应用');
       }
     } else {
@@ -144,7 +146,7 @@ class AdminService {
           : `自启动${enabled ? '启用' : '禁用'}失败，请检查权限设置`
       };
     } catch (error) {
-      console.error('智能设置自启动失败:', error);
+      logService.error('智能设置自启动失败:', 'adminService', error);
       return {
         success: false,
         needs_admin: false,

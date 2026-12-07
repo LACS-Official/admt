@@ -1,5 +1,7 @@
 import { enable, isEnabled, disable } from '@tauri-apps/plugin-autostart';
 import { adminService } from './adminService';
+import { logService } from './logService';
+
 
 /**
  * 自启动服务
@@ -65,7 +67,7 @@ class AutoStartService {
       await enable();
       return true;
     } catch (error) {
-      console.error('启用自启动失败:', error);
+      logService.error('启用自启动失败:', 'autoStartService', error);
       return false;
     }
   }
@@ -79,7 +81,7 @@ class AutoStartService {
       await disable();
       return true;
     } catch (error) {
-      console.error('禁用自启动失败:', error);
+      logService.error('禁用自启动失败:', 'autoStartService', error);
       return false;
     }
   }
@@ -129,7 +131,7 @@ class AutoStartService {
       await enable();
       return true;
     } catch (error) {
-      console.error('修复自启动失败:', error);
+      logService.error('修复自启动失败:', 'autoStartService', error);
       return false;
     }
   }
@@ -179,7 +181,7 @@ class AutoStartService {
           : `自启动${newStatus ? '启用' : '禁用'}失败，请检查权限设置`
       };
     } catch (error) {
-      console.error('智能切换自启动失败:', error);
+      logService.error('智能切换自启动失败:', 'autoStartService', error);
       return {
         success: false,
         needsAdmin: false,

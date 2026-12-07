@@ -2,6 +2,8 @@ import { getVersion } from '@tauri-apps/api/app';
 import { invoke } from '@tauri-apps/api/core';
 import { check } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
+import { logService } from './logService';
+
 
 // API响应数据结构 - 根据实际API返回的结构
 interface VersionResponse {
@@ -71,7 +73,7 @@ export async function checkForUpdates(): Promise<VersionCheckResult> {
     };
     
     // 记录版本检查结果
-    console.log('版本检查完成 (后端比较):', {
+    logService.debug('版本检查完成 (后端比较):', 'versionService', {
       本地版本: result.localVersion,
       远程版本: result.currentVersion,
       需要更新: result.hasUpdate,
@@ -83,7 +85,7 @@ export async function checkForUpdates(): Promise<VersionCheckResult> {
   } catch (error) {
     // 详细的错误日志
     const errorMessage = error instanceof Error ? error.message : '未知错误';
-    console.error('版本检查失败:', {
+    logService.error('版本检查失败:', 'versionService', {
       错误信息: errorMessage,
       错误对象: error,
       时间戳: new Date().toISOString()
@@ -111,11 +113,11 @@ export async function downloadAndInstallUpdate(
 ): Promise<boolean> {
   const update = await check();
   if (!update) {
-    console.log('[更新] 上游未返回可用更新包，回退官网下载');
+    logService.debug('[更新] 上游未返回可用更新包，回退官网下载', 'versionService');
     return false;
   }
 
-  console.log(`[更新] 发现更新包 ${update.version}，开始下载`);
+  logService.debug(`[更新] 发现更新包 ${update.version}，开始下载`, 'versionService');
   let downloaded = 0;
   let total: number | null = null;
 
@@ -139,7 +141,7 @@ export async function downloadAndInstallUpdate(
     }
   });
 
-  console.log('[更新] 下载并安装完成，即将重启应用');
+  logService.debug('[更新] 下载并安装完成，即将重启应用', 'versionService');
   await relaunch();
   return true;
 }

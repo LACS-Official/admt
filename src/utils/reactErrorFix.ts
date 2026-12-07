@@ -4,6 +4,8 @@
  */
 
 import { SecurityConfigManager } from '../config/securityConfig';
+import { logService } from '../services/logService';
+
 
 /**
  * React依赖版本检查器
@@ -75,7 +77,7 @@ export class SecurityInitializationManager {
     }
 
     if (SecurityConfigManager.getInstance().isConfigInitialized()) {
-      console.log(' SecurityConfigManager 已经初始化');
+      logService.debug(' SecurityConfigManager 已经初始化', 'reactErrorFix');
       return Promise.resolve();
     }
 
@@ -93,14 +95,14 @@ export class SecurityInitializationManager {
 
   private static async performInitialization(): Promise<void> {
     try {
-      console.log(' 开始安全配置初始化...');
+      logService.debug(' 开始安全配置初始化...', 'reactErrorFix');
 
       const securityConfig = SecurityConfigManager.getInstance();
       await securityConfig.initialize();
 
-      console.log(' 安全配置初始化完成');
+      logService.debug(' 安全配置初始化完成', 'reactErrorFix');
     } catch (error) {
-      console.error(' 安全配置初始化失败:', error);
+      logService.error(' 安全配置初始化失败:', 'reactErrorFix', error);
       // 如实抛出，由调用方决定如何处理，不做无消费者的假降级
       throw error;
     }
@@ -150,7 +152,7 @@ export class ReactErrorFixer {
 
     try {
       // 1. 检查React版本一致性
-      console.log(' 检查React版本一致性...');
+      logService.debug(' 检查React版本一致性...', 'reactErrorFix');
       const versionCheck = await ReactDependencyChecker.checkReactVersions();
       if (!versionCheck.isConsistent) {
         results.versionCheck = false;
@@ -158,7 +160,7 @@ export class ReactErrorFixer {
       }
 
       // 2. 初始化安全配置
-      console.log(' 初始化安全配置...');
+      logService.debug(' 初始化安全配置...', 'reactErrorFix');
       try {
         await SecurityInitializationManager.safeInitialize();
       } catch (error) {
@@ -169,9 +171,9 @@ export class ReactErrorFixer {
       const success = results.versionCheck && results.securityInit;
 
       if (success) {
-        console.log(' 所有React错误检查通过');
+        logService.debug(' 所有React错误检查通过', 'reactErrorFix');
       } else {
-        console.warn(' 发现React错误问题:', issues);
+        logService.warn(' 发现React错误问题:', 'reactErrorFix', issues);
       }
 
       return { success, results, issues };
@@ -192,15 +194,15 @@ export class ReactErrorFixer {
    * 自动修复已知问题
    */
   static async autoFix(): Promise<void> {
-    console.log(' 开始自动修复React错误...');
+    logService.debug(' 开始自动修复React错误...', 'reactErrorFix');
 
     try {
       // 确保安全配置初始化
       await SecurityInitializationManager.safeInitialize();
 
-      console.log(' 自动修复完成');
+      logService.debug(' 自动修复完成', 'reactErrorFix');
     } catch (error) {
-      console.error(' 自动修复失败:', error);
+      logService.error(' 自动修复失败:', 'reactErrorFix', error);
       throw error;
     }
   }

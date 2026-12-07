@@ -262,19 +262,19 @@ export const DownloadManagerPanel: React.FC<DownloadManagerPanelProps> = ({ onBa
       // 监听下载进度事件
       const unlisten = await listen('download-progress', (event: any) => {
         const progressData = event.payload;
-        console.log(' 收到下载进度更新:', progressData);
+        logService.debug(' 收到下载进度更新:', 'DownloadManagerPanel', progressData);
 
         // 重新加载任务列表以获取最新进度
         const updatedTasks = onlineResourcesService.getAllDownloadTasks();
         setTasks(updatedTasks);
       });
 
-      console.log(' 下载进度监听器设置成功');
+      logService.debug(' 下载进度监听器设置成功', 'DownloadManagerPanel');
 
       // 返回清理函数
       return unlisten;
     } catch (error) {
-      console.error(' 设置下载进度监听器失败:', error);
+      logService.error(' 设置下载进度监听器失败:', 'DownloadManagerPanel', error);
       return () => { }; // 返回空的清理函数
     }
   };
@@ -454,7 +454,7 @@ export const DownloadManagerPanel: React.FC<DownloadManagerPanelProps> = ({ onBa
 
                 await invoke('open_folder', { path: targetDir });
               } catch (error) {
-                console.error(' 打开下载目录失败:', error);
+                logService.error(' 打开下载目录失败:', 'DownloadManagerPanel', error);
               }
             }
           }}
@@ -536,7 +536,7 @@ const TaskRow: React.FC<TaskRowProps> = ({ task, styles }) => {
       if (task.status === 'completed' && task.filePath) {
         const { invoke } = await import('@tauri-apps/api/core');
         await invoke('delete_file', { path: task.filePath });
-        console.log(' 已删除文件:', task.filePath);
+        logService.debug(' 已删除文件:', 'DownloadManagerPanel', task.filePath);
       }
 
       // 从下载管理器中移除任务

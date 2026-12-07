@@ -7,6 +7,7 @@ import {
 } from '../../services/versionService';
 import { useAppStore } from "../../stores/appStore";
 import { getChangelogByVersion, type ChangelogEntry } from "../../services/changelogService";
+import { logService } from "../../services/logService";
 import { ChangelogSections } from "./ChangelogDialog";
 import { getVersion } from '@tauri-apps/api/app';
 import {
@@ -96,7 +97,7 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
   const openUrl = (url: string) => {
     import('@tauri-apps/plugin-shell').then(({ open }) => {
       open(url).catch((error) => {
-        console.error('Failed to open URL:', error);
+        logService.error('Failed to open URL:', 'VersionChecker', error);
         // 如果 Tauri shell 插件不可用，使用 window.open
         window.open(url, '_blank');
       });
@@ -216,7 +217,7 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
       // 上游无更新包（latest.json 未产出）：提示后允许转官网
       setDownloadError('应用内更新包暂不可用，可前往官网下载');
     } catch (error) {
-      console.warn('应用内更新失败:', error);
+      logService.warn('应用内更新失败:', 'VersionChecker', error);
       setDownloadError(
         error instanceof Error ? error.message : '下载安装失败，请重试或前往官网下载',
       );

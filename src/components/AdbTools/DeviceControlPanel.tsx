@@ -14,6 +14,8 @@ import { useDeviceService } from "../../services/deviceService";
 import { confirm } from "../../services/confirmService";
 import { useAppStore } from "../../stores/appStore";
 import { controlService } from "../../services/controlService";
+import { logService } from '../../services/logService';
+
 
 const useStyles = makeStyles({
   container: {
@@ -500,7 +502,7 @@ export const DeviceControlPanel: React.FC<DeviceControlPanelProps> = ({
         });
       }
     } catch (e) {
-      console.error("加载设置失败:", e);
+      logService.error("加载设置失败:", 'DeviceControlPanel', e);
     }
   }, [isDeviceAvailable, device, deviceService]);
 
@@ -531,7 +533,9 @@ export const DeviceControlPanel: React.FC<DeviceControlPanelProps> = ({
     setExecutingCmd(cmdId);
     try {
       const res = await controlService.executeCommand(device.serial, finalId);
-      if (res.success) {
+      if (res.skipped) {
+        setStatusBarMessage({ type: "info", message: `无需执行: ${desc}` });
+      } else if (res.success) {
         setStatusBarMessage({ type: "success", message: `已触发: ${desc}` });
       } else {
         setStatusBarMessage({ type: "error", message: res.error || "执行失败" });

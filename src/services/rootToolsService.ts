@@ -6,6 +6,8 @@ import { appDataDir, join } from "@tauri-apps/api/path";
 import { writeFile, mkdir, stat } from "@tauri-apps/plugin-fs";
 import { PatchEngineType } from "./oneClickRootService";
 import { useAppStore } from "../stores/appStore";
+import { logService } from './logService';
+
 
 export interface ToolVersionInfo {
   id: string;
@@ -412,7 +414,7 @@ class RootToolsService {
         return fetchedList;
       }
     } catch (e) {
-      console.warn(`[RootTools] 获取 ${engineType} 在线最新版本失败，使用内置版本:`, e);
+      logService.warn(`[RootTools] 获取 ${engineType} 在线最新版本失败，使用内置版本:`, 'rootToolsService', e);
     }
 
     // 降级回内置版本列表
@@ -447,7 +449,7 @@ class RootToolsService {
         });
       }
     } catch (err) {
-      console.warn("[RootTools] Magisk 官方稳定清单拉取失败:", err);
+      logService.warn("[RootTools] Magisk 官方稳定清单拉取失败:", 'rootToolsService', err);
     }
 
     // 2. 尝试从 GitHub Releases 获取历史与最新列表
@@ -459,7 +461,7 @@ class RootToolsService {
         }
       }
     } catch (err) {
-      console.warn("[RootTools] Magisk GitHub Releases 拉取失败:", err);
+      logService.warn("[RootTools] Magisk GitHub Releases 拉取失败:", 'rootToolsService', err);
     }
 
     return results;
@@ -668,7 +670,7 @@ class RootToolsService {
         };
       } catch (backendErr: any) {
         if (unlistenProgress) unlistenProgress();
-        console.warn("[RootTools] invoke('download_file') 失败，尝试备用下载:", backendErr);
+        logService.warn("[RootTools] invoke('download_file') 失败，尝试备用下载:", 'rootToolsService', backendErr);
 
         // 备用方式 1：改用另一条后端下载命令真实落盘。
         // download_apk 真实签名：url / file_name / is_direct（JS 侧为 camelCase 的 url/fileName/isDirect）。
@@ -687,10 +689,7 @@ class RootToolsService {
           }
           return this.finishDownloadSuccess(tool, taskId, backendPath, onProgress);
         } catch (apkErr: any) {
-          console.warn(
-            "[RootTools] download_apk 备用失败，回退到 plugin-fs 落盘:",
-            apkErr?.message || apkErr
-          );
+          logService.warn("[RootTools] download_apk 备用失败，回退到 plugin-fs 落盘:", 'rootToolsService', apkErr?.message || apkErr);
         }
 
         // 备用方式 2：经 Tauri HTTP 插件拉取字节，用 plugin-fs 写入 appDataDir 持久化目录。
@@ -777,7 +776,7 @@ export async function fetchLatestRootToolVersions(): Promise<
       } else {
         const msg = r.reason instanceof Error ? r.reason.message : String(r.reason);
         errors.push(`${engine}: ${msg}`);
-        console.warn(`[RootTools] 拉取在线版本失败 (${engine}):`, msg);
+        logService.warn(`[RootTools] 拉取在线版本失败 (${engine}):`, 'rootToolsService', msg);
       }
     }
 

@@ -6,7 +6,7 @@ export class ControlService {
   /**
    * 执行配置中的命令
    */
-  async executeCommand(serial: string, commandId: string): Promise<{ success: boolean; error?: string }> {
+  async executeCommand(serial: string, commandId: string): Promise<{ success: boolean; skipped?: boolean; error?: string }> {
     const { adbCommands } = useConfigStore.getState();
     
     if (!adbCommands) {
@@ -27,9 +27,11 @@ export class ControlService {
       return { success: false, error: `Command not found: ${commandId}` };
     }
 
-    // 如果命令为空（如分区 ID 或滚动锚点），返回成功但提示不可执行
+    // 空命令（分区 ID / 滚动锚点等占位条目）没有可执行动作，返回显式 skipped，
+    // 避免伪装成 success:true 让用户误以为命令已执行。
     if (!foundCommand.command || foundCommand.command.trim().length === 0) {
-      return { success: true }; 
+      await logService.debug(`空命令占位条目，无需执行: ${commandId}`, 'ControlService', { serial });
+      return { success: true, skipped: true };
     }
 
     try {

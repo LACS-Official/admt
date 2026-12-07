@@ -8,6 +8,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { usePrivacyConsentStore } from '../stores/privacyConsentStore';
 import { SecurityConfigManager } from '../config/securityConfig';
 import { tauriHttpService } from './tauriHttpService';
+import { logService } from './logService';
+
 
 // 设备连接数据接口
 interface DeviceConnectionData {
@@ -70,15 +72,15 @@ export class DeviceConnectionTrackingService {
     }
 
     try {
-      console.log(' 初始化设备连接追踪服务...');
+      logService.debug(' 初始化设备连接追踪服务...', 'deviceConnectionTrackingService');
       
       // 生成设备指纹
       await this.generateDeviceFingerprint();
       
       this.isInitialized = true;
-      console.log(' 设备连接追踪服务初始化完成');
+      logService.debug(' 设备连接追踪服务初始化完成', 'deviceConnectionTrackingService');
     } catch (error) {
-      console.error(' 设备连接追踪服务初始化失败:', error);
+      logService.error(' 设备连接追踪服务初始化失败:', 'deviceConnectionTrackingService', error);
       throw error;
     }
   }
@@ -95,23 +97,23 @@ export class DeviceConnectionTrackingService {
 
       // 检查用户是否同意隐私政策
       if (!this.canCollectData()) {
-        console.log(' 用户未同意数据收集，跳过设备连接记录');
+        logService.debug(' 用户未同意数据收集，跳过设备连接记录', 'deviceConnectionTrackingService');
         return;
       }
 
       // 检查该设备是否已在此会话中成功上报
       if (this.reportedSerials.has(connectionData.deviceSerial)) {
-        console.log(` 设备 ${connectionData.deviceSerial} 已在此会话中成功上报，跳过重复访问`);
+        logService.debug(` 设备 ${connectionData.deviceSerial} 已在此会话中成功上报，跳过重复访问`, 'deviceConnectionTrackingService');
         return;
       }
 
       // 检查频率限制 (IP级别/整体频率)
       if (!this.checkRateLimit()) {
-        console.log('⏰ 频率限制：距离上次请求不足10秒，跳过本次设备统计');
+        logService.debug('⏰ 频率限制：距离上次请求不足10秒，跳过本次设备统计', 'deviceConnectionTrackingService');
         return;
       }
 
-      console.log(' 开始记录设备连接...', connectionData.deviceSerial);
+      logService.debug(' 开始记录设备连接...', 'deviceConnectionTrackingService', connectionData.deviceSerial);
 
       // 获取安全配置
       const securityConfig = SecurityConfigManager.getInstance();
@@ -131,13 +133,13 @@ export class DeviceConnectionTrackingService {
       if (success) {
         this.lastRequestTime = Date.now();
         this.reportedSerials.add(connectionData.deviceSerial); // 标记为已成功上报
-        console.log(' 设备连接记录发送成功');
+        logService.debug(' 设备连接记录发送成功', 'deviceConnectionTrackingService');
       } else {
-        console.warn(' 设备连接记录发送失败，但不影响应用正常使用');
+        logService.warn(' 设备连接记录发送失败，但不影响应用正常使用', 'deviceConnectionTrackingService');
       }
 
     } catch (error) {
-      console.error(' 记录设备连接失败:', error);
+      logService.error(' 记录设备连接失败:', 'deviceConnectionTrackingService', error);
       // 不抛出错误，避免影响应用正常功能
     }
   }
@@ -157,7 +159,7 @@ export class DeviceConnectionTrackingService {
     // 检查是否允许收集设备数据
     const canCollectDevice = privacyStore.canCollectDeviceData();
 
-    console.log(' 设备连接数据收集权限检查:', {
+    logService.debug(' 设备连接数据收集权限检查:', 'deviceConnectionTrackingService', {
       hasConsent,
       canCollectDevice,
       canCollect: hasConsent && canCollectDevice
@@ -173,7 +175,7 @@ export class DeviceConnectionTrackingService {
     const now = Date.now();
     const timeSinceLastRequest = now - this.lastRequestTime;
     
-    console.log('⏰ 频率限制检查:', {
+    logService.debug('⏰ 频率限制检查:', 'deviceConnectionTrackingService', {
       timeSinceLastRequest,
       rateLimit: this.RATE_LIMIT_INTERVAL,
       canSend: timeSinceLastRequest >= this.RATE_LIMIT_INTERVAL
@@ -193,7 +195,7 @@ export class DeviceConnectionTrackingService {
       const isDev = import.meta.env.DEV;
       const environment = isDev ? 'development' : 'production';
       
-      console.log(` [设备连接统计] 环境: ${environment}, 请求: POST ${endpoint}`);
+      logService.debug(` [设备连接统计] 环境: ${environment}, 请求: POST ${endpoint}`, 'deviceConnectionTrackingService');
 
       // 根据API文档，只发送必需的字段（含运行系统维度）
       const apiData = {
@@ -203,8 +205,8 @@ export class DeviceConnectionTrackingService {
         osPlatform: data.osPlatform
       };
 
-      console.log(' 发送设备连接数据到端点:', endpoint);
-      console.log(' 连接数据:', {
+      logService.debug(' 发送设备连接数据到端点:', 'deviceConnectionTrackingService', endpoint);
+      logService.debug(' 连接数据:', 'deviceConnectionTrackingService', {
         deviceSerial: apiData.deviceSerial,
         softwareId: apiData.softwareId,
         userDeviceFingerprint: apiData.userDeviceFingerprint.substring(0, 8) + '...'
@@ -231,17 +233,17 @@ export class DeviceConnectionTrackingService {
       if (!response.success) {
         if (response.error?.includes('429')) {
           // 处理频率限制错误
-          console.warn(`⏰ 服务器频率限制，建议等待10秒后重试`);
+          logService.warn(`⏰ 服务器频率限制，建议等待10秒后重试`, 'deviceConnectionTrackingService');
         }
         throw new Error(response.error || '服务器返回错误');
       }
 
-      console.log(` [设备连接统计] 请求成功`);
-      console.log(' 设备连接数据发送成功:', response.data?.message || '成功');
+      logService.debug(` [设备连接统计] 请求成功`, 'deviceConnectionTrackingService');
+      logService.debug(' 设备连接数据发送成功:', 'deviceConnectionTrackingService', response.data?.message || '成功');
       return true;
 
     } catch (error) {
-      console.error(' 发送设备连接数据失败:', error);
+      logService.error(' 发送设备连接数据失败:', 'deviceConnectionTrackingService', error);
       return false;
     }
   }
@@ -256,13 +258,13 @@ export class DeviceConnectionTrackingService {
       this.deviceFingerprint = fingerprint.fingerprint;
       this.osPlatform = fingerprint.os || null;
 
-      console.log(' 设备指纹生成成功:', this.deviceFingerprint.substring(0, 8) + '...');
+      logService.debug(' 设备指纹生成成功:', 'deviceConnectionTrackingService', this.deviceFingerprint.substring(0, 8) + '...');
     } catch (error) {
-      console.error(' 生成设备指纹失败:', error);
+      logService.error(' 生成设备指纹失败:', 'deviceConnectionTrackingService', error);
       // 使用备用方案生成简单指纹
       this.deviceFingerprint = this.generateFallbackFingerprint();
       this.osPlatform = (navigator as any).userAgentData?.platform || navigator.platform || null;
-      console.log(' 使用备用设备指纹:', this.deviceFingerprint.substring(0, 8) + '...');
+      logService.debug(' 使用备用设备指纹:', 'deviceConnectionTrackingService', this.deviceFingerprint.substring(0, 8) + '...');
     }
   }
 
@@ -310,7 +312,7 @@ export class DeviceConnectionTrackingService {
    */
   public resetRateLimit(): void {
     this.lastRequestTime = 0;
-    console.log(' 频率限制已重置');
+    logService.debug(' 频率限制已重置', 'deviceConnectionTrackingService');
   }
 }
 

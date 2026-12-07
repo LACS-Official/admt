@@ -338,7 +338,7 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
       // 如果没有检测到乱码，直接返回原文本
       return text;
     } catch (error) {
-      console.warn('Failed to decode Chinese text:', error);
+      logService.warn('Failed to decode Chinese text:', 'BatchExecutorDialog', error);
       return text;
     }
   };
@@ -360,7 +360,7 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
         baseDir: BaseDirectory.AppData,
         append: true,
       }).catch(error => {
-        console.error('Failed to write to log file:', error);
+        logService.error('Failed to write to log file:', 'BatchExecutorDialog', error);
       });
     }
   }, []);
@@ -395,7 +395,7 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
         try {
           await mkdir('logs', { baseDir: BaseDirectory.AppData, recursive: true });
         } catch (e) {
-          console.error('Failed to create logs directory:', e);
+          logService.error('Failed to create logs directory:', 'BatchExecutorDialog', e);
         }
 
         // 显示将要执行的命令
@@ -409,7 +409,7 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
         try {
           await writeTextFile(logFileName.current, initialOutput, { baseDir: BaseDirectory.AppData });
         } catch (e) {
-          console.error('Failed to write initial log:', e);
+          logService.error('Failed to write initial log:', 'BatchExecutorDialog', e);
         }
 
         // 如果是刷机相关的批处理文件，添加提示信息
@@ -433,7 +433,7 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
           });
           unlistenRef.current = unlisten;
         } catch (e) {
-          console.warn('Failed to setup real-time output listener:', e);
+          logService.warn('Failed to setup real-time output listener:', 'BatchExecutorDialog', e);
         }
         
         // 调用后端命令执行批处理文件（支持实时流输出）
@@ -442,7 +442,7 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
           workingDirectory
         }).catch(async (error) => {
           // 如果流式命令不存在，回退到原始命令
-          console.warn('Stream command not available, falling back to regular execution');
+          logService.warn('Stream command not available, falling back to regular execution', 'BatchExecutorDialog');
           return await invoke<CommandResult>('execute_batch_file', {
             batchFileName,
             workingDirectory
@@ -477,7 +477,7 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
         const errorOutput = `\n${'='.repeat(80)}\n${t('batch_executor.exec_error', { error: error.message || error })}\n`;
         appendOutput(errorOutput, 'error');
         await logService.error(`批处理脚本执行异常: ${batchFileName}`, '脚本执行服务', { error: String(error) });
-        console.error('批处理文件执行失败:', error);
+        logService.error('批处理文件执行失败:', 'BatchExecutorDialog', error);
       } finally {
         setIsRunning(false);
         // 清理监听器

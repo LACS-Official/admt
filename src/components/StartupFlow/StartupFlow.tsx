@@ -3,6 +3,8 @@ import { useAppStyles } from "../../styles/appStyles";
 import PrivacyConsentDialog from "../StartupFlow/PrivacyConsentDialog";
 import StartupTransition from "./StartupTransition";
 import VersionChecker from "../Common/VersionChecker";
+import { logService } from '../../services/logService';
+
 
 interface StartupFlowProps {
   currentPhase: string;
@@ -52,18 +54,18 @@ export const StartupFlow = ({
           autoCheck={true}
           onUpdateFound={(result) => {
             // 检测到有更新，不调用onStartupFlowComplete，让用户停留在更新弹窗
-            console.log('检测到有更新，显示更新弹窗，不允许进入主页面');
+            logService.debug('检测到有更新，显示更新弹窗，不允许进入主页面', 'StartupFlow');
             // 确保不会进入主页面 - 不调用任何完成回调
             // 用户必须处理更新后才能继续
           }}
           onNoUpdate={(currentVersion) => {
             // 只有在没有更新时才允许进入主页面
-            console.log('没有检测到更新，允许进入主页面');
+            logService.debug('没有检测到更新，允许进入主页面', 'StartupFlow');
             onStartupFlowComplete({ needsUpdate: false, currentVersion });
           }}
           onError={(error) => {
             // 版本检查出错，也不允许进入主页面
-            console.log('版本检查出错，不允许进入主页面');
+            logService.debug('版本检查出错，不允许进入主页面', 'StartupFlow');
             // 不调用onStartupFlowError，阻止用户进入主页面
           }}
         />

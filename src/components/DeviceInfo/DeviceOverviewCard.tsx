@@ -38,6 +38,8 @@ import { useAppStore } from "../../stores/appStore";
 
 import { DeviceInfoItem } from "./DeviceInfoItem";
 import { generateDeviceHtmlReport } from "../../utils/deviceReportGenerator";
+import { logService } from '../../services/logService';
+
 
 // 定义信息面板组件的props类型
 interface InfoPanelProps {
@@ -577,7 +579,7 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
       const info = await deviceService.getDeviceMemoryStorageInfo(device.serial);
       setMemoryStorageInfo(info);
     } catch (error) {
-      console.error("Failed to fetch memory/storage info:", error);
+      logService.error("Failed to fetch memory/storage info:", 'DeviceOverviewCard', error);
       setMemoryStorageInfo(null);
     } finally {
       setIsLoadingMemoryStorage(false);
@@ -1066,7 +1068,7 @@ const BasicInfoPanel: React.FC<InfoPanelProps> = ({ device, onCopyValue, styles 
             useDeviceStore.getState().updateDevice(device.serial, { boardSerialNumber: number });
           }
         } catch (error) {
-          console.error("Failed to fetch board serial number:", error);
+          logService.error("Failed to fetch board serial number:", 'DeviceOverviewCard', error);
         }
       }
     };
@@ -1563,7 +1565,7 @@ const FastbootPartitionInfoPanel: React.FC<InfoPanelProps> = ({ device, onCopyVa
           }
         }
       } catch (error) {
-        console.error('获取分区信息失败:', error);
+        logService.error('获取分区信息失败:', 'DeviceOverviewCard', error);
       } finally {
         setIsLoading(false);
       }
@@ -1585,10 +1587,10 @@ const FastbootPartitionInfoPanel: React.FC<InfoPanelProps> = ({ device, onCopyVa
         // 可以添加成功提示
       } else {
         // 可以添加失败提示
-        console.error('切换分区失败:', result.error);
+        logService.error('切换分区失败:', 'DeviceOverviewCard', result.error);
       }
     } catch (error) {
-      console.error('切换分区失败:', error);
+      logService.error('切换分区失败:', 'DeviceOverviewCard', error);
       // 可以添加错误提示
     } finally {
       setIsSwitching(false);

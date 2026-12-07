@@ -38,6 +38,8 @@ import {
 import {rootToolsService, ToolVersionInfo} from "../../services/rootToolsService";
 import { deviceService } from "../../services/deviceService";
 import { verifySecurityAction } from "../Common/SecurityVerificationDialog";
+import { logService } from '../../services/logService';
+
 
 function msgOf(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -519,7 +521,7 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
         (state) => setWorkflowState(state)
       );
     } catch (e) {
-      console.error(e);
+      logService.error(e, 'OneClickRootPanel');
     } finally {
       setIsExecuting(false);
       setPersisted(null);
@@ -631,7 +633,7 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
         }
       );
     } catch (e: any) {
-      console.error(e);
+      logService.error(e, 'OneClickRootPanel');
     } finally {
       setIsExecuting(false);
     }

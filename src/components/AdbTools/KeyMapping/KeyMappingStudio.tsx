@@ -61,6 +61,8 @@ import KeyMappingService, { normalizeKeyName } from "../../../services/keyMappin
 import ScreenMirrorService from "../../../services/screenMirrorService";
 import { DEFAULT_SCREEN_MIRROR_CONFIG } from "../../../types/screenMirror";
 import { useTranslation } from "react-i18next";
+import { logService } from '../../../services/logService';
+
 
 const useStyles = makeStyles({
   container: {
@@ -439,7 +441,7 @@ export const KeyMappingStudio: React.FC<KeyMappingStudioProps> = ({ device: prop
         setScreenImage(dataUrl);
       }
     } catch (err) {
-      console.warn("Capture screen frame warning:", err);
+      logService.warn("Capture screen frame warning:", 'KeyMappingStudio', err);
     } finally {
       isFetchingFrameRef.current = false;
       setIsCapturing(false);

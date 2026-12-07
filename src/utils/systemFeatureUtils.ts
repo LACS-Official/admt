@@ -5,6 +5,8 @@
 
 import { systemTrayService } from '../services/systemTrayService';
 import { autoStartService } from '../services/autoStartService';
+import { logService } from '../services/logService';
+
 
 export interface SystemFeatureError {
   type: 'permission' | 'unsupported' | 'config' | 'unknown';
@@ -285,7 +287,7 @@ export class SystemFeatureRecovery {
    */
   static async repairSystemTray(): Promise<SystemFeatureResult> {
     try {
-      console.log(' 正在修复系统托盘...');
+      logService.debug(' 正在修复系统托盘...', 'systemFeatureUtils');
       
       // 先清理现有状态
       await systemTrayService().cleanup();
@@ -321,7 +323,7 @@ export class SystemFeatureRecovery {
    */
   static async repairAutoStart(): Promise<SystemFeatureResult> {
     try {
-      console.log(' 正在修复开机自启动...');
+      logService.debug(' 正在修复开机自启动...', 'systemFeatureUtils');
       
       const success = await autoStartService.repairAutoStart();
       

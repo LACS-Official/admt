@@ -234,7 +234,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
       const status = await onlineResourcesService.checkSoftwareDownloaded(currentData);
       setDownloadStatus(status);
     } catch (error) {
-      console.error('检查下载状态失败:', error);
+      logService.error('检查下载状态失败:', 'ResourceDetailModalSimple', error);
     }
   };
 
@@ -330,7 +330,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
       setDownloadError(null);
       try {
         const taskId = await onDownload(currentData);
-        console.log(' 下载任务已启动:', taskId);
+        logService.debug(' 下载任务已启动:', 'ResourceDetailModalSimple', taskId);
 
         setTimeout(() => {
           checkDownloadStatus();
@@ -405,7 +405,7 @@ export const ResourceDetailModal: React.FC<ResourceDetailModalProps> = ({
         message: "链接已复制到剪贴板！正在尝试打开浏览器，若未成功打开请手动粘贴访问。"
       });
     }).catch((err) => {
-      console.error("复制到剪贴板失败:", err);
+      logService.error("复制到剪贴板失败:", 'ResourceDetailModalSimple', err);
     });
     openUrl(url);
   };

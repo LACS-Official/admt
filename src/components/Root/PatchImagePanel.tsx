@@ -225,7 +225,7 @@ const PatchImagePanel: React.FC<PatchImagePanelProps> = ({ device }) => {
         superKey: patchType === "APatch" ? superKey : null,
       }) as { success: boolean, output: string, error?: string, outputPath?: string };
 
-      console.log("Patch Result:", result);
+      logService.debug("Patch Result:", 'PatchImagePanel', result);
 
       if (result.success && result.outputPath) {
         setPatchedPath(result.outputPath);
@@ -234,10 +234,10 @@ const PatchImagePanel: React.FC<PatchImagePanelProps> = ({ device }) => {
       } else {
         const errMsg = result.error || result.output || t('root.patch_local_error');
         setStatusText(t('root.patch_failed', { error: errMsg }));
-        console.error("Patch logically failed:", result);
+        logService.error("Patch logically failed:", 'PatchImagePanel', result);
       }
     } catch (error: unknown) {
-      console.error("Full Patch Exception:", error);
+      logService.error("Full Patch Exception:", 'PatchImagePanel', error);
       const errorMsg = extractErrorMessage(error);
       logService.logError("本地镜像修补失败", "PatchImagePanel", {
         patchType,
@@ -303,7 +303,7 @@ const PatchImagePanel: React.FC<PatchImagePanelProps> = ({ device }) => {
       const path = await invoke("get_resource_path", { path: "tools/adb/windows" });
       await invoke("open_folder", { path });
     } catch (error) {
-      console.error("Open dir error:", error);
+      logService.error("Open dir error:", 'PatchImagePanel', error);
     }
   };
 

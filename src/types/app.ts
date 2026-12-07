@@ -46,6 +46,8 @@ export interface AppConfig {
   autoScreenMirror: boolean;
   overviewAutoRefresh?: boolean;
   overviewRefreshInterval?: number;
+  /** 未连接设备时是否用演示数据填充主页卡片；默认关闭，显示空态引导 */
+  demoModeEnabled?: boolean;
   ai: AIConfig;
   mcpServer?: {
     enabled: boolean;
