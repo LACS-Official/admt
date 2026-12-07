@@ -427,7 +427,7 @@
     "no_device_desc": "请检查设备是否正常连接，对应驱动是否安装",
     "select_device_label": "当前设备: ",
     "no_device_connected": "无设备连接",
-    "ai_assistant": "AI 助手",
+    "ai_assistant": "AI 智能助手",
     "command_line": "命令行",
     "logs": "日志",
     "device_offline_title": "设备离线",

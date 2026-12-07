@@ -156,7 +156,7 @@ const useStyles = makeStyles({
     width: "42px",
     minWidth: "42px",
     maxWidth: "42px",
-    height: "36px",
+    height: "44px",
     padding: "0",
     justifyContent: "center",
   },
@@ -169,7 +169,7 @@ const useStyles = makeStyles({
     width: "42px",
     minWidth: "42px",
     maxWidth: "42px",
-    height: "32px",
+    height: "40px",
     padding: "0",
     justifyContent: "center",
   },
@@ -695,7 +695,7 @@ const useStyles = makeStyles({
   },
   aiActionButton: {
     width: "100%",
-    height: "36px",
+    height: "44px",
     fontSize: "12.5px",
     fontWeight: "600",
     borderRadius: "var(--admt-radius-control)",
@@ -731,7 +731,7 @@ const useStyles = makeStyles({
   },
   actionButton: {
     flex: 1,
-    height: "32px",
+    height: "40px",
     fontSize: "12px",
     fontWeight: "500",
     borderRadius: "var(--admt-radius-control)",
@@ -1430,7 +1430,7 @@ const MainContent: React.FC = () => {
           </Tooltip>
 
           {/* AI 助手按钮 */}
-          <Tooltip content={t("main.ai_assistant", "AI 助手")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">
+          <Tooltip content={t("main.ai_assistant", "AI 智能助手")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">
             <div
               className={mergeClasses(
                 styles.aiActionButton,
@@ -1438,11 +1438,11 @@ const MainContent: React.FC = () => {
                 currentView === "ai-chat" && styles.aiActionButtonSelected
               )}
               onClick={() => setCurrentView("ai-chat")}
-              title={isSidebarCollapsed ? undefined : t("main.ai_assistant", "AI 助手")}
+              title={isSidebarCollapsed ? undefined : t("main.ai_assistant", "AI 智能助手")}
               id="tour-ai-button"
             >
               <Bot24Regular style={{ color: currentView === "ai-chat" ? "var(--colorBrandForeground1)" : undefined }} />
-              {!isSidebarCollapsed && <Text>{t("main.ai_assistant", "AI 助手")}</Text>}
+              {!isSidebarCollapsed && <Text>{t("main.ai_assistant", "AI 智能助手")}</Text>}
             </div>
           </Tooltip>
 

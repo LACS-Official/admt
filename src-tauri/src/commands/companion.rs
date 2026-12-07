@@ -111,8 +111,12 @@ fn position_bottom_right(window: &tauri::WebviewWindow) -> tauri::Result<()> {
 }
 
 /// 显示 / 隐藏「设备互联中心」悬浮窗（固定到屏幕右下角）
+///
+/// 注意（Tauri 已知问题）：Windows 上在同步命令里 `WebviewWindowBuilder::build()`
+/// 会死锁主事件循环（Webview2 限制，见 wry#583），必须用 async 命令
+/// 并把建窗放到独立线程执行。
 #[tauri::command]
-pub fn toggle_companion_window(app: AppHandle) -> Result<bool, String> {
+pub async fn toggle_companion_window(app: AppHandle) -> Result<bool, String> {
     if let Some(window) = app.get_webview_window(WINDOW_LABEL) {
         if window.is_visible().unwrap_or(false) {
             window.hide().map_err(|e| e.to_string())?;
@@ -124,8 +128,20 @@ pub fn toggle_companion_window(app: AppHandle) -> Result<bool, String> {
         return Ok(true);
     }
 
+    // 建窗必须离开主线程，否则死锁（见函数文档注释）
+    let (tx, rx) = std::sync::mpsc::channel::<Result<(), String>>();
+    std::thread::spawn(move || {
+        let result = create_companion_window(&app);
+        let _ = tx.send(result);
+    });
+    rx.recv()
+        .map_err(|_| "创建互联窗口失败：建窗线程已退出".to_string())??;
+    Ok(true)
+}
+
+fn create_companion_window(app: &AppHandle) -> Result<(), String> {
     let window = tauri::webview::WebviewWindowBuilder::new(
-        &app,
+        app,
         WINDOW_LABEL,
         WebviewUrl::App("index.html".into()),
     )
@@ -145,5 +161,5 @@ pub fn toggle_companion_window(app: AppHandle) -> Result<bool, String> {
     position_bottom_right(&window).map_err(|e| e.to_string())?;
     window.show().map_err(|e| e.to_string())?;
     window.set_focus().map_err(|e| e.to_string())?;
-    Ok(true)
+    Ok(())
 }

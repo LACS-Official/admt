@@ -427,7 +427,7 @@
     "no_device_desc": "Please check if the device is connected and the driver is installed",
     "select_device_label": "Current device: ",
     "no_device_connected": "No device connected",
-    "ai_assistant": "AI Assistant",
+    "ai_assistant": "AI Smart Assistant",
     "command_line": "Command Line",
     "logs": "Logs",
     "device_offline_title": "Device Offline",
