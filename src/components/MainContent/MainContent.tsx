@@ -156,7 +156,7 @@ const useStyles = makeStyles({
     width: "42px",
     minWidth: "42px",
     maxWidth: "42px",
-    height: "44px",
+    height: "36px",
     padding: "0",
     justifyContent: "center",
   },
@@ -695,7 +695,7 @@ const useStyles = makeStyles({
   },
   aiActionButton: {
     width: "100%",
-    height: "44px",
+    height: "36px",
     fontSize: "12.5px",
     fontWeight: "600",
     borderRadius: "var(--admt-radius-control)",
@@ -753,6 +753,13 @@ const useStyles = makeStyles({
     "&:active": {
       transform: "scale(0.98)",
     },
+  },
+  // 设备互联中心入口比其他底部按钮更高，突出主入口
+  companionButton: {
+    height: "44px",
+  },
+  companionButtonCollapsed: {
+    height: "44px",
   },
   actionButtonSelected: {
     backgroundColor: "var(--colorBrandBackground2)",
@@ -1415,7 +1422,11 @@ const MainContent: React.FC = () => {
           {/* 设备互联中心按钮（独立悬浮窗） */}
           <Tooltip content={t("sidebar.companion", "设备互联中心")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">
             <div
-              className={mergeClasses(styles.actionButton, isSidebarCollapsed && styles.actionButtonCollapsed)}
+              className={mergeClasses(
+                styles.actionButton,
+                isSidebarCollapsed && styles.actionButtonCollapsed,
+                isSidebarCollapsed ? styles.companionButtonCollapsed : styles.companionButton
+              )}
               onClick={() => {
                 toggleCompanionWindow().catch((error) => {
                   logService.error("打开设备互联中心失败", "MainContent", error instanceof Error ? error : { error: String(error) });
