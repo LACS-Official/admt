@@ -21,7 +21,7 @@ import {
   Spinner,
   Tooltip,
 } from "@fluentui/react-components";
-import {Code24Regular, Settings24Regular, CloudArrowUp24Regular, CloudArrowDown24Regular, Home24Regular, Dismiss24Regular, Notepad24Regular, Flash24Regular, Bot24Regular, PanelLeftContract24Regular, PanelLeftExpand24Regular, Prompt24Regular} from "@fluentui/react-icons";
+import {Code24Regular, Settings24Regular, CloudArrowUp24Regular, CloudArrowDown24Regular, Home24Regular, Dismiss24Regular, Notepad24Regular, Flash24Regular, Bot24Regular, PanelLeftContract24Regular, PanelLeftExpand24Regular, Prompt24Regular, PhoneDesktop24Regular} from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 // import DeviceSelectionDialog from "./DeviceSelectionDialog";
 import { getDeviceIcon } from "../../assets/icons";
@@ -47,6 +47,7 @@ const RootPanel = React.lazy(() => import("../Root/RootPanel"));
 const ExtendedFeaturesPanel = React.lazy(() => import("../ExtendedFeatures/ExtendedFeaturesPanel"));
 const OnlineZonePanel = React.lazy(() => import("../OnlineResources/OnlineZonePanel"));
 const SettingsPanel = React.lazy(() => import("../Settings/SettingsPanel"));
+const CompanionPanel = React.lazy(() => import("../Companion/CompanionPanel"));
 const CommandExecutePanel = React.lazy(() => import("../Others/CommandExecutePanel"));
 const LogsPanel = React.lazy(() => import("../Others/LogsPanel"));
 const AIChatPanel = React.lazy(() => import("../Console/AIChatPanel"));
@@ -827,6 +828,11 @@ const MainContent: React.FC = () => {
       icon: <Flash24Regular />,
     },
     {
+      id: "companion" as AppView,
+      label: t("sidebar.companion", "互联"),
+      icon: <PhoneDesktop24Regular />,
+    },
+    {
       id: "online-resources" as AppView,
       label: t("sidebar.online_resources"),
       icon: <CloudArrowDown24Regular />,
@@ -1288,6 +1294,8 @@ const MainContent: React.FC = () => {
         return <FlashZonePanel />;
       case "root":
         return <RootPanel />;
+      case "companion":
+        return <CompanionPanel />;
       case "extended-features":
         return <ExtendedFeaturesPanel />;
       case "online-resources":

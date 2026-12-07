@@ -74,6 +74,7 @@ export type AppView =
   | "device-management"
   | "extended-features"
   | "online-resources"
+  | "companion"
   | "settings"
   | "demo"
   | "root"

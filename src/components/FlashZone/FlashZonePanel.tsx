@@ -1,12 +1,13 @@
 import React, { useState } from "react";
 import {makeStyles, TabList, Tab} from "@fluentui/react-components";
-import {LockOpen24Regular, Flash24Regular, Layer24Regular, Wrench24Regular} from "@fluentui/react-icons";
+import {LockOpen24Regular, Flash24Regular, Layer24Regular, Wrench24Regular, Doctor24Regular} from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { useDeviceStore } from "../../stores/deviceStore";
 import UnlockToolsCard from "../Tools/UnlockToolsCard";
 import UnifiedFlashCard from "../Tools/UnifiedFlashCard";
 import { FastbootPartitionManagerCard } from "./FastbootPartitionManagerCard";
 import DeepFlashPanel from "./DeepFlashPanel";
+import RescueWizardCard from "./RescueWizardCard";
 import { useAppStore } from "../../stores/appStore";
 
 const useStyles = makeStyles({
@@ -170,7 +171,8 @@ type FlashZoneView =
   | "partition-manager"
   | "unified-flash"
   | "unlock-tools"
-  | "deep-flash";
+  | "deep-flash"
+  | "rescue-wizard";
 
 const FlashZonePanel: React.FC = () => {
   const styles = useStyles();
@@ -215,6 +217,11 @@ const FlashZonePanel: React.FC = () => {
       label: t("flash.tab_deep_flash", "深度刷机"),
       icon: <Wrench24Regular />,
     },
+    {
+      id: "rescue-wizard" as FlashZoneView,
+      label: t("flash.tab_rescue", "救砖向导"),
+      icon: <Doctor24Regular />,
+    },
   ];
 
   const renderContent = () => {
@@ -234,6 +241,12 @@ const FlashZonePanel: React.FC = () => {
         return <UnlockToolsCard device={deviceToUse} />;
       case "deep-flash":
         return <DeepFlashPanel />;
+      case "rescue-wizard":
+        return (
+          <RescueWizardCard
+            onNavigateTab={(tab) => setCurrentView(tab as FlashZoneView)}
+          />
+        );
       default:
         return <FastbootPartitionManagerCard device={deviceToUse} />;
     }
