@@ -1,0 +1,136 @@
+name: "Backfill macOS Intel (x64)"
+
+# 用途：给「已经发布、但当时还没有 Intel 构建」的历史版本补一个 x64 产物，
+# 直接追加到该版本已有的 Release 上（不新建 tag、不改版本号、不动发布状态）。
+#
+# 与 release.yml 的区别：
+#   1. 只跑 macOS Intel 一个任务，用 macos-15-intel（GitHub 最后一个 x86_64 runner）。
+#   2. 不用 tauri-action 上传，而是构建完成后自己按规范命名上传 dmg / app.tar.gz，
+#      避免 tauri-action 对已发布的 Release 做 draft 状态切换或覆盖 latest.json。
+#   3. 上传后跑 normalize-release-assets.mjs：补齐 latest.json 的 darwin-x86_64 条目、
+#      重算 checksums.json（官网下载页据此显示 MD5）。
+#
+# 常规发版不需要这个工作流：release.yml 的 matrix 已经同时包含 arm64 与 x64。
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要补产物的已有 tag（例如 v1.5.8），产物追加到该版本的 Release"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag }}
+
+      - name: setup node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - name: verify release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="${RELEASE_TAG#v}"
+          pkg=$(node -p "require('./package.json').version")
+          conf=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "tag=$RELEASE_TAG package.json=$pkg tauri.conf=$conf"
+          if [ "$expected" != "$pkg" ] || [ "$expected" != "$conf" ]; then
+            echo "::error::tag $RELEASE_TAG 与 package.json($pkg) / tauri.conf.json($conf) 版本不一致"
+            exit 1
+          fi
+
+      - name: verify runner is x86_64
+        shell: bash
+        run: |
+          set -euo pipefail
+          arch=$(uname -m)
+          echo "runner arch: $arch"
+          test "$arch" = "x86_64" || { echo "::error::需要在 Intel runner 上构建，实际 $arch"; exit 1; }
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: install frontend dependencies
+        run: npm ci
+
+      # prepare:tools 内含在 tauri:build 里；macOS 侧 adb-bin 是 universal 二进制，
+      # scrcpy 按 process.arch 选 scrcpy-x86_64，Intel runner 上自动正确。
+      - name: build macOS x64 bundle
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri:build
+
+      - name: upload x64 assets to existing release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          dmg=$(find src-tauri/target/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)
+          app_tar=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app.tar.gz' -print -quit)
+          test -n "$dmg" || { echo "::error::未找到 dmg"; exit 1; }
+          test -n "$app_tar" || { echo "::error::未找到 updater 包 .app.tar.gz"; exit 1; }
+          test -f "${dmg}.sig" || { echo "::error::dmg 缺少签名，检查 TAURI_SIGNING_PRIVATE_KEY"; exit 1; }
+          test -f "${app_tar}.sig" || { echo "::error::app.tar.gz 缺少签名"; exit 1; }
+
+          # 固定命名，与 release.yml 产物、官网下载页匹配正则保持一致
+          out=.backfill-assets
+          mkdir -p "$out"
+          cp "$dmg" "$out/ADMT_${version}_x64.dmg"
+          cp "${dmg}.sig" "$out/ADMT_${version}_x64.dmg.sig"
+          cp "$app_tar" "$out/ADMT_x64.app.tar.gz"
+          cp "${app_tar}.sig" "$out/ADMT_x64.app.tar.gz.sig"
+          ls -lh "$out"
+
+          # --clobber：重复运行时覆盖同名资产，幂等
+          gh release upload "$RELEASE_TAG" "$out"/* --clobber --repo "$GITHUB_REPOSITORY"
+          echo "已上传 4 个 x64 资产到 $RELEASE_TAG"
+
+      - name: normalize assets (latest.json / checksums.json)
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/normalize-release-assets.mjs "$RELEASE_TAG"
+
+      # 可选：配了跨仓库 Token 就立即让官网刷新 MD5 清单，否则等官网定时任务（6 小时内）
+      - name: trigger website checksum refresh
+        env:
+          WEBSITE_REPO_TOKEN: ${{ secrets.WEBSITE_REPO_TOKEN }}
+        run: |
+          if [ -z "$WEBSITE_REPO_TOKEN" ]; then
+            echo "WEBSITE_REPO_TOKEN not set; website scheduled sync will pick up the new checksums"
+            exit 0
+          fi
+          curl -sS -X POST \
+            -H "Authorization: Bearer $WEBSITE_REPO_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/LACS-Official/admt-website/actions/workflows/sync-checksums.yml/dispatches \
+            -d '{"ref":"main"}'
+
+      - name: summary
+        shell: bash
+        run: |
+          {
+            echo "### macOS Intel (x64) 补产物完成"
+            echo ""
+            echo "- tag: \`$RELEASE_TAG\`"
+            echo "- 新增：\`ADMT_${RELEASE_TAG#v}_x64.dmg\`、\`ADMT_x64.app.tar.gz\`（含 .sig）"
+            echo "- 已刷新 latest.json（darwin-x86_64）与 checksums.json"
+          } >> "$GITHUB_STEP_SUMMARY"
