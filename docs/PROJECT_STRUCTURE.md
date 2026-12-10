@@ -23,7 +23,8 @@ ADMT 拆分为三个独立仓库，互不嵌套、不通过相对路径引用源
 - `src-tauri/icons/`：图标资源；macOS 仍需补 `icon.icns`。
 - `scripts/prepare-tools.mjs`：按当前系统准备外部工具二进制。
 - `.github/workflows/ci.yml`：三平台质量检查。
-- `.github/workflows/release.yml`：三平台构建，草稿 Release 汇总后统一发布并同步更新日志；`publish` job 再统一规范产物名与校验码。
+- `.github/workflows/release.yml`：三平台构建（macOS 拆成 `macos-latest`/arm64 与 `macos-15-intel`/x64 两个 job），草稿 Release 汇总后统一发布并同步更新日志；`publish` job 再统一规范产物名与校验码。
+- `.github/workflows/macos-intel-backfill.yml`：给「已发布但当时缺 Intel 构建」的历史版本补 x64 产物（`workflow_dispatch` 传入 tag），直接追加资产到已有 Release，再跑 normalize 补齐 `latest.json` 的 `darwin-x86_64` 与 `checksums.json`；不动版本号与发布状态。常规发版不用它。
 - `scripts/normalize-release-assets.mjs`：把所有 Release 资产加 `ADMT` 前缀、修复/生成 `latest.json`、上传 `checksums.json`（含各安装包 MD5）并回读校验。
 - `docs/updates/<版本>.md`：桌面版更新日志与 Release 正文。
 
