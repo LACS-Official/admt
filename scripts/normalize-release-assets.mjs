@@ -129,6 +129,8 @@ async function generateVersionJson(assets) {
     { key: "windows-x86_64-nsis", primary: "windows-x86_64", re: /^ADMT_.*_x64-setup\.exe$/i },
     { key: "windows-x86_64-msi", re: /^ADMT_.*_x64_.*\.msi$/i },
     { key: "darwin-aarch64-app", primary: "darwin-aarch64", re: /^ADMT_.*aarch64.*\.app\.tar\.gz$/i },
+    // Intel Mac（x86_64）更新包：ADMT_x64.app.tar.gz
+    { key: "darwin-x86_64-app", primary: "darwin-x86_64", re: /^ADMT_.*x64\.app\.tar\.gz$/i },
     { key: "linux-x86_64-appimage", primary: "linux-x86_64", re: /^ADMT_.*_amd64\.AppImage$/i },
   ];
   const platforms = {};
@@ -183,13 +185,15 @@ async function main() {
 
   // latest.json: signatures are embedded strings, only URLs need rewriting.
   // If the release never had one (CJK signature matching can fail in tauri-action), generate it.
+  // macOS 拆成 arm64 / x64 两个 job 后，tauri-action 的「读-合并-写」可能丢条目，
+  // 所以这里每次都按资产现状补齐缺失的平台键（只增不减，不覆盖已有签名）。
   const versionAsset = assets.find((a) => a.name === "latest.json");
-  if (!dryRun && !noRename && (!versionAsset || renameMap.size > 0)) {
-    let version;
+  if (!dryRun && !noRename) {
     if (versionAsset) {
-      version = JSON.parse(await readAssetText(versionAsset));
+      const version = JSON.parse(await readAssetText(versionAsset));
+      version.platforms = version.platforms || {};
       let patched = 0;
-      for (const platform of Object.values(version.platforms || {})) {
+      for (const platform of Object.values(version.platforms)) {
         if (typeof platform.url !== "string") continue;
         const idx = platform.url.lastIndexOf("/");
         if (idx < 0) continue;
@@ -205,13 +209,31 @@ async function main() {
           patched += 1;
         }
       }
-      console.log(`[latest.json] rewrote ${patched} updater URL(s)`);
+
+      const fresh = await generateVersionJson(assets);
+      let added = 0;
+      for (const [key, entry] of Object.entries(fresh.platforms)) {
+        if (!version.platforms[key]) {
+          version.platforms[key] = entry;
+          added += 1;
+        }
+      }
+      const total = Object.keys(version.platforms).length;
+      console.log(
+        `[latest.json] rewrote ${patched} updater URL(s), added ${added} missing entry/entries (total ${total})`,
+      );
+
+      if (patched > 0 || added > 0) {
+        await deleteAsset(versionAsset);
+        await uploadAsset(release.upload_url, "latest.json", JSON.stringify(version, null, 2), "application/json");
+      } else {
+        console.log("[latest.json] unchanged");
+      }
     } else {
-      version = await generateVersionJson(assets);
+      const version = await generateVersionJson(assets);
       console.log(`[latest.json] generated ${Object.keys(version.platforms).length} platform entry/entries`);
+      await uploadAsset(release.upload_url, "latest.json", JSON.stringify(version, null, 2), "application/json");
     }
-    if (versionAsset) await deleteAsset(versionAsset);
-    await uploadAsset(release.upload_url, "latest.json", JSON.stringify(version, null, 2), "application/json");
   }
 
   const files = {};

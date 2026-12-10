@@ -2,17 +2,19 @@
  * 清理草稿 Release 中属于当前平台的旧资产，避免重跑时
  * tauri-action 上传同名资产报 already_exists。
  *
- * 用法: node scripts/clean-draft-assets.mjs <tag> <platform>
+ * 用法: node scripts/clean-draft-assets.mjs <tag> <platform> [arch]
  *   platform: windows | linux | macos
+ *   arch:     可选。macOS 传 aarch64 | x64，只删该架构的 dmg / app.tar.gz；
+ *             不传则删该平台全部（单架构平台保持旧行为）
  *
- * 安全约束：只处理 draft 状态的 Release；只删除本平台的资产模式，
- * 三平台并行重跑时互不干扰。
+ * 安全约束：只处理 draft 状态的 Release；只删除本平台（本架构）的资产模式，
+ * 多 job 并行重跑时互不干扰。
  */
 import process from "node:process";
 
-const [tag, platform] = process.argv.slice(2);
+const [tag, platform, arch] = process.argv.slice(2);
 if (!tag || !platform) {
-  console.error("usage: node clean-draft-assets.mjs <tag> <windows|linux|macos>");
+  console.error("usage: node clean-draft-assets.mjs <tag> <windows|linux|macos> [arch]");
   process.exit(1);
 }
 
@@ -75,11 +77,14 @@ try {
     process.exit(0);
   }
 
-  const assets = (draft.assets || []).filter((a) =>
-    patterns.some((p) => p.test(a.name)),
-  );
+  const label = arch ? `${platform}/${arch}` : platform;
+  const assets = (draft.assets || [])
+    .filter((a) => patterns.some((p) => p.test(a.name)))
+    // macOS 架构细分：只处理名字里带该架构令牌的资产
+    // （ADMT_1.5.8_aarch64.dmg / ADMT_1.5.8_x64.dmg、ADMT_aarch64.app.tar.gz / ADMT_x64.app.tar.gz）
+    .filter((a) => !arch || a.name.toLowerCase().includes(arch.toLowerCase()));
   if (assets.length === 0) {
-    console.log(`[clean-draft-assets] 草稿中无 ${platform} 旧资产，跳过`);
+    console.log(`[clean-draft-assets] 草稿中无 ${label} 旧资产，跳过`);
     process.exit(0);
   }
 

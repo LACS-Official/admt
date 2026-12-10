@@ -15,7 +15,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [windows-latest, macos-latest, ubuntu-latest]
+        # 每个平台一条；macOS 拆成 Apple Silicon / Intel 两个 job。
+        # os_key 用于草稿资产清理的资产模式，arch 为空表示该平台不做架构区分。
+        include:
+          - platform: windows-latest
+            os_key: windows
+            arch: ""
+          - platform: ubuntu-latest
+            os_key: linux
+            arch: ""
+          # macos-latest 是 arm64（M 系列），产出 *_aarch64.dmg
+          - platform: macos-latest
+            os_key: macos
+            arch: aarch64
+          # Intel Mac：macos-15-intel 是 GitHub 最后一个 x86_64 runner（可用到 2027-08），
+          # 产出 *_x64.dmg。Intel 机器无法运行 arm64 包（Rosetta 只做 x86_64→arm64 单向）。
+          - platform: macos-15-intel
+            os_key: macos
+            arch: x64
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
@@ -67,15 +84,14 @@ jobs:
         run: npm run build
 
       # 重跑时草稿 Release 可能残留上次同名资产，tauri-action 会报 already_exists；
-      # 只删本平台模式（含 updater json 与 .sig），三平台并行互不干扰
+      # 只删本平台模式（含 updater json 与 .sig）。macOS 两个 job 额外按架构过滤，
+      # 否则 Intel 与 Apple Silicon 会互相删掉对方刚上传的 dmg。
       - name: remove stale draft release assets
-        if: runner.os == 'Windows' || runner.os == 'Linux' || runner.os == 'macOS'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          platform=$(echo "$RUNNER_OS" | tr '[:upper:]' '[:lower:]')
-          node scripts/clean-draft-assets.mjs "$GITHUB_REF_NAME" "$platform"
+          node scripts/clean-draft-assets.mjs "$GITHUB_REF_NAME" "${{ matrix.os_key }}" "${{ matrix.arch }}"
 
       - name: build and upload assets to draft release
         uses: tauri-apps/tauri-action@v0
