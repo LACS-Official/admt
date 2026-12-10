@@ -19,6 +19,11 @@ on:
         description: "要补产物的已有 tag（例如 v1.5.8），产物追加到该版本的 Release"
         required: true
         type: string
+      skip_build:
+        description: "只跑规范化（产物已上传、只修 latest.json / checksums.json 时用）"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -61,20 +66,24 @@ jobs:
           test "$arch" = "x86_64" || { echo "::error::需要在 Intel runner 上构建，实际 $arch"; exit 1; }
 
       - name: install Rust stable
+        if: ${{ !inputs.skip_build }}
         uses: dtolnay/rust-toolchain@stable
 
       - name: install frontend dependencies
+        if: ${{ !inputs.skip_build }}
         run: npm ci
 
       # prepare:tools 内含在 tauri:build 里；macOS 侧 adb-bin 是 universal 二进制，
       # scrcpy 按 process.arch 选 scrcpy-x86_64，Intel runner 上自动正确。
       - name: build macOS x64 bundle
+        if: ${{ !inputs.skip_build }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri:build
 
       - name: upload x64 assets to existing release
+        if: ${{ !inputs.skip_build }}
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -102,12 +111,22 @@ jobs:
           gh release upload "$RELEASE_TAG" "$out"/* --clobber --repo "$GITHUB_REPOSITORY"
           echo "已上传 3 个 x64 资产到 $RELEASE_TAG"
 
+      # 关键：构建用的是 tag 当时的代码，但产物规范化必须用 master 上的最新脚本。
+      # tag 冻结的是旧版 normalize（只改 URL、不补 darwin-x86_64），会导致
+      # latest.json 缺少 Intel 更新通道——第一次跑就是这样漏的。
+      - name: checkout master scripts
+        uses: actions/checkout@v5
+        with:
+          ref: master
+          path: master-scripts
+
       - name: normalize assets (latest.json / checksums.json)
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          cd master-scripts
           node scripts/normalize-release-assets.mjs "$RELEASE_TAG"
 
       # 可选：配了跨仓库 Token 就立即让官网刷新 MD5 清单，否则等官网定时任务（6 小时内）
