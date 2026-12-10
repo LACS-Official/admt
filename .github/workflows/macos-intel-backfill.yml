@@ -85,21 +85,22 @@ jobs:
           app_tar=$(find src-tauri/target/release/bundle/macos -maxdepth 1 -name '*.app.tar.gz' -print -quit)
           test -n "$dmg" || { echo "::error::未找到 dmg"; exit 1; }
           test -n "$app_tar" || { echo "::error::未找到 updater 包 .app.tar.gz"; exit 1; }
-          test -f "${dmg}.sig" || { echo "::error::dmg 缺少签名，检查 TAURI_SIGNING_PRIVATE_KEY"; exit 1; }
-          test -f "${app_tar}.sig" || { echo "::error::app.tar.gz 缺少签名"; exit 1; }
+          # Tauri 只给 updater 包签名（.app.tar.gz.sig），dmg 本身没有 .sig
+          test -f "${app_tar}.sig" || { echo "::error::app.tar.gz 缺少签名，检查 TAURI_SIGNING_PRIVATE_KEY"; exit 1; }
 
-          # 固定命名，与 release.yml 产物、官网下载页匹配正则保持一致
+          # 固定命名，与 release.yml 产物、官网下载页匹配正则保持一致。
+          # 注意：Tauri 产出的 updater 包叫 ADMT.app.tar.gz（不带架构），
+          # tauri-action 上传时会补架构后缀；这里手工上传必须自己补，否则会覆盖 arm64 那份。
           out=.backfill-assets
           mkdir -p "$out"
           cp "$dmg" "$out/ADMT_${version}_x64.dmg"
-          cp "${dmg}.sig" "$out/ADMT_${version}_x64.dmg.sig"
           cp "$app_tar" "$out/ADMT_x64.app.tar.gz"
           cp "${app_tar}.sig" "$out/ADMT_x64.app.tar.gz.sig"
           ls -lh "$out"
 
           # --clobber：重复运行时覆盖同名资产，幂等
           gh release upload "$RELEASE_TAG" "$out"/* --clobber --repo "$GITHUB_REPOSITORY"
-          echo "已上传 4 个 x64 资产到 $RELEASE_TAG"
+          echo "已上传 3 个 x64 资产到 $RELEASE_TAG"
 
       - name: normalize assets (latest.json / checksums.json)
         shell: bash
@@ -131,6 +132,6 @@ jobs:
             echo "### macOS Intel (x64) 补产物完成"
             echo ""
             echo "- tag: \`$RELEASE_TAG\`"
-            echo "- 新增：\`ADMT_${RELEASE_TAG#v}_x64.dmg\`、\`ADMT_x64.app.tar.gz\`（含 .sig）"
+            echo "- 新增：\`ADMT_${RELEASE_TAG#v}_x64.dmg\`、\`ADMT_x64.app.tar.gz\`（+ .sig）"
             echo "- 已刷新 latest.json（darwin-x86_64）与 checksums.json"
           } >> "$GITHUB_STEP_SUMMARY"
