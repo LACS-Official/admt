@@ -24,10 +24,13 @@ import { ErrorNotification } from "./components/Common/ErrorNotification";
 import { StartupFlow } from "./components/StartupFlow/StartupFlow";
 import { useAppStyles } from "./styles/appStyles";
 import { useAppStartup } from "./hooks/useAppStartup";
+import { useEffect } from "react";
+import { startAutoBackupScheduler } from "./services/settingsBackupService";
 import { useThemeStore } from "./stores/themeStore";
 
 import { SecurityVerificationDialog } from "./components/Common/SecurityVerificationDialog";
 import ConfirmDialogHost from "./components/Common/ConfirmDialogHost";
+import CloseConfirmDialog from "./components/Common/CloseConfirmDialog";
 
 function App() {
   const styles = useAppStyles();
@@ -47,6 +50,14 @@ function App() {
   } = useAppStartup();
   
   const { isDarkMode } = useThemeStore();
+
+  // WebDAV 自动备份：等启动流程跑完再挂上，避免和版本检查抢网络
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void startAutoBackupScheduler();
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // 加载中状态
   if (isLoading) {
@@ -86,6 +97,7 @@ function App() {
       <StatusBar />
       <SecurityVerificationDialog />
       <ConfirmDialogHost />
+      <CloseConfirmDialog />
     </div>
   );
 }

@@ -36,11 +36,11 @@ type RadiusLevel = "small" | "medium" | "large";
 
 const RADIUS_PRESETS: Record<
   RadiusLevel,
-  { card: string; panel: string; control: string; fine: string; pill: string }
+  { card: string; panel: string; control: string; fine: string; pill: string; tab: string }
 > = {
-  small:  { card: "8px",  panel: "6px",  control: "4px",  fine: "2px", pill: "9999px" },
-  medium: { card: "14px", panel: "12px", control: "8px",  fine: "4px", pill: "9999px" },
-  large:  { card: "24px", panel: "20px", control: "12px", fine: "6px", pill: "9999px" },
+  small:  { card: "8px",  panel: "6px",  control: "4px",  fine: "2px", pill: "9999px", tab: "8px" },
+  medium: { card: "14px", panel: "12px", control: "8px",  fine: "4px", pill: "9999px", tab: "12px" },
+  large:  { card: "24px", panel: "20px", control: "12px", fine: "6px", pill: "9999px", tab: "16px" },
 };
 
 // 辅助函数：根据十六进制颜色生成品牌色阶 (BrandVariants)
@@ -119,6 +119,7 @@ const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     root.style.setProperty("--admt-radius-control", radius.control);
     root.style.setProperty("--admt-radius-fine", radius.fine);
     root.style.setProperty("--admt-radius-pill", radius.pill);
+    root.style.setProperty("--admt-radius-tab", radius.tab);
   }, [radius]);
 
   const theme = React.useMemo(() => {

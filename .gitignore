@@ -135,3 +135,6 @@ output/*.exe
 # 本地临时下载与浏览器调试产物（不删除本地文件）
 browse/
 dist-wsl/
+
+# 软件清单优化前的本地备份数据（仅本地保留）
+software-backup-before-optimize.json

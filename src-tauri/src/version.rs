@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
+use std::sync::OnceLock;
 use tauri::command;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -12,7 +13,7 @@ pub struct AppVersion {
     pub commit_hash: Option<String>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct VersionConfig {
     pub version: String,
     #[serde(rename = "buildNumber")]
@@ -25,8 +26,16 @@ pub struct VersionConfig {
     pub changelog: Option<Vec<String>>,
 }
 
+/// 版本配置只读一次并缓存：此前每次 get_app_version 都要遍历路径读盘并 println，
+/// 前端每次版本检查会调用多次，导致日志被「成功读取版本配置文件」刷屏。
+static VERSION_CONFIG_CACHE: OnceLock<VersionConfig> = OnceLock::new();
+
 /// 从版本配置文件读取版本信息
 fn read_version_config() -> Result<VersionConfig, String> {
+    if let Some(cached) = VERSION_CONFIG_CACHE.get() {
+        return Ok(cached.clone());
+    }
+
     // 尝试读取版本配置文件
     let config_paths = [
         "version.config.json",
@@ -39,22 +48,23 @@ fn read_version_config() -> Result<VersionConfig, String> {
             match fs::read_to_string(config_path) {
                 Ok(content) => match serde_json::from_str::<VersionConfig>(&content) {
                     Ok(config) => {
-                        println!(" 成功读取版本配置文件: {}", config_path);
+                        log::debug!("已加载版本配置文件: {}", config_path);
+                        let _ = VERSION_CONFIG_CACHE.set(config.clone());
                         return Ok(config);
                     }
                     Err(e) => {
-                        eprintln!(" 版本配置文件格式错误 {}: {}", config_path, e);
+                        log::warn!("版本配置文件格式错误 {}: {}", config_path, e);
                     }
                 },
                 Err(e) => {
-                    eprintln!(" 读取版本配置文件失败 {}: {}", config_path, e);
+                    log::warn!("读取版本配置文件失败 {}: {}", config_path, e);
                 }
             }
         }
     }
 
     // 如果无法读取配置文件，返回默认配置
-    eprintln!("  无法读取版本配置文件，使用默认版本信息");
+    log::warn!("无法读取版本配置文件，使用默认版本信息");
     Ok(VersionConfig {
         version: env!("CARGO_PKG_VERSION").to_string(),
         build_number: 1,

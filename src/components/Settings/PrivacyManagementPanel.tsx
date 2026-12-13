@@ -14,16 +14,15 @@ import {
   makeStyles,
   tokens,
   Badge,
+  Spinner,
 } from "@fluentui/react-components";
 import { useTranslation } from "react-i18next";
+import { invoke } from "@tauri-apps/api/core";
 import {
-  ShieldCheckmark24Regular,
   ShieldKeyhole24Regular,
   Broom24Regular,
   Warning24Regular,
   ArrowReset24Regular,
-  Open20Regular,
-  DocumentText20Regular,
   LockClosed20Regular,
   LockOpen20Regular,
   Key20Regular,
@@ -34,23 +33,20 @@ import { verifySecurityAction } from "../Common/SecurityVerificationDialog";
 
 const useStyles = makeStyles({
   container: {
-    padding: "4px 8px 32px 8px",
-    height: "100%",
-    overflowY: "auto",
+    padding: "0",
+    height: "auto",
+    overflowY: "visible",
     backgroundColor: "transparent",
     boxSizing: "border-box",
   },
   gridContent: {
     display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: "16px",
-    maxWidth: "1080px",
+    gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+    gap: "14px",
     margin: "0 auto",
     width: "100%",
     boxSizing: "border-box",
-    "@media (max-width: 860px)": {
-      gridTemplateColumns: "1fr",
-    },
+    alignItems: "start",
   },
   bentoCard: {
     borderRadius: "var(--admt-radius-card)",
@@ -65,7 +61,7 @@ const useStyles = makeStyles({
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
-    padding: "16px 20px",
+    padding: "12px 16px",
     borderBottom: "1px solid var(--colorNeutralStroke2)",
     gap: "12px",
   },
@@ -115,7 +111,7 @@ const useStyles = makeStyles({
     lineHeight: "1.4",
   },
   cardContent: {
-    padding: "16px 20px",
+    padding: "12px 16px",
     display: "flex",
     flexDirection: "column",
     gap: "4px",
@@ -234,21 +230,12 @@ export const PrivacyManagementPanel: React.FC = () => {
 
   const [showSetPasswordDialog, setShowSetPasswordDialog] = useState(false);
   const [showRemovePasswordDialog, setShowRemovePasswordDialog] = useState(false);
+  const [cleaningCache, setCleaningCache] = useState(false);
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [formError, setFormError] = useState("");
-
-  const openExternalUrl = (url: string) => {
-    try {
-      import("@tauri-apps/plugin-shell")
-        .then(({ open }) => open(url))
-        .catch(() => window.open(url, "_blank"));
-    } catch {
-      window.open(url, "_blank");
-    }
-  };
 
   const handleOpenSetDialog = () => {
     setNewPassword("");
@@ -298,11 +285,22 @@ export const PrivacyManagementPanel: React.FC = () => {
     }
   };
 
-  const handleCleanCache = () => {
-    setStatusBarMessage({
-      type: "success",
-      message: t("privacy.cache_cleaned_msg"),
-    });
+  const handleCleanCache = async () => {
+    setCleaningCache(true);
+    try {
+      await invoke("clear_all_cache");
+      setStatusBarMessage({
+        type: "success",
+        message: t("privacy.cache_cleaned_msg"),
+      });
+    } catch (error) {
+      setStatusBarMessage({
+        type: "error",
+        message: `${t("privacy.cache_cleanup_failed")}: ${String(error)}`,
+      });
+    } finally {
+      setCleaningCache(false);
+    }
   };
 
   const handleResetApplication = async () => {
@@ -321,62 +319,7 @@ export const PrivacyManagementPanel: React.FC = () => {
   return (
     <div className={styles.container}>
       <div className={styles.gridContent}>
-        {/* 卡片 1 (左上)：隐私合规与法律条款 */}
-        <div className={styles.bentoCard}>
-          <div className={styles.cardHeader}>
-            <div className={styles.headerLeft}>
-              <div className={styles.iconSquircle}>
-                <ShieldCheckmark24Regular />
-              </div>
-              <div className={styles.headerTitles}>
-                <span className={styles.headerTitle}>{t("privacy.privacy_compliance_title")}</span>
-                <span className={styles.headerSubtitle}>{t("privacy.privacy_compliance_desc")}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className={styles.cardContent}>
-            {/* 隐私政策条款入口 */}
-            <div className={styles.settingRow}>
-              <div className={styles.rowInfo}>
-                <span className={styles.rowTitle}>{t("legal.privacy_policy", "隐私保护政策")}</span>
-                <span className={styles.rowDescription}>
-                  {t("legal.privacy_desc", "了解我们如何保护您的设备与数据安全")}
-                </span>
-              </div>
-              <Button
-                size="small"
-                appearance="subtle"
-                className={styles.pillButton}
-                icon={<DocumentText20Regular />}
-                onClick={() => openExternalUrl("https://admt.lacs.cc/agreement#privacy")}
-              >
-                {t("privacy.open_policy", "查阅政策")}
-              </Button>
-            </div>
-
-            {/* 用户协议条款入口 */}
-            <div className={styles.settingRow}>
-              <div className={styles.rowInfo}>
-                <span className={styles.rowTitle}>{t("legal.user_agreement", "用户服务协议")}</span>
-                <span className={styles.rowDescription}>
-                  {t("legal.agreement_desc", "软件使用规范、免责声明及服务准则")}
-                </span>
-              </div>
-              <Button
-                size="small"
-                appearance="subtle"
-                className={styles.pillButton}
-                icon={<Open20Regular />}
-                onClick={() => openExternalUrl("https://admt.lacs.cc/agreement#user")}
-              >
-                {t("privacy.open_agreement", "查阅协议")}
-              </Button>
-            </div>
-          </div>
-        </div>
-
-        {/* 卡片 2 (右上)：关键操作安全屏障 */}
+        {/* 卡片 1：关键操作安全屏障 */}
         <div className={styles.bentoCard}>
           <div className={styles.cardHeader}>
             <div className={styles.headerLeft}>
@@ -468,7 +411,7 @@ export const PrivacyManagementPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* 卡片 3 (左下)：本地存储与临时缓存 */}
+        {/* 卡片 2：本地存储与临时缓存 */}
         <div className={styles.bentoCard}>
           <div className={styles.cardHeader}>
             <div className={styles.headerLeft}>
@@ -490,17 +433,19 @@ export const PrivacyManagementPanel: React.FC = () => {
               </div>
               <Button
                 size="small"
+                appearance="primary"
                 className={styles.pillButton}
                 icon={<Broom24Regular />}
+                disabled={cleaningCache}
                 onClick={handleCleanCache}
               >
-                {t("privacy.btn_clean_cache")}
+                {cleaningCache ? <Spinner size="tiny" /> : t("privacy.btn_clean_now")}
               </Button>
             </div>
           </div>
         </div>
 
-        {/* 卡片 4 (右下)：危险区域 · 应用恢复初始状态 */}
+        {/* 卡片 3：危险区域 · 应用恢复初始状态 */}
         <div className={styles.bentoCard}>
           <div className={styles.cardHeader}>
             <div className={styles.headerLeft}>

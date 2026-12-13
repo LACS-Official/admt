@@ -32,13 +32,18 @@ use crate::commands::{
     invalidate_device_cache, is_debug_mode, open_devtools, open_folder, launch_software_resource, read_chat_text_file, read_json_file,
     read_resource_file, save_app_config, scan_devices, set_window_always_on_top, terminate_process,
     validate_activation_code_format, validate_local_activation_data, validate_security_config,
+    webdav_get_config, webdav_save_config, webdav_test_connection, webdav_upload_backup,
+    webdav_list_backups, webdav_download_backup, webdav_delete_backup, webdav_record_backup,
     check_activation_expiry, verify_command_safety, watch_config_file, watch_fastboot_config_file, write_json_file, parse_local_rom,
     extract_local_partition, parse_online_rom, extract_online_partition,
     is_admin, restart_as_admin, get_autostart_config,
     detect_flash_device, check_flash_env, launch_flash_tool, flash_cli_run, flash_cli_stop,
+    check_adb_conflicts, get_diagnostic_info,
     parse_flash_package, extract_flash_package, parse_flash_script, decrypt_oppo_package,
             get_host_network_info, execute_host_command, yuanbao_search,
     discover_companion_devices, toggle_companion_window, start_discovery_responder,
+    get_companion_hotkey, set_companion_hotkey, get_companion_enabled, set_companion_enabled,
+    prepare_companion_upload,
 };
 
 use crate::adb::app::app_management::*;
@@ -76,6 +81,7 @@ use fastboot::command::fastboot_command_runner::{
 };
 use sys::sys_tool_opener::{open_device_manager, open_task_manager};
 use tauri::Manager;
+use tauri_plugin_global_shortcut::{Builder as GlobalShortcutBuilder, GlobalShortcutExt, ShortcutState};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -106,9 +112,23 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(
+            GlobalShortcutBuilder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        let a = app.clone();
+                        tauri::async_runtime::spawn(async move {
+                            let _ = crate::commands::companion::toggle_companion_window(a).await;
+                        });
+                    }
+                })
+                .build(),
+        )
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             log::info!("[app] 检测到重复启动，唤起主窗口");
             if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_skip_taskbar(false);
                 // 最小化的窗口 show() 不会还原，必须先 unminimize；
                 // 置顶闪现规避 Windows 前台权限限制，窗口已在置顶时跳过以免覆盖用户设置。
                 let was_topmost = window.is_always_on_top().unwrap_or(false);
@@ -173,6 +193,11 @@ pub fn run() {
             yuanbao_search,
             discover_companion_devices,
             toggle_companion_window,
+            get_companion_hotkey,
+            set_companion_hotkey,
+            get_companion_enabled,
+            set_companion_enabled,
+            prepare_companion_upload,
             execute_fastboot_command,
             execute_fastboot_command_with_path,
             switch_ab_partition,
@@ -208,6 +233,8 @@ pub fn run() {
             // 深度刷机 Phase 1：检测与环境体检（零写入）
             detect_flash_device,
             check_flash_env,
+    check_adb_conflicts,
+    get_diagnostic_info,
             launch_flash_tool,
             flash_cli_run,
             flash_cli_stop,
@@ -278,6 +305,15 @@ pub fn run() {
             get_cache_stats,
             clear_all_cache,
             invalidate_device_cache,
+            // 设置备份（WebDAV）
+            webdav_get_config,
+            webdav_save_config,
+            webdav_test_connection,
+            webdav_upload_backup,
+            webdav_list_backups,
+            webdav_download_backup,
+            webdav_delete_backup,
+            webdav_record_backup,
             fetch_rom_list,
             download_rom,
             get_rom_download_url,
@@ -379,15 +415,74 @@ pub fn run() {
             // 校正 Windows 开机自启项：迁移 productName 改名前的旧键并修复失效路径
             system_features::migrate_legacy_autostart_entry();
 
-            // 启动 UDP 双端发现应答器：同一 Wi-Fi 下安卓端可发现本机
-            start_discovery_responder();
+            // 设备互联中心总开关（持久化于 app_config_dir/companion.json）：
+            // 关闭时既不启动 UDP 发现应答器，也不注册全局快捷键，
+            // 与设置页里的「启用设备互联中心」开关保持一致。
+            let hk_handle = _app.handle();
+            let (hotkey, companion_enabled) = crate::commands::companion::read_companion_config(&hk_handle);
+            if !companion_enabled {
+                log::info!("[companion] 设备互联中心已在设置中关闭，跳过 UDP 发现应答器与全局快捷键注册");
+            } else {
+                // 启动 UDP 双端发现应答器：同一 Wi-Fi 下安卓端可发现本机
+                start_discovery_responder();
+
+                // 全局快捷键呼出/隐藏「设备互联中心」——可在设置页自定义
+                if hotkey.is_empty() {
+                    log::info!("[global-shortcut] 呼出设备互联中心的全局快捷键已被用户禁用");
+                } else if let Err(e) = _app.global_shortcut().register(hotkey.as_str()) {
+                    log::warn!("[global-shortcut] 注册 {hotkey} 失败: {e}");
+                } else {
+                    log::info!("[global-shortcut] 已注册 {hotkey} 呼出设备互联中心");
+                }
+            }
 
             // 启动缓存清理任务（在应用启动后）
             tauri::async_runtime::spawn(async move {
                 cache_cleanup_task().await;
             });
 
+            // PC 剪贴板变更监听：轮询系统剪贴板，变化时 emit 事件，
+            // 前端据「电脑剪贴板自动同步」开关决定是否推送到手机（防回环由前端处理）
+            let clip_handle = _app.handle().clone();
+            std::thread::spawn(move || {
+                use tauri::Emitter;
+                let mut last: Option<String> = None;
+                loop {
+                    std::thread::sleep(std::time::Duration::from_millis(800));
+                    let cur = match arboard::Clipboard::new().and_then(|mut cb| cb.get_text()) {
+                        Ok(s) => s,
+                        Err(_) => continue,
+                    };
+                    if cur.trim().is_empty() {
+                        continue;
+                    }
+                    if last.as_deref() == Some(cur.as_str()) {
+                        continue;
+                    }
+                    let had_baseline = last.is_some();
+                    last = Some(cur.clone());
+                    if !had_baseline {
+                        continue; // 首次读取仅作基线，不广播
+                    }
+                    let _ = clip_handle.emit("companion://pc-clipboard-changed", cur);
+                }
+            });
+
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // 主窗口关闭或销毁时兜底：未启用托盘最小化（直接关闭）或主窗口已被销毁时，
+            // 同步清理后台工具与子窗口并退出整个进程，防止隐藏子窗口驻留后台导致二次启动无响应。
+            if window.label() == "main" {
+                if let tauri::WindowEvent::Destroyed = event {
+                    log::info!("[app] 主窗口已销毁，清理后台任务并退出进程");
+                    let app_handle = window.app_handle();
+                    if let Some(mirror_mgr) = app_handle.try_state::<crate::adb::scrcpy::screen_mirror::MirrorManager>() {
+                        mirror_mgr.cleanup_all();
+                    }
+                    app_handle.exit(0);
+                }
+            }
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

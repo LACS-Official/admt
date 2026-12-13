@@ -358,6 +358,9 @@ const SAFE_AUTO_EXECUTE_TOOLS = new Set([
   "admt_get_device_info",
   "admt_take_screenshot",
   "admt_list_packages",
+  // 设备文件「只读」工具：无副作用，自动执行安全；写入/推送/拉取属变更类，需二次确认
+  "admt_list_device_dir",
+  "admt_read_device_file",
 ]);
 
 const PROVIDER_LABELS: Record<string, string> = {

@@ -292,6 +292,8 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
   const [backupImage, setBackupImage] = useState(true);
   const [rollbackOnFailure, setRollbackOnFailure] = useState(true);
   const [acknowledgeUnknownBootloader, setAcknowledgeUnknownBootloader] = useState(false);
+  // 高风险操作知情确认（变砖/数据清除），勾选手动开始被拦截
+  const [acknowledgeRisk, setAcknowledgeRisk] = useState(false);
   const [vbmetaPath, setVbmetaPath] = useState("");
   const [persisted, setPersisted] = useState<PersistedWorkflow | null>(null);
   const [deviceOutputPath, setDeviceOutputPath] = useState("");
@@ -326,6 +328,9 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
   const deviceCode = device ? extractXiaomiDeviceCode(device) : "";
   const romVersion = device ? extractXiaomiRomVersion(device) : "";
   const isUnlocked = String(device?.properties?.bootloaderLocked) === "false";
+  // 低电量保护：电量已知且低于 30% 时禁止开始（fastboot 中途断电有变砖风险）
+  const batteryLevel = typeof device?.properties?.batteryLevel === "number" ? device.properties.batteryLevel : null;
+  const batteryLow = batteryLevel !== null && batteryLevel < 30;
 
   // 检测设备当前是否已取得 Root
   useEffect(() => {
@@ -469,7 +474,7 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
   const isPcNative = patchType === "Magisk" || selectedCapability?.mode === "pc_native";
   const patcherPathMissing = isPcNative && !patcherPath.trim();
   const canStart =
-    !!device && !isExecuting && !engineUnavailable && !patcherPathMissing;
+    !!device && !isExecuting && !engineUnavailable && !patcherPathMissing && acknowledgeRisk && !batteryLow;
   const activeStepGroup = stepGroupOf(workflowState.currentStep);
 
   const handleSelectPatcher = async () => {
@@ -1071,16 +1076,49 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
                   </Button>
                 </div>
               </Field>
+
+              {/* 高风险知情确认（未勾选禁止开始） */}
+              <div
+                style={{
+                  marginTop: tokens.spacingVerticalS,
+                  padding: "12px 14px",
+                  borderRadius: "var(--admt-radius-panel)",
+                  border: "1px solid rgba(239, 68, 68, 0.24)",
+                  backgroundColor: "rgba(239, 68, 68, 0.08)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
+                }}
+              >
+                <Text size={200} weight="semibold" style={{ color: "var(--colorPaletteRedForeground1)" }}>
+                  刷机风险须知
+                </Text>
+                <Text size={200} style={{ color: "var(--colorNeutralForeground2)", lineHeight: 1.5 }}>
+                  刷写 Boot/vbmeta 分区存在设备变砖、丧失保修或清除用户数据的可能。请确保：电量 ≥ 30%、使用原装数据线直连主机后置 USB 口、过程中不要拔线或断电，并已提前备份重要数据。
+                </Text>
+                <Checkbox
+                  checked={acknowledgeRisk}
+                  onChange={(_, d) => setAcknowledgeRisk(!!d.checked)}
+                  label="我已了解上述风险，并确认设备已备份重要数据"
+                />
+              </div>
             </div>
 
             <div className={styles.actionBar}>
-              {(engineUnavailable || patcherPathMissing || !device) && (
+              {batteryLow && (
+                <Text size={200} style={{ color: "var(--colorStatusDangerForeground1)", marginRight: "auto" }}>
+                  设备电量 {batteryLevel}% 过低，请充电至 30% 以上再开始
+                </Text>
+              )}
+              {!batteryLow && (engineUnavailable || patcherPathMissing || !device || !acknowledgeRisk) && (
                 <Text size={200} style={{ color: "var(--colorNeutralForeground3)", marginRight: "auto" }}>
                   {!device
                     ? "请先连接设备"
                     : engineUnavailable
                     ? "所选引擎依赖未满足，请按上方指引补齐"
-                    : "请先选择 Magisk 安装包路径"}
+                    : patcherPathMissing
+                    ? "请先选择 Magisk 安装包路径"
+                    : "请先勾选下方刷机风险确认"}
                 </Text>
               )}
               <Button

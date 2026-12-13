@@ -7,6 +7,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { exit } from '@tauri-apps/plugin-process';
 import { useDeviceStore } from '../stores/deviceStore';
+import { useAppStore } from '../stores/appStore';
 import { logService } from './logService';
 
 
@@ -38,9 +39,11 @@ export class SystemTrayService {
   private isInitialized = false;
   private currentWindow: any = null;
   private closeToTrayEnabled = false;
-  private closeEventUnlisten?: () => void;
+  private mainCloseUnlisten?: () => void;
+  private interceptorSetupPromise: Promise<void> | null = null;
   private trayEventUnlistens: Array<() => void> = [];
   private windowInitialized = false;
+  private isExiting = false;
 
   private constructor() {
     // 不在构造函数中初始化窗口，延迟到需要时再初始化
@@ -105,7 +108,19 @@ export class SystemTrayService {
    * 统一的优雅退出流程：销毁托盘 → 清理子进程 → 退出（插件优先，后端兜底）
    */
   private async performGracefulExit(exitCode: number = 0): Promise<void> {
-    logService.debug(' 执行优雅退出流程...', 'systemTrayService');
+    if (this.isExiting) {
+      return;
+    }
+    this.isExiting = true;
+    logService.info('开始执行应用退出流程', 'systemTrayService');
+    if (this.mainCloseUnlisten) {
+      try {
+        this.mainCloseUnlisten();
+      } catch (_) {
+        // ignore unlisten error on exit
+      }
+      this.mainCloseUnlisten = undefined;
+    }
     // 1) 销毁托盘与事件
     try {
       await this.cleanup();
@@ -374,11 +389,87 @@ export class SystemTrayService {
       if (!this.isInitialized) {
         await this.initialize();
       }
+      await this.ensureMainWindowCloseInterceptor();
       await this.hideWindow();
     } catch (error) {
       logService.error(' 最小化到托盘失败:', 'systemTrayService', error);
       throw error;
     }
+  }
+
+  /**
+   * 统一处理主窗口关闭请求（TitleBar 关闭按钮与系统 Alt+F4 共用唯一入口）：
+   * - 开启关闭确认提示时：先前置弹窗询问「最小化到托盘」或「直接退出」
+   * - 已关闭确认提示时：严格按软件设置执行最小化到托盘或直接退出进程
+   */
+  async requestMainWindowClose(): Promise<void> {
+    if (this.isExiting) {
+      return;
+    }
+
+    const { config, setCloseConfirmDialogOpen } = useAppStore.getState();
+    const shouldPrompt = config.closeConfirmEnabled ?? true;
+
+    logService.info(
+      `收到关闭主窗口请求 (prompt=${shouldPrompt}, tray=${config.systemTrayEnabled}, minimizeToTray=${config.minimizeToTrayOnClose})`,
+      'systemTrayService',
+    );
+
+    if (shouldPrompt) {
+      try {
+        await this.showWindow();
+      } catch (err) {
+        logService.warn('弹窗前前置主窗口失败:', 'systemTrayService', err);
+      }
+      setCloseConfirmDialogOpen(true);
+      return;
+    }
+
+    if (config.systemTrayEnabled && config.minimizeToTrayOnClose) {
+      await this.minimizeToTray();
+    } else {
+      await this.exitApplication();
+    }
+  }
+
+  /**
+   * 为主窗口注册全局关闭拦截器（无论托盘是否开启都保持生效，避免 Alt+F4 绕过关闭逻辑）
+   */
+  async ensureMainWindowCloseInterceptor(): Promise<void> {
+    if (this.mainCloseUnlisten) {
+      return;
+    }
+    if (this.interceptorSetupPromise) {
+      return this.interceptorSetupPromise;
+    }
+
+    this.interceptorSetupPromise = (async () => {
+      try {
+        if (typeof window === 'undefined' || !isTauri()) {
+          return;
+        }
+        await this.ensureWindowInitialized();
+        if (!this.currentWindow || this.currentWindow.label !== 'main') {
+          return;
+        }
+        this.mainCloseUnlisten = await this.currentWindow.onCloseRequested(
+          async (event: { preventDefault: () => void }) => {
+            if (this.isExiting) {
+              return;
+            }
+            event.preventDefault();
+            await this.requestMainWindowClose();
+          },
+        );
+        logService.debug('已注册主窗口全局关闭拦截器', 'systemTrayService');
+      } catch (error) {
+        logService.error('注册主窗口关闭拦截器失败:', 'systemTrayService', error);
+      } finally {
+        this.interceptorSetupPromise = null;
+      }
+    })();
+
+    return this.interceptorSetupPromise;
   }
 
   /**
@@ -396,11 +487,7 @@ export class SystemTrayService {
       if (this.isInitialized) {
         logService.debug(' 开始清理系统托盘资源...', 'systemTrayService');
         
-        // 移除事件监听器
-        if (this.closeEventUnlisten) {
-          this.closeEventUnlisten();
-          this.closeEventUnlisten = undefined;
-        }
+        // 仅移除托盘相关监听，保留主窗口关闭拦截器
         this.clearTrayEventListeners();
         
         // 销毁托盘
@@ -465,27 +552,7 @@ export class SystemTrayService {
       }
 
       this.closeToTrayEnabled = enabled;
-      
-      // 移除之前的监听器
-      if (this.closeEventUnlisten) {
-        this.closeEventUnlisten();
-        this.closeEventUnlisten = undefined;
-      }
-
-      if (enabled) {
-        // 设置窗口特定关闭事件监听，只影响调用此服务的窗口（通常是主窗口）
-        await this.ensureWindowInitialized();
-        if (this.currentWindow) {
-          this.closeEventUnlisten = await this.currentWindow.onCloseRequested(async (event) => {
-            if (this.closeToTrayEnabled && this.isInitialized) {
-              // 阻止默认关闭行为
-              event.preventDefault();
-              // 执行最小化到托盘
-              await this.minimizeToTray();
-            }
-          });
-        }
-      }
+      await this.ensureMainWindowCloseInterceptor();
 
       // 通知后端更新关闭行为
       await invoke('set_window_close_behavior', { 

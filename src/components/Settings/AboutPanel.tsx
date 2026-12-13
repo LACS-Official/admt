@@ -4,9 +4,15 @@ import { admtLogo128 } from "../../assets/icons";
 import { lacsbgIcon } from "../../assets/icons";
 import VersionChecker from "../Common/VersionChecker";
 import ChangelogDialog from "../Common/ChangelogDialog";
+import { invoke } from "@tauri-apps/api/core";
+import { getVersion as getTauriAppVersion } from "@tauri-apps/api/app";
+import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { useThemeStore } from "../../stores/themeStore";
+import { useAppStore } from "../../stores/appStore";
+import { runEnvironmentDoctor, type DoctorReport } from "../../services/environmentDoctorService";
 
 import {makeStyles, Text, Card, Button, Dialog, DialogSurface, DialogTitle, DialogBody, DialogContent, DialogActions, Spinner, shorthands, Badge} from "@fluentui/react-components";
-import {Heart24Regular, Code24Regular, Globe24Regular, Person24Regular, ArrowUpload24Regular, BookOpen24Regular, Chat24Regular, Map24Regular, Open20Regular, CheckmarkCircle20Regular} from "@fluentui/react-icons";
+import {Heart24Regular, Code24Regular, Globe24Regular, Person24Regular, ArrowUpload24Regular, BookOpen24Regular, Chat24Regular, Map24Regular, Open20Regular, CheckmarkCircle20Regular, Desktop24Regular, Shield24Regular, People24Regular, Warning24Regular, Copy20Regular, CheckmarkCircle24Regular} from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import DonationPanel from "./DonationPanel";
 import { logService } from '../../services/logService';
@@ -105,22 +111,45 @@ const useStyles = makeStyles({
     flexDirection: "column",
     justifyContent: "space-between",
     gap: "12px",
+    position: "relative",
+    overflow: "hidden",
+  },
+  // 领创工作室 logo 作为整卡背景水印：低透明度 + 置底右侧，避让文字内容
+  teamWatermark: {
+    position: "absolute",
+    inset: 0,
+    backgroundImage: `url(${lacsbgIcon})`,
+    backgroundRepeat: "no-repeat",
+    // 100% 是「图右缘贴卡片右缘」的极限位置，再叠加 40px 让水印整体继续右移
+    // （图宽 120% 时左侧仍有约 20% 溢出，即使右移 40px 也不会露出卡片底色）
+    backgroundPosition: "calc(100% + 40px) 55%",
+    backgroundSize: "120%",
+    opacity: 0.14,
+    filter: "saturate(0.85)",
+    pointerEvents: "none",
+    userSelect: "none",
+    zIndex: 0,
+  },
+  teamWatermarkDark: {
+    opacity: 0.18,
+  },
+  teamBody: {
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
+    gap: "12px",
+    flex: 1,
+    position: "relative",
+    zIndex: 1,
   },
   teamHeader: {
     display: "flex",
     alignItems: "center",
     gap: "14px",
   },
-  teamLogo: {
-    width: "72px",
-    height: "40px",
-    borderRadius: "var(--admt-radius-control)",
-    objectFit: "cover",
-    border: "1px solid var(--colorNeutralStroke2)",
-    flexShrink: 0,
-  },
   teamButtons: {
-    display: "flex",
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
     gap: "8px",
     marginTop: "auto",
   },
@@ -165,6 +194,136 @@ const useStyles = makeStyles({
     fontWeight: 600,
     color: "var(--colorNeutralForeground1)",
     fontFamily: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  specsActions: {
+    marginLeft: "auto",
+  },
+  duoGrid: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    gap: "16px",
+    "@media (max-width: 860px)": {
+      gridTemplateColumns: "1fr",
+    },
+  },
+  // 中卡片区：运行环境 / 环境体检 / 贡献者墙 一排摘要卡
+  miniGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
+    gap: "16px",
+  },
+  miniCard: {
+    borderRadius: "var(--admt-radius-card)",
+    border: "1px solid var(--colorNeutralStroke2)",
+    boxShadow: "0 4px 20px -2px rgba(0, 0, 0, 0.03), 0 2px 6px -1px rgba(0, 0, 0, 0.02)",
+    backgroundColor: "var(--colorNeutralBackground1)",
+    padding: "16px 18px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    minHeight: "128px",
+  },
+  miniCardClickable: {
+    cursor: "pointer",
+    transition: "transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.18s ease, border-color 0.18s ease",
+    "&:hover": {
+      transform: "translateY(-2px)",
+      ...shorthands.borderColor("var(--colorBrandStroke1)"),
+      boxShadow: "0 8px 20px -6px rgba(0, 0, 0, 0.12)",
+    },
+  },
+  miniHead: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+  },
+  miniOpenIcon: {
+    marginLeft: "auto",
+    color: "var(--colorNeutralForeground3)",
+  },
+  miniLine: {
+    display: "flex",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: "10px",
+    fontSize: "12px",
+  },
+  miniLineLabel: {
+    color: "var(--colorNeutralForeground3)",
+    flexShrink: 0,
+  },
+  miniLineValue: {
+    color: "var(--colorNeutralForeground1)",
+    fontWeight: 600,
+    fontFamily: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    textAlign: "right",
+  },
+  doctorDialogList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+  },
+  doctorRow: {
+    display: "flex",
+    gap: "10px",
+    alignItems: "flex-start",
+    padding: "10px 12px",
+    backgroundColor: "var(--colorNeutralBackground2)",
+    borderRadius: "var(--admt-radius-panel)",
+    border: "1px solid var(--colorNeutralStroke2)",
+  },
+  doctorRowBody: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+    flex: 1,
+    minWidth: 0,
+  },
+  doctorSummary: {
+    display: "flex",
+    alignItems: "center",
+    gap: "10px",
+    flexWrap: "wrap",
+    marginTop: "4px",
+  },
+  statusChip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "3px 10px",
+    borderRadius: "var(--admt-radius-pill)",
+    fontSize: "12px",
+    fontWeight: 600,
+    backgroundColor: "var(--colorNeutralBackground2)",
+    border: "1px solid var(--colorNeutralStroke2)",
+  },
+  contributorRow: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "8px",
+    marginTop: "2px",
+  },
+  contributorAvatar: {
+    width: "34px",
+    height: "34px",
+    borderRadius: "50%",
+    border: "1px solid var(--colorNeutralStroke2)",
+    cursor: "pointer",
+    objectFit: "cover",
+    backgroundColor: "var(--colorNeutralBackground2)",
+    transition: "transform 0.15s ease, box-shadow 0.15s ease",
+    selectors: {
+      "&:hover": {
+        transform: "translateY(-2px)",
+        boxShadow: "0 4px 10px -2px rgba(0, 0, 0, 0.18)",
+      },
+    },
   },
 
   // Social/Community section
@@ -203,8 +362,8 @@ const useStyles = makeStyles({
     "&:hover": {
       backgroundColor: "var(--colorNeutralBackground1Hover)",
       ...shorthands.borderColor("var(--colorBrandStroke1)"),
-      transform: "translateY(-1px)",
-      boxShadow: "0 4px 12px -2px rgba(0, 0, 0, 0.05)",
+      transform: "translateY(-2px)",
+      boxShadow: "0 6px 16px -4px rgba(0, 0, 0, 0.10)",
     },
   },
   socialTileLeft: {
@@ -328,17 +487,32 @@ const openUrl = (url: string) => {
   });
 };
 
+interface ContributorInfo {
+  login: string;
+  avatarUrl: string;
+  htmlUrl: string;
+  contributions: number;
+}
+
+const GITHUB_CONTRIBUTORS_API = "https://api.github.com/repos/LACS-Official/admt/contributors?per_page=24";
+
 const AboutPanel: React.FC = () => {
   const styles = useStyles();
   const { t } = useTranslation();
+  const isDarkMode = useThemeStore((s) => s.isDarkMode);
+  const setStatusBarMessage = useAppStore((s) => s.setStatusBarMessage);
   const [isOpenSourceDialogOpen, setIsOpenSourceDialogOpen] = useState(false);
   const [isThanksDialogOpen, setIsThanksDialogOpen] = useState(false);
   const [isDonationDialogOpen, setIsDonationDialogOpen] = useState(false);
   const [isChangelogOpen, setIsChangelogOpen] = useState(false);
+  const [isEnvDialogOpen, setIsEnvDialogOpen] = useState(false);
   const { versionInfo, loading: versionLoading } = useVersionInfo();
-  const [fullVersionString, setFullVersionString] = useState('v1.5.3');
+  const [fullVersionString, setFullVersionString] = useState('');
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [triggerVersionCheck, setTriggerVersionCheck] = useState(false);
+  const [diag, setDiag] = useState<Record<string, string> | null>(null);
+  const [doctor, setDoctor] = useState<DoctorReport | null>(null);
+  const [contributors, setContributors] = useState<ContributorInfo[]>([]);
 
   useEffect(() => {
     const loadVersionString = async () => {
@@ -346,11 +520,79 @@ const AboutPanel: React.FC = () => {
         const fullVersion = await versionManager.getFullVersionString();
         setFullVersionString(`${fullVersion}`);
       } catch {
-        setFullVersionString('v1.5.3');
+        try {
+          setFullVersionString(`v${await getTauriAppVersion()}`);
+        } catch {
+          setFullVersionString('');
+        }
       }
     };
     loadVersionString();
   }, [versionInfo]);
+
+  // 运行环境诊断快照
+  useEffect(() => {
+    let cancelled = false;
+    invoke<Record<string, string>>("get_diagnostic_info")
+      .then((info) => { if (!cancelled) setDiag(info); })
+      .catch((error) => logService.debug("读取诊断信息失败", "AboutPanel", error));
+    return () => { cancelled = true; };
+  }, []);
+
+  // 环境体检后台静默运行（结果用于小卡摘要，详情在体检页）
+  useEffect(() => {
+    let cancelled = false;
+    runEnvironmentDoctor()
+      .then((report) => { if (!cancelled) setDoctor(report); })
+      .catch((error) => logService.debug("环境体检失败", "AboutPanel", error));
+    return () => { cancelled = true; };
+  }, []);
+
+  // GitHub 贡献者墙（失败则隐藏卡片，不打扰）
+  useEffect(() => {
+    let cancelled = false;
+    tauriFetch(GITHUB_CONTRIBUTORS_API, { headers: { Accept: "application/vnd.github+json" } })
+      .then(async (res) => {
+        if (!res.ok) return [];
+        const arr = await res.json();
+        return Array.isArray(arr) ? arr : [];
+      })
+      .then((list) => {
+        if (cancelled) return;
+        setContributors(
+          (list as Array<Record<string, unknown>>).map((c) => ({
+            login: String(c.login ?? ""),
+            avatarUrl: String(c.avatar_url ?? ""),
+            htmlUrl: String(c.html_url ?? ""),
+            contributions: Number(c.contributions ?? 0),
+          })).filter((c) => c.login)
+        );
+      })
+      .catch((error) => logService.debug("加载贡献者失败", "AboutPanel", error));
+    return () => { cancelled = true; };
+  }, []);
+
+  const copyDiagnostics = async () => {
+    if (!diag) return;
+    const text = Object.entries(diag).map(([k, v]) => `${k}: ${v}`).join("\n");
+    try {
+      await navigator.clipboard.writeText(`${text}\nua: ${navigator.userAgent}`);
+      setStatusBarMessage({ type: "success", message: t("settings.diag_copied") });
+    } catch {
+      setStatusBarMessage({ type: "error", message: t("companion.err_clipboard_write") });
+    }
+  };
+
+  const copyVersion = async () => {
+    const v = fullVersionString || (versionInfo?.version ?? "");
+    if (!v) return;
+    try {
+      await navigator.clipboard.writeText(v);
+      setStatusBarMessage({ type: "success", message: t("settings.version_copied") });
+    } catch {
+      /* 忽略 */
+    }
+  };
 
   const handleCheckUpdate = () => {
     setIsCheckingUpdate(true);
@@ -370,6 +612,9 @@ const AboutPanel: React.FC = () => {
     officialGroup: "https://www.lacs.cc/contact#qun-group",
     contact: "https://www.lacs.cc/contact",
     githubRepo: "https://github.com/LACS-Official/admt",
+    privacyPolicy: "https://admt.lacs.cc/agreement#privacy",
+    userAgreement: "https://admt.lacs.cc/agreement#user",
+    dataCollection: "https://admt.lacs.cc/agreement#collection",
   };
 
   return (
@@ -391,8 +636,11 @@ const AboutPanel: React.FC = () => {
                     className={styles.versionPill}
                     appearance="tint"
                     color="brand"
+                    onClick={copyVersion}
+                    style={{ cursor: "pointer" }}
+                    title={t("settings.version_copied")}
                   >
-                    {versionLoading ? 'v1.5.3' : fullVersionString}
+                    {versionLoading && !fullVersionString ? '…' : fullVersionString || '…'}
                   </Badge>
                 </div>
 
@@ -419,15 +667,6 @@ const AboutPanel: React.FC = () => {
                     onClick={() => setIsChangelogOpen(true)}
                   >
                     {t('settings.view_changelog', '查看更新日志')}
-                  </Button>
-                  <Button
-                    appearance="outline"
-                    size="small"
-                    className={styles.pillButton}
-                    icon={<Heart24Regular style={{ color: "var(--colorPaletteRedForeground1)" }} />}
-                    onClick={() => setIsDonationDialogOpen(true)}
-                  >
-                    {t('settings.donate_us')}
                   </Button>
                   <Button
                     appearance="subtle"
@@ -459,43 +698,176 @@ const AboutPanel: React.FC = () => {
             />
           </Card>
 
-          {/* Team Side Card */}
+          {/* Team Side Card —— 领创工作室 logo 铺为卡片背景水印 */}
           <Card className={styles.teamCard}>
-            <div className={styles.teamHeader}>
-              <img src={lacsbgIcon} alt="teamIcon" className={styles.teamLogo} />
-              <div>
-                <Text size={400} weight="bold">{t('settings.team_name')}</Text>
+            <div
+              className={`${styles.teamWatermark}${isDarkMode ? ` ${styles.teamWatermarkDark}` : ""}`}
+              aria-hidden="true"
+            />
+            <div className={styles.teamBody}>
+              <div className={styles.teamHeader}>
+                <div>
+                  <Text size={400} weight="bold">{t('settings.team_name')}</Text>
+                </div>
               </div>
-            </div>
 
-            <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>
-              {t('settings.team_desc')}
-            </Text>
+              <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>
+                {t('settings.team_desc')}
+              </Text>
 
-            <div className={styles.teamButtons}>
-              <Button
-                appearance="outline"
-                size="small"
-                className={styles.pillButton}
-                icon={<Globe24Regular />}
-                onClick={() => openUrl(links.officialWebsite)}
-                style={{ flex: 1 }}
-              >
-                {t('settings.official_website')}
-              </Button>
-              <Button
-                appearance="subtle"
-                size="small"
-                className={styles.pillButton}
-                icon={<Map24Regular />}
-                onClick={() => openUrl(links.otherapps)}
-                style={{ flex: 1 }}
-              >
-                {t('settings.our_products')}
-              </Button>
+              <div className={styles.teamButtons}>
+                <Button
+                  appearance="outline"
+                  size="small"
+                  className={styles.pillButton}
+                  icon={<Globe24Regular />}
+                  onClick={() => openUrl(links.officialWebsite)}
+                >
+                  {t('settings.official_website')}
+                </Button>
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  className={styles.pillButton}
+                  icon={<Map24Regular />}
+                  onClick={() => openUrl(links.otherapps)}
+                >
+                  {t('settings.our_products')}
+                </Button>
+                <Button
+                  appearance="outline"
+                  size="small"
+                  className={styles.pillButton}
+                  icon={<Heart24Regular style={{ color: "var(--colorPaletteRedForeground1)" }} />}
+                  onClick={() => setIsDonationDialogOpen(true)}
+                >
+                  {t('settings.donate_us')}
+                </Button>
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  className={styles.pillButton}
+                  icon={<Person24Regular />}
+                  onClick={() => openUrl(links.contact)}
+                >
+                  {t('settings.contact_us')}
+                </Button>
+              </div>
             </div>
           </Card>
         </div>
+
+        {/* --- 中卡片一行：运行环境(含体检) + 政策与隐私 --- */}
+        <div className={styles.duoGrid}>
+          <Card
+            className={`${styles.miniCard} ${styles.miniCardClickable}`}
+            onClick={() => setIsEnvDialogOpen(true)}
+            title={t('settings.card_click_hint')}
+          >
+            <div className={styles.miniHead}>
+              <Desktop24Regular style={{ color: "var(--colorBrandForeground1)" }} />
+              <Text size={300} weight="bold">{t('settings.env_card_title')}</Text>
+              <Open20Regular className={styles.miniOpenIcon} />
+            </div>
+            {diag ? (
+              <>
+                <div className={styles.miniLine}>
+                  <span className={styles.miniLineLabel}>{t('settings.spec_app_version')}</span>
+                  <span className={styles.miniLineValue}>{diag.version}</span>
+                </div>
+                <div className={styles.miniLine}>
+                  <span className={styles.miniLineLabel}>{t('settings.spec_system')}</span>
+                  <span className={styles.miniLineValue} title={diag.osVersion}>{diag.osVersion || `${diag.platform} ${diag.arch}`}</span>
+                </div>
+                <div className={styles.miniLine}>
+                  <span className={styles.miniLineLabel}>{t('settings.spec_webview')}</span>
+                  <span className={styles.miniLineValue}>{diag.webview || '-'}</span>
+                </div>
+              </>
+            ) : (
+              <Spinner size="tiny" />
+            )}
+            <div className={styles.doctorSummary}>
+              {!doctor ? (
+                <Spinner size="tiny" label={t('settings.doctor_running')} />
+              ) : doctor.healthy ? (
+                <span className={styles.statusChip} style={{ color: "var(--colorPaletteLightGreenForeground1)" }}>
+                  <CheckmarkCircle24Regular />
+                  {t('settings.doctor_all_good')}
+                </span>
+              ) : (
+                <>
+                  {doctor.failCount > 0 && (
+                    <span className={styles.statusChip} style={{ color: "var(--colorStatusDangerForeground1)" }}>
+                      <Warning24Regular />
+                      {t('settings.doctor_fail_count')} × {doctor.failCount}
+                    </span>
+                  )}
+                  {doctor.warnCount > 0 && (
+                    <span className={styles.statusChip} style={{ color: "var(--colorStatusWarningForeground1)" }}>
+                      <Warning24Regular />
+                      {t('settings.doctor_warn_count')} × {doctor.warnCount}
+                    </span>
+                  )}
+                  <span className={styles.statusChip} style={{ color: "var(--colorPaletteLightGreenForeground1)" }}>
+                    <CheckmarkCircle24Regular />
+                    {t('settings.doctor_pass_count')} × {doctor.passCount}
+                  </span>
+                </>
+              )}
+            </div>
+          </Card>
+
+          <Card className={styles.miniCard}>
+            <div className={styles.miniHead}>
+              <Shield24Regular style={{ color: "var(--colorBrandForeground1)" }} />
+              <Text size={300} weight="bold">{t('settings.policy_card_title')}</Text>
+            </div>
+            {[
+              { label: t('legal.privacy_policy'), url: links.privacyPolicy },
+              { label: t('legal.user_agreement'), url: links.userAgreement },
+              { label: t('legal.data_collection'), url: links.dataCollection },
+            ].map((item) => (
+              <div
+                key={item.url}
+                className={styles.miniLine}
+                style={{ cursor: "pointer", padding: "4px 2px" }}
+                onClick={() => openUrl(item.url)}
+                title={item.label}
+              >
+                <span className={styles.miniLineValue} style={{ textAlign: "left", fontFamily: "inherit" }}>
+                  {item.label}
+                </span>
+                <Open20Regular style={{ color: "var(--colorNeutralForeground3)", flexShrink: 0 }} />
+              </div>
+            ))}
+          </Card>
+        </div>
+
+        {contributors.length > 0 && (
+          <Card className={styles.miniCard}>
+            <div className={styles.miniHead}>
+              <People24Regular style={{ color: "var(--colorBrandForeground1)" }} />
+              <Text size={300} weight="bold">{t('settings.contributors_title')}</Text>
+              <Text size={200} style={{ color: "var(--colorNeutralForeground3)", marginLeft: "4px" }}>
+                {contributors.length}+
+              </Text>
+            </div>
+            <div className={styles.contributorRow}>
+              {contributors.map((c) => (
+                <img
+                  key={c.login}
+                  className={styles.contributorAvatar}
+                  src={c.avatarUrl}
+                  alt={c.login}
+                  title={`${c.login} · ${c.contributions} commits`}
+                  onClick={() => openUrl(c.htmlUrl)}
+                  loading="lazy"
+                />
+              ))}
+            </div>
+          </Card>
+        )}
 
         {/* --- Community & Social Bento Chips --- */}
         <div className={styles.communitySection}>
@@ -535,14 +907,6 @@ const AboutPanel: React.FC = () => {
               <div className={styles.socialTileLeft}>
                 <Heart24Regular style={{ color: "var(--colorPaletteRedForeground1)" }} />
                 <Text size={200} weight="semibold">{t('settings.feedback')}</Text>
-              </div>
-              <Open20Regular style={{ color: "var(--colorNeutralForeground3)" }} />
-            </div>
-
-            <div className={styles.socialTile} onClick={() => openUrl(links.contact)}>
-              <div className={styles.socialTileLeft}>
-                <Person24Regular style={{ color: "var(--colorNeutralForeground1)" }} />
-                <Text size={200} weight="semibold">{t('settings.contact_us')}</Text>
               </div>
               <Open20Regular style={{ color: "var(--colorNeutralForeground3)" }} />
             </div>
@@ -625,6 +989,105 @@ const AboutPanel: React.FC = () => {
             </DialogContent>
             <DialogActions>
               <Button appearance="primary" className={styles.pillButton} onClick={() => setIsDonationDialogOpen(false)}>
+                {t('common.close', '关闭')}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
+
+      {/* 运行环境详情弹窗 */}
+      <Dialog open={isEnvDialogOpen} onOpenChange={(_, d) => setIsEnvDialogOpen(d.open)}>
+        <DialogSurface className={styles.openSourceDialog}>
+          <DialogBody>
+            <DialogTitle>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                <Desktop24Regular style={{ color: "var(--colorBrandForeground1)" }} />
+                <span>{t('settings.env_card_title')}</span>
+              </div>
+            </DialogTitle>
+            <DialogContent>
+              {diag ? (
+                <div className={styles.specsGrid}>
+                  <div className={styles.specItem}>
+                    <span className={styles.specLabel}>{t('settings.spec_app_version')}</span>
+                    <span className={styles.specValue}>{diag.version}{diag.commit ? ` (${diag.commit})` : ''}</span>
+                  </div>
+                  <div className={styles.specItem}>
+                    <span className={styles.specLabel}>{t('settings.spec_build_date')}</span>
+                    <span className={styles.specValue}>{diag.buildDate || '-'}</span>
+                  </div>
+                  <div className={styles.specItem}>
+                    <span className={styles.specLabel}>{t('settings.spec_toolchain')}</span>
+                    <span className={styles.specValue}>
+                      Tauri {diag.tauriVersion || '2'} · Rust {String(diag.rustVersion || '').replace(/^rustc\s+/, '')}
+                    </span>
+                  </div>
+                  <div className={styles.specItem}>
+                    <span className={styles.specLabel}>{t('settings.spec_system')}</span>
+                    <span className={styles.specValue} title={diag.osVersion}>{diag.osVersion || `${diag.platform} ${diag.arch}`}</span>
+                  </div>
+                  <div className={styles.specItem}>
+                    <span className={styles.specLabel}>{t('settings.spec_webview')}</span>
+                    <span className={styles.specValue}>{diag.webview || '-'}</span>
+                  </div>
+                  <div className={styles.specItem}>
+                    <span className={styles.specLabel}>{t('settings.spec_data_dir')}</span>
+                    <span className={styles.specValue} title={diag.dataDir}>{diag.dataDir || '-'}</span>
+                  </div>
+                  <div className={styles.specItem}>
+                    <span className={styles.specLabel}>{t('settings.spec_config_dir')}</span>
+                    <span className={styles.specValue} title={diag.configDir}>{diag.configDir || '-'}</span>
+                  </div>
+                  <div className={styles.specItem}>
+                    <span className={styles.specLabel}>{t('settings.spec_exe')}</span>
+                    <span className={styles.specValue} title={diag.exePath}>{diag.exePath || '-'}</span>
+                  </div>
+                </div>
+              ) : (
+                <Spinner size="small" />
+              )}
+
+              {/* 环境体检区（集成于运行环境详情内） */}
+              <div style={{ marginTop: "16px" }}>
+                <div className={styles.specsHeader} style={{ marginBottom: "10px" }}>
+                  <Warning24Regular style={{ color: doctor && (doctor.failCount + doctor.warnCount) > 0 ? "var(--colorStatusWarningForeground1)" : "var(--colorPaletteLightGreenForeground1)" }} />
+                  <Text size={300} weight="bold">{t('settings.doctor_card_title')}</Text>
+                </div>
+                {!doctor ? (
+                  <Spinner size="tiny" label={t('settings.doctor_running')} />
+                ) : doctor.healthy ? (
+                  <span className={styles.statusChip} style={{ color: "var(--colorPaletteLightGreenForeground1)" }}>
+                    <CheckmarkCircle24Regular />
+                    {t('settings.doctor_all_good')}
+                  </span>
+                ) : (
+                  <div className={styles.doctorDialogList}>
+                    {doctor.findings
+                      .filter((f) => f.status !== "pass")
+                      .map((f) => (
+                        <div key={f.id} className={styles.doctorRow}>
+                          <Badge
+                            appearance="tint"
+                            color={f.status === "warn" ? "warning" : f.status === "fail" ? "danger" : "informative"}
+                          >
+                            {t(`settings.environment.status.${f.status}`)}
+                          </Badge>
+                          <div className={styles.doctorRowBody}>
+                            <Text size={200} weight="semibold">{f.title}</Text>
+                            <Text size={200} style={{ color: "var(--colorNeutralForeground3)" }}>{f.detail}</Text>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </div>
+            </DialogContent>
+            <DialogActions>
+              <Button appearance="subtle" className={styles.pillButton} icon={<Copy20Regular />} disabled={!diag} onClick={copyDiagnostics}>
+                {t('settings.copy_diagnostics')}
+              </Button>
+              <Button appearance="primary" className={styles.pillButton} onClick={() => setIsEnvDialogOpen(false)}>
                 {t('common.close', '关闭')}
               </Button>
             </DialogActions>

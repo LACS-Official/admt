@@ -277,7 +277,7 @@ const useStyles = makeStyles({
   headerTabList: {
     flex: "1 1 auto",
     backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-pill)",
+    borderRadius: "var(--admt-radius-tab)",
     padding: "3px 4px",
     display: "inline-flex",
     alignItems: "center",
@@ -292,7 +292,7 @@ const useStyles = makeStyles({
       fontSize: "12px",
       padding: "4px 12px",
       minHeight: "26px",
-      borderRadius: "var(--admt-radius-pill)",
+      borderRadius: "calc(var(--admt-radius-tab) - 4px)",
       transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
       border: "none",
       fontWeight: 500,

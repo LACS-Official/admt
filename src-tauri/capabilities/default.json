@@ -14,6 +14,9 @@
     "autostart:allow-enable",
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
+    "global-shortcut:allow-register",
+    "global-shortcut:allow-unregister",
+    "global-shortcut:allow-is-registered",
     "core:default",
     "core:window:allow-minimize",
     "core:window:allow-maximize",
@@ -23,6 +26,19 @@
     "core:window:allow-is-maximized",
     "core:window:allow-set-always-on-top",
     "core:window:allow-is-always-on-top",
+    "core:window:allow-set-size",
+    "core:window:allow-set-position",
+    "core:window:allow-set-min-size",
+    "core:window:allow-set-max-size",
+    "core:window:allow-inner-size",
+    "core:window:allow-outer-size",
+    "core:window:allow-inner-position",
+    "core:window:allow-outer-position",
+    "core:window:allow-current-monitor",
+    "core:window:allow-primary-monitor",
+    "core:window:allow-available-monitors",
+    "core:window:allow-scale-factor",
+    "core:webview:allow-internal-toggle-devtools",
     "core:window:allow-set-focus",
     "core:window:allow-is-focused",
     "core:window:allow-show",
@@ -101,6 +117,7 @@
         { "url": "http://*:*" }
       ]
     },
-    "log:default"
+    "log:default",
+    "notification:default"
   ]
 }

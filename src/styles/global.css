@@ -25,6 +25,7 @@ body {
   --admt-radius-control: 4px;
   --admt-radius-fine: 2px;
   --admt-radius-pill: 9999px;
+  --admt-radius-tab: 8px;
 }
 
 #root {

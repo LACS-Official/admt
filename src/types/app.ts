@@ -32,6 +32,8 @@ export interface AppConfig {
   systemTrayEnabled: boolean;
   autoStartEnabled: boolean;
   minimizeToTrayOnClose: boolean;
+  /** 关闭应用时是否弹窗询问（直接关闭 / 最小化到托盘） */
+  closeConfirmEnabled?: boolean;
   startMinimizedToTray: boolean;
   soundEnabled: boolean;
   /** 自动检查更新（启动时静默检查） */
@@ -72,7 +74,6 @@ export type AppView =
   | "adb-zone"
   | "flash-zone"
   | "device-management"
-  | "extended-features"
   | "online-resources"
   | "settings"
   | "demo"
@@ -88,7 +89,7 @@ export type SettingsView =
   | "display-settings"
   | "other-settings"
   | "ai-settings"
-  | "privacy"
+  | "data-security"
   | "usage-tracking"
   | "logs";
 

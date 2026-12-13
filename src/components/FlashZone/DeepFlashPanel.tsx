@@ -76,7 +76,7 @@ const useStyles = makeStyles({
   subTabs: {
     flexShrink: 0,
     backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-pill)",
+    borderRadius: "var(--admt-radius-tab)",
     padding: "3px 4px",
     display: "inline-flex",
     alignItems: "center",
@@ -87,7 +87,7 @@ const useStyles = makeStyles({
       fontSize: "12px",
       padding: "5px 14px",
       minHeight: "28px",
-      borderRadius: "var(--admt-radius-pill)",
+      borderRadius: "calc(var(--admt-radius-tab) - 4px)",
       border: "none",
       fontWeight: 500,
       color: "var(--colorNeutralForeground2)",

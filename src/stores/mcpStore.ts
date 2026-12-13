@@ -174,6 +174,111 @@ export const ADMT_BUILTIN_MCP_TOOLS: McpToolDefinition[] = [
       required: ["query"],
     },
   },
+  {
+    name: "admt_list_device_dir",
+    description: "列出 Android 设备指定目录下的文件与权限信息（adb shell ls -la）。受「允许 ADB / Fastboot / 本机命令执行」开关管控，关闭时返回 permission_denied",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "设备上的目录路径，默认 /sdcard",
+        },
+        serial: {
+          type: "string",
+          description: "设备序列号（可选）",
+        },
+      },
+    },
+  },
+  {
+    name: "admt_read_device_file",
+    description: "读取 Android 设备上某个文本文件的 UTF-8 内容（默认上限 256KB，超出自动截断）。受「允许 ADB / Fastboot / 本机命令执行」开关管控",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "设备上的文件绝对路径，如 /sdcard/Download/config.json",
+        },
+        maxBytes: {
+          type: "integer",
+          description: "最多读取的字节数，默认 262144，硬上限 2097152",
+        },
+        serial: {
+          type: "string",
+          description: "设备序列号（可选）",
+        },
+      },
+      required: ["path"],
+    },
+  },
+  {
+    name: "admt_write_device_file",
+    description: "将 UTF-8 文本内容写入 Android 设备上的指定文件（先落地宿主临时文件再 adb push，避免 shell 转义破坏内容）。受「允许 ADB / Fastboot / 本机命令执行」开关管控",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "设备上的目标文件绝对路径",
+        },
+        content: {
+          type: "string",
+          description: "要写入的文本内容",
+        },
+        serial: {
+          type: "string",
+          description: "设备序列号（可选）",
+        },
+      },
+      required: ["path", "content"],
+    },
+  },
+  {
+    name: "admt_pull_device_file",
+    description: "从 Android 设备拉取文件/目录到宿主电脑本地路径（adb pull）。受「允许 ADB / Fastboot / 本机命令执行」开关管控",
+    inputSchema: {
+      type: "object",
+      properties: {
+        remotePath: {
+          type: "string",
+          description: "设备上的源文件/目录路径",
+        },
+        localPath: {
+          type: "string",
+          description: "宿主电脑本地目标路径",
+        },
+        serial: {
+          type: "string",
+          description: "设备序列号（可选）",
+        },
+      },
+      required: ["remotePath", "localPath"],
+    },
+  },
+  {
+    name: "admt_push_file_to_device",
+    description: "将宿主电脑本地文件推送到 Android 设备指定路径（adb push）。受「允许 ADB / Fastboot / 本机命令执行」开关管控",
+    inputSchema: {
+      type: "object",
+      properties: {
+        localPath: {
+          type: "string",
+          description: "宿主电脑本地源文件路径",
+        },
+        remotePath: {
+          type: "string",
+          description: "设备上的目标路径",
+        },
+        serial: {
+          type: "string",
+          description: "设备序列号（可选）",
+        },
+      },
+      required: ["localPath", "remotePath"],
+    },
+  },
 ];
 
 // 预置 AI Skills 资源

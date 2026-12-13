@@ -1,4 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
+import { appDataDir, join } from "@tauri-apps/api/path";
+import { writeTextFile } from "@tauri-apps/plugin-fs";
 import { useDeviceStore } from "../stores/deviceStore";
 import { CommandResult } from "../types/device";
 import { yuanbaoSearchService } from "./yuanbaoSearchService";
@@ -369,6 +371,151 @@ export async function executeMcpTool(toolName: string, args: Record<string, any>
             ],
           },
         };
+      }
+
+      case "admt_list_device_dir": {
+        const targetSerial =
+          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
+        if (!targetSerial) {
+          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法浏览目录" };
+        }
+        const dirPath = args.path || "/sdcard";
+        try {
+          const res = await invoke<CommandResult>("execute_adb_command", {
+            serial: targetSerial,
+            command: "shell",
+            args: ["ls", "-la", dirPath],
+          });
+          if (res.success) {
+            return { success: true, toolName, result: { path: dirPath, listing: res.output || "(空目录或不存在)" } };
+          }
+          return { success: false, toolName, result: null, error: res.error || res.output };
+        } catch (e: any) {
+          return { success: false, toolName, result: null, error: e.message || "浏览设备目录失败" };
+        }
+      }
+
+      case "admt_read_device_file": {
+        const targetSerial =
+          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
+        if (!targetSerial) {
+          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法读取文件" };
+        }
+        const filePath = args.path;
+        if (!filePath) {
+          return { success: false, toolName, result: null, error: "缺少 path 参数" };
+        }
+        const maxBytes = Math.min(Number(args.maxBytes) || 256 * 1024, 2 * 1024 * 1024);
+        try {
+          const res = await invoke<CommandResult>("execute_adb_command", {
+            serial: targetSerial,
+            command: "exec-out",
+            args: ["cat", filePath],
+          });
+          if (!res.success) {
+            return { success: false, toolName, result: null, error: res.error || res.output };
+          }
+          let text = res.output || "";
+          let truncated = false;
+          if (text.length > maxBytes) {
+            text = text.slice(0, maxBytes);
+            truncated = true;
+          }
+          return { success: true, toolName, result: { path: filePath, content: text, truncated } };
+        } catch (e: any) {
+          return { success: false, toolName, result: null, error: e.message || "读取设备文件失败" };
+        }
+      }
+
+      case "admt_write_device_file": {
+        const targetSerial =
+          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
+        if (!targetSerial) {
+          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法写入文件" };
+        }
+        const destPath = args.path;
+        const content = args.content;
+        if (!destPath || typeof content !== "string") {
+          return { success: false, toolName, result: null, error: "缺少 path 或 content 参数" };
+        }
+        try {
+          // 先写入宿主 AppData 临时文件，再 adb push，避免 shell 转义破坏内容
+          const dir = await appDataDir();
+          const tmp = await join(dir, `admt_mcp_write_${Date.now()}.tmp`);
+          await writeTextFile(tmp, content);
+          const res = await invoke<CommandResult>("push_file", {
+            serial: targetSerial,
+            localPath: tmp,
+            remotePath: destPath,
+          });
+          await invoke("delete_file", { path: tmp }).catch(() => {});
+          if (res.success) {
+            return { success: true, toolName, result: { path: destPath, bytes: content.length, message: `已写入设备文件 [${destPath}]` } };
+          }
+          return { success: false, toolName, result: null, error: res.error || res.output };
+        } catch (e: any) {
+          return { success: false, toolName, result: null, error: e.message || "写入设备文件失败" };
+        }
+      }
+
+      case "admt_pull_device_file": {
+        const targetSerial =
+          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
+        if (!targetSerial) {
+          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法拉取文件" };
+        }
+        const remotePath = args.remotePath;
+        const localPath = args.localPath;
+        if (!remotePath || !localPath) {
+          return { success: false, toolName, result: null, error: "缺少 remotePath 或 localPath 参数" };
+        }
+        try {
+          const res = await invoke<CommandResult>("pull_file", {
+            serial: targetSerial,
+            remotePath,
+            localPath,
+          });
+          return {
+            success: res.success,
+            toolName,
+            result: res.success
+              ? { message: `已拉取 [${remotePath}] -> [${localPath}]` }
+              : null,
+            error: res.success ? undefined : res.error || res.output,
+          };
+        } catch (e: any) {
+          return { success: false, toolName, result: null, error: e.message || "拉取设备文件失败" };
+        }
+      }
+
+      case "admt_push_file_to_device": {
+        const targetSerial =
+          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
+        if (!targetSerial) {
+          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法推送文件" };
+        }
+        const localPath = args.localPath;
+        const remotePath = args.remotePath;
+        if (!localPath || !remotePath) {
+          return { success: false, toolName, result: null, error: "缺少 localPath 或 remotePath 参数" };
+        }
+        try {
+          const res = await invoke<CommandResult>("push_file", {
+            serial: targetSerial,
+            localPath,
+            remotePath,
+          });
+          return {
+            success: res.success,
+            toolName,
+            result: res.success
+              ? { message: `已推送 [${localPath}] -> 设备 [${remotePath}]` }
+              : null,
+            error: res.success ? undefined : res.error || res.output,
+          };
+        } catch (e: any) {
+          return { success: false, toolName, result: null, error: e.message || "推送文件到设备失败" };
+        }
       }
 
       default:

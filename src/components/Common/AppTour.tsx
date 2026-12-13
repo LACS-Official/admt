@@ -121,15 +121,6 @@ const AppTour: React.FC<AppTourProps> = ({ runTour, mode = 'detailed', onTourEnd
                     }
                 },
                 {
-                    element: '#tour-extended-tabs',
-                    popover: {
-                        title: t('tour.extended_tabs_title', '扩展工具集'),
-                        description: t('tour.extended_tabs_desc', '在这里您可以探索更多由社区或官方提供的增强插件和实用辅助程序。'),
-                        side: "bottom",
-                        align: 'start'
-                    }
-                },
-                {
                     element: '#tour-tab-online-resources',
                     popover: {
                         title: t('tour.tab_online_title', '在线资源'),
@@ -151,12 +142,39 @@ const AppTour: React.FC<AppTourProps> = ({ runTour, mode = 'detailed', onTourEnd
                     }
                 },
                 {
+                    element: '#tour-companion-button',
+                    popover: {
+                        title: t('tour.companion_button_title', '设备互联中心'),
+                        description: t('tour.companion_button_desc', '独立悬浮窗，用于电脑与手机之间的剪贴板同步、文件快传等互联操作。'),
+                        side: "right",
+                        align: "start"
+                    }
+                },
+                {
                     element: '#tour-ai-button',
                     popover: {
                         title: t('tour.ai_button_title', 'AI 智能助手'),
                         description: t('tour.ai_button_desc', 'AI 执行命令、分析日志、解答技术问题。'),
-                        side: "bottom",
-                        align: 'end'
+                        side: "right",
+                        align: "start"
+                    }
+                },
+                {
+                    element: '#tour-command-line',
+                    popover: {
+                        title: t('tour.command_line_title', '快捷命令行'),
+                        description: t('tour.command_line_desc', '快速呼出终端窗口，支持直接执行 ADB 命令和快捷脚本。'),
+                        side: "right",
+                        align: 'start'
+                    }
+                },
+                {
+                    element: '#tour-logs',
+                    popover: {
+                        title: t('tour.logs_title', '实时日志'),
+                        description: t('tour.logs_desc', '查看应用程序和连接设备的运行日志，方便排查问题。'),
+                        side: "right",
+                        align: 'start'
                     }
                 },
                 {
@@ -196,24 +214,6 @@ const AppTour: React.FC<AppTourProps> = ({ runTour, mode = 'detailed', onTourEnd
                     }
                 },
                 {
-                    element: '#tour-command-line',
-                    popover: {
-                        title: t('tour.command_line_title', '快捷命令行'),
-                        description: t('tour.command_line_desc', '快速呼出终端窗口，支持直接执行 ADB 命令和快捷脚本。'),
-                        side: "right",
-                        align: 'end'
-                    }
-                },
-                {
-                    element: '#tour-logs',
-                    popover: {
-                        title: t('tour.logs_title', '实时日志'),
-                        description: t('tour.logs_desc', '查看应用程序和连接设备的运行日志，方便排查问题。'),
-                        side: "right",
-                        align: 'end'
-                    }
-                },
-                {
                     element: '#tour-tab-settings',
                     popover: {
                         title: t('tour.tab_settings_title', '应用设置'),
@@ -248,12 +248,20 @@ const AppTour: React.FC<AppTourProps> = ({ runTour, mode = 'detailed', onTourEnd
                 }
             ];
 
-            // 过滤步骤
-            const steps = mode === 'concise' 
-                ? allSteps.filter(step => 
-                    ['#tour-device-info', '#tour-tab-home', '#tour-tab-adb-zone', '#tour-tab-flash-zone', '#tour-tab-root', '#tour-tab-extended-features', '#tour-tab-online-resources', '#tour-tab-settings', '#tour-main-content'].includes(step.element as string)
+            // 过滤步骤：先按模式筛选，再剔除当前 DOM 中不存在的 target。
+            // 例如关闭「设备互联中心」后其入口按钮不再渲染，driver.js 遇到
+            // 缺失元素会直接中断整条引导，所以必须过滤掉。
+            const modeSteps = mode === 'concise'
+                ? allSteps.filter(step =>
+                    ['#tour-device-info', '#tour-tab-home', '#tour-tab-adb-zone', '#tour-tab-flash-zone', '#tour-tab-root', '#tour-tab-online-resources', '#tour-tab-settings', '#tour-main-content'].includes(step.element as string)
                   )
                 : allSteps;
+
+            const steps = modeSteps.filter((step) => {
+                const target = step.element;
+                if (typeof target !== 'string' || !target.startsWith('#')) return true;
+                return !!document.querySelector(target);
+            });
 
             const driverObj = driver({
                 showProgress: true,

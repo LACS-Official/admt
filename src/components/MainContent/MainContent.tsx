@@ -29,6 +29,7 @@ import UnlinkIcon from "../../assets/icons/devices/Unlink.gif";
 import { useAppStore } from "../../stores/appStore";
 import { useDeviceStore } from "../../stores/deviceStore";
 import { useThemeStore } from "../../stores/themeStore";
+import { useCompanionStore } from "../../stores/companionStore";
 import { useDeviceService } from "../../services/deviceService";
 import { AppView } from "../../types/app";
 import HomePage from "../Home/HomePage";
@@ -37,6 +38,7 @@ import EnvCheckBanner from "../Common/EnvCheckBanner";
 import { DeviceSelectionModal } from "../Modals/DeviceSelectionModal";
 import AutoMirrorManager from "../Common/AutoMirrorManager";
 import { systemTrayManager } from "../../services/systemTrayManager";
+import { systemTrayService } from "../../services/systemTrayService";
 import { logService } from '../../services/logService';
 import { toggleCompanionWindow } from '../../services/companionService';
 
@@ -45,7 +47,6 @@ import { toggleCompanionWindow } from '../../services/companionService';
 const AdbZonePanel = React.lazy(() => import("../AdbTools/AdbZonePanel"));
 const FlashZonePanel = React.lazy(() => import("../FlashZone/FlashZonePanel"));
 const RootPanel = React.lazy(() => import("../Root/RootPanel"));
-const ExtendedFeaturesPanel = React.lazy(() => import("../ExtendedFeatures/ExtendedFeaturesPanel"));
 const OnlineZonePanel = React.lazy(() => import("../OnlineResources/OnlineZonePanel"));
 const SettingsPanel = React.lazy(() => import("../Settings/SettingsPanel"));
 const CommandExecutePanel = React.lazy(() => import("../Others/CommandExecutePanel"));
@@ -156,7 +157,7 @@ const useStyles = makeStyles({
     width: "42px",
     minWidth: "42px",
     maxWidth: "42px",
-    height: "36px",
+    height: "40px",
     padding: "0",
     justifyContent: "center",
   },
@@ -695,8 +696,8 @@ const useStyles = makeStyles({
   },
   aiActionButton: {
     width: "100%",
-    height: "36px",
-    fontSize: "12.5px",
+    height: "40px",
+    fontSize: "12px",
     fontWeight: "600",
     borderRadius: "var(--admt-radius-control)",
     display: "flex",
@@ -754,12 +755,17 @@ const useStyles = makeStyles({
       transform: "scale(0.98)",
     },
   },
-  // 设备互联中心入口比其他底部按钮更高，突出主入口
+  // 设备互联中心入口与底部其他按钮保持统一高度。
+  // 注意：这里复用了 actionButton，而它带有 flex:1（在横向按钮组里用于等宽），
+  // 在纵向容器里会把 flex-basis 压成 0，导致高度塌陷、与其它按钮不齐，
+  // 因此必须显式改成 flex:0 0 auto，让 height:40px 真正生效。
   companionButton: {
-    height: "44px",
+    height: "40px",
+    flex: "0 0 auto",
   },
   companionButtonCollapsed: {
-    height: "44px",
+    height: "40px",
+    flex: "0 0 auto",
   },
   actionButtonSelected: {
     backgroundColor: "var(--colorBrandBackground2)",
@@ -852,6 +858,15 @@ const MainContent: React.FC = () => {
   // 版本检查相关状态
   const [triggerVersionCheck, setTriggerVersionCheck] = useState(false);
   const [updateCheckCompleted, setUpdateCheckCompleted] = useState(false);
+
+  // 设备互联中心总开关：关闭时不渲染底部入口（后端同时停用热键与局域网发现）
+  const companionEnabled = useCompanionStore((s) => s.enabled);
+  const companionLoaded = useCompanionStore((s) => s.loaded);
+  const loadCompanionEnabled = useCompanionStore((s) => s.load);
+  useEffect(() => {
+    loadCompanionEnabled();
+  }, [loadCompanionEnabled]);
+  const showCompanionEntry = companionLoaded && companionEnabled;
 
   // 离线弹窗状态
   const [isOfflineDialogOpen, setIsOfflineDialogOpen] = useState(false);
@@ -965,6 +980,7 @@ const MainContent: React.FC = () => {
   useEffect(() => {
     const initializeSystemTray = async () => {
       try {
+        await systemTrayService().ensureMainWindowCloseInterceptor();
         // 检查是否已经初始化，避免重复初始化
         if (
           !systemTrayManager.isReady() &&
@@ -1296,8 +1312,6 @@ const MainContent: React.FC = () => {
         return <FlashZonePanel />;
       case "root":
         return <RootPanel />;
-      case "extended-features":
-        return <ExtendedFeaturesPanel />;
       case "online-resources":
         return <OnlineZonePanel />;
       case "settings":
@@ -1419,26 +1433,28 @@ const MainContent: React.FC = () => {
         </TabList>
 
         <div className={mergeClasses(styles.buttonGroupContainer, isSidebarCollapsed && styles.buttonGroupContainerCollapsed)}>
-          {/* 设备互联中心按钮（独立悬浮窗） */}
-          <Tooltip content={t("sidebar.companion", "设备互联中心")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">
-            <div
-              className={mergeClasses(
-                styles.actionButton,
-                isSidebarCollapsed && styles.actionButtonCollapsed,
-                isSidebarCollapsed ? styles.companionButtonCollapsed : styles.companionButton
-              )}
-              onClick={() => {
-                toggleCompanionWindow().catch((error) => {
-                  logService.error("打开设备互联中心失败", "MainContent", error instanceof Error ? error : { error: String(error) });
-                });
-              }}
-              title={isSidebarCollapsed ? undefined : t("sidebar.companion", "设备互联中心")}
-              id="tour-companion-button"
-            >
-              <PhoneDesktop24Regular />
-              {!isSidebarCollapsed && <Text>{t("sidebar.companion", "设备互联中心")}</Text>}
-            </div>
-          </Tooltip>
+          {/* 设备互联中心按钮（独立悬浮窗；总开关关闭后整体隐藏） */}
+          {showCompanionEntry && (
+            <Tooltip content={t("sidebar.companion", "设备互联中心")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">
+              <div
+                className={mergeClasses(
+                  styles.actionButton,
+                  isSidebarCollapsed && styles.actionButtonCollapsed,
+                  isSidebarCollapsed ? styles.companionButtonCollapsed : styles.companionButton
+                )}
+                onClick={() => {
+                  toggleCompanionWindow().catch((error) => {
+                    logService.error("打开设备互联中心失败", "MainContent", error instanceof Error ? error : { error: String(error) });
+                  });
+                }}
+                title={isSidebarCollapsed ? undefined : t("sidebar.companion", "设备互联中心")}
+                id="tour-companion-button"
+              >
+                <PhoneDesktop24Regular />
+                {!isSidebarCollapsed && <Text>{t("sidebar.companion", "设备互联中心")}</Text>}
+              </div>
+            </Tooltip>
+          )}
 
           {/* AI 助手按钮 */}
           <Tooltip content={t("main.ai_assistant", "AI 智能助手")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">

@@ -84,13 +84,17 @@ export class TauriHttpService {
 
     // 执行请求（带重试）
     let lastError: Error | null = null;
-    
+
     for (let attempt = 0; attempt <= retryCount; attempt++) {
+      // 每次尝试单独建 AbortController：此前 timeout 只是解构未使用，请求会无限挂起
+      const controller = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | null = null;
       try {
         logService.debug(` 发起 HTTP 请求: ${method} ${url} (尝试 ${attempt + 1}/${retryCount + 1})`, 'tauriHttpService');
 
-        const response = await fetch(url, requestConfig);
-        
+        timer = setTimeout(() => controller.abort(), timeout);
+        const response = await fetch(url, { ...requestConfig, signal: controller.signal });
+
         // 检查响应状态
         if (!response.ok) {
           const errorText = await response.text();
@@ -100,7 +104,7 @@ export class TauriHttpService {
         // 解析响应数据
         const responseText = await response.text();
         let data: any;
-        
+
         try {
           data = JSON.parse(responseText);
         } catch (parseError) {
@@ -118,14 +122,22 @@ export class TauriHttpService {
         };
 
       } catch (error) {
-        lastError = error as Error;
-        
+        const aborted = controller.signal.aborted;
+        lastError = aborted
+          ? new Error(`请求超时（${timeout}ms）: ${method} ${url}`)
+          : (error as Error);
+
         logService.warn(` HTTP 请求失败 (尝试 ${attempt + 1}/${retryCount + 1}): ${method} ${url} - ${lastError.message}, willRetry: ${attempt < retryCount}`, 'tauriHttpService');
+
+        // 超时说明网络基本不可用，继续重试只会拖慢启动，直接放弃
+        if (aborted) break;
 
         // 如果不是最后一次尝试，等待后重试
         if (attempt < retryCount) {
           await this.sleep(retryDelay);
         }
+      } finally {
+        if (timer !== null) clearTimeout(timer);
       }
     }
 

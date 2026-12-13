@@ -8,6 +8,16 @@ import {
   Input,
   Spinner,
   Badge,
+  Switch,
+  TabList,
+  Tab,
+  Menu,
+  MenuTrigger,
+  MenuPopover,
+  MenuList,
+  MenuItem,
+  MenuButton,
+  MenuDivider,
 } from "@fluentui/react-components";
 import {
   ArrowClockwise24Regular,
@@ -17,9 +27,15 @@ import {
   AlertOn24Regular,
   Dismiss24Regular,
   Link24Regular,
+  Phone24Regular,
+  MoreHorizontal24Regular,
+  Settings24Regular,
 } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { getCurrentWindow, currentMonitor, primaryMonitor } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
+import { LogicalSize, PhysicalPosition } from "@tauri-apps/api/dpi";
 import {
   COMPANION_SERVICES,
   type CompanionServiceId,
@@ -31,17 +47,78 @@ import {
   bindWithPin,
   clearAllTokens,
   loadToken,
-} from "../../services/companionService";
-import { useAppStore } from "../../stores/appStore";
+} from "../../services/companionService";import { useAppStore } from "../../stores/appStore";
+import { useCompanionTransfer } from "../../stores/companionTransferStore";
 import { logService } from "../../services/logService";
 import ClipboardSyncTab from "./ClipboardSyncTab";
 import FileTransferTab from "./FileTransferTab";
 import NotificationBridgeTab from "./NotificationBridgeTab";
 
-type HomeView = "home" | "clipboard" | "files" | "notify";
+/** 把键盘事件映射为 Tauri 全局快捷键字符串（必须含修饰键），无效返回 null */
+function hotkeyComboFromEvent(e: KeyboardEvent): string | null {
+  const mods: string[] = [];
+  if (e.ctrlKey) mods.push("Ctrl");
+  if (e.altKey) mods.push("Alt");
+  if (e.shiftKey) mods.push("Shift");
+  if (e.metaKey) mods.push("Super");
+  if (mods.length === 0) return null;
+  const k = e.key;
+  if (["Control", "Alt", "Shift", "Meta", "OS"].includes(k)) return null; // 仅按下修饰键，等待主键
+  const named: Record<string, string> = {
+    " ": "Space", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+    Enter: "Enter", Tab: "Tab", Backspace: "Backspace", Delete: "Delete", Insert: "Insert",
+    Home: "Home", End: "End", PageUp: "PageUp", PageDown: "PageDown",
+  };
+  let base: string;
+  if (named[k]) base = named[k];
+  else if (/^[a-zA-Z]$/.test(k)) base = k.toUpperCase();
+  else if (/^[0-9]$/.test(k)) base = k;
+  else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(k)) base = k;
+  else base = k;
+  return `${mods.join("+")}+${base}`;
+}
+
+type HomeView = "home" | "clipboard" | "files" | "notify" | "settings";
+
+const LS = {
+  corner: "admt_companion_corner",
+  ontop: "admt_companion_ontop",
+  drag: "admt_companion_drag",
+  preset: "admt_companion_size_preset",
+};
+const SIZE_PRESETS: Record<string, [number, number]> = {
+  small: [340, 260],
+  medium: [380, 290],
+  large: [460, 360],
+};
+const readBool = (k: string, def: boolean): boolean => {
+  const v = localStorage.getItem(k);
+  return v === null ? def : v === "1";
+};
+const readStr = (k: string, def: string): string => localStorage.getItem(k) || def;
+
+/** 按停靠角落把窗口移动到屏幕对应位置（基于当前显示器工作区，物理像素）。 */
+async function applyCorner(corner: string): Promise<void> {
+  const win = getCurrentWindow();
+  const monitor = (await currentMonitor()) || (await primaryMonitor());
+  if (!monitor) return;
+  const wa = monitor.workArea;
+  const size = await win.outerSize();
+  const m = 16;
+  const x =
+    corner === "br" || corner === "tr"
+      ? wa.position.x + wa.size.width - size.width - m
+      : wa.position.x + m;
+  const y =
+    corner === "tl" || corner === "tr"
+      ? wa.position.y + m
+      : wa.position.y + wa.size.height - size.height - m;
+  await win.setPosition(new PhysicalPosition(Math.round(x), Math.round(y)));
+}
 
 const useStyles = makeStyles({
   container: {
+    position: "relative",
     display: "flex",
     flexDirection: "column",
     height: "100vh",
@@ -49,11 +126,11 @@ const useStyles = makeStyles({
     overflow: "hidden",
   },
   titleBar: {
-    height: "42px",
+    height: "40px",
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: "0 8px 0 16px",
+    padding: "0 8px 0 14px",
     backgroundColor: "var(--colorNeutralBackground3)",
     userSelect: "none",
     cursor: "default",
@@ -82,16 +159,16 @@ const useStyles = makeStyles({
   scroll: {
     flex: 1,
     overflowY: "auto",
-    padding: "0 14px 18px",
+    padding: "0 12px 14px",
     display: "flex",
     flexDirection: "column",
-    gap: "12px",
+    gap: "10px",
   },
   card: {
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
-    padding: "14px 16px",
+    gap: "8px",
+    padding: "12px 14px",
     backgroundColor: "var(--colorNeutralBackground1)",
     borderRadius: "var(--admt-radius-card)",
     boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
@@ -178,8 +255,8 @@ const useStyles = makeStyles({
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    gap: "8px",
-    padding: "22px 16px",
+    gap: "6px",
+    padding: "14px 14px",
     backgroundColor: "var(--colorNeutralBackground1)",
     borderRadius: "var(--admt-radius-card)",
     boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
@@ -204,7 +281,7 @@ const useStyles = makeStyles({
     borderRadius: "50%",
   },
   brandTitle: {
-    fontSize: "17px",
+    fontSize: "15px",
     fontWeight: 700,
     color: "var(--colorNeutralForeground1)",
     letterSpacing: "-0.01em",
@@ -216,8 +293,8 @@ const useStyles = makeStyles({
   tilesGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(4, 1fr)",
-    gap: "14px 8px",
-    padding: "16px 8px",
+    gap: "10px 8px",
+    padding: "12px 8px",
     backgroundColor: "var(--colorNeutralBackground1)",
     borderRadius: "var(--admt-radius-card)",
     boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
@@ -244,8 +321,8 @@ const useStyles = makeStyles({
     },
   },
   tileIcon: {
-    width: "52px",
-    height: "52px",
+    width: "44px",
+    height: "44px",
     borderRadius: "50%",
     display: "flex",
     alignItems: "center",
@@ -288,6 +365,60 @@ const useStyles = makeStyles({
     textAlign: "center",
     padding: "12px 0",
   },
+  deviceCard: {
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
+    padding: "12px 14px",
+    borderRadius: "var(--admt-radius-card)",
+    border: "1px solid var(--colorNeutralStroke2)",
+    backgroundColor: "var(--colorNeutralBackground1)",
+  },
+  deviceIconCircle: {
+    width: "44px",
+    height: "44px",
+    borderRadius: "50%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    color: "var(--colorBrandForeground1)",
+    background:
+      "linear-gradient(160deg, var(--colorBrandBackground2) 0%, var(--colorPaletteYellowBackground1) 100%)",
+    border: "1px solid var(--colorNeutralStroke2)",
+  },
+  deviceIcon: {
+    width: "22px",
+    height: "22px",
+  },
+  deviceMeta: {
+    display: "flex",
+    flexDirection: "column",
+    flex: 1,
+    minWidth: "0",
+    gap: "2px",
+  },
+  deviceName: {
+    fontSize: "13px",
+    fontWeight: 600,
+    color: "var(--colorNeutralForeground1)",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  deviceSub: {
+    fontSize: "11px",
+    color: "var(--colorNeutralForeground3)",
+    fontFamily: "monospace",
+  },
+  moreBtn: {
+    width: "32px",
+    height: "32px",
+    minWidth: "32px",
+    borderRadius: "50%",
+    padding: "0",
+    flexShrink: 0,
+  },
 });
 
 interface TileDef {
@@ -305,6 +436,7 @@ export const CompanionWindow: React.FC = () => {
   const [devices, setDevices] = useState<DiscoveredDevice[]>([]);
   const [scanning, setScanning] = useState(false);
   const [selectedIp, setSelectedIp] = useState("");
+  const [manualIp, setManualIp] = useState("");
   const [pin, setPin] = useState("");
   const [binding, setBinding] = useState(false);
   const [bound, setBound] = useState(false);
@@ -313,6 +445,88 @@ export const CompanionWindow: React.FC = () => {
     files: false,
     notify: false,
   });
+
+  // 悬浮窗设置（持久化 + 实时应用）
+  const [settingsTab, setSettingsTab] = useState<"layout" | "general">("layout");
+  const [sizePreset, setSizePreset] = useState<string>(() => readStr(LS.preset, "medium"));
+  const [corner, setCorner] = useState<string>(() => readStr(LS.corner, "br"));
+  const [alwaysOnTop, setAlwaysOnTop] = useState<boolean>(() => readBool(LS.ontop, true));
+  const [dragEnabled, setDragEnabled] = useState<boolean>(() => readBool(LS.drag, true));
+  const [dragOver, setDragOver] = useState(false);
+  const [hotkey, setHotkey] = useState("");
+  const [hotkeyRecording, setHotkeyRecording] = useState(false);
+  const [hotkeyMsg, setHotkeyMsg] = useState("");
+
+  // 尺寸变化 → 应用并落盘，随后重新贴角
+  useEffect(() => {
+    const [w, h] = SIZE_PRESETS[sizePreset] || SIZE_PRESETS.medium;
+    getCurrentWebviewWindow()
+      .setSize(new LogicalSize(w, h))
+      .catch((e) => logService.debug("设置互联窗口尺寸失败", "CompanionWindow", e));
+    localStorage.setItem(LS.preset, sizePreset);
+    const timer = window.setTimeout(() => {
+      applyCorner(corner).catch(() => {});
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [sizePreset, corner]);
+
+  // 置顶开关
+  useEffect(() => {
+    getCurrentWebviewWindow()
+      .setAlwaysOnTop(alwaysOnTop)
+      .catch((e) => logService.debug("设置置顶失败", "CompanionWindow", e));
+    localStorage.setItem(LS.ontop, alwaysOnTop ? "1" : "0");
+  }, [alwaysOnTop]);
+
+  // 拖拽快传开关
+  useEffect(() => {
+    localStorage.setItem(LS.drag, dragEnabled ? "1" : "0");
+  }, [dragEnabled]);
+
+  // 停靠角落
+  useEffect(() => {
+    localStorage.setItem(LS.corner, corner);
+    applyCorner(corner).catch(() => {});
+  }, [corner]);
+
+  // 拖入文件 → 快传到手机
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    getCurrentWebviewWindow()
+      .onDragDropEvent((event) => {
+        const payload = event.payload as { type: string; paths?: string[] };
+        if (payload.type === "enter" || payload.type === "over") {
+          setDragOver(true);
+          return;
+        }
+        if (payload.type === "leave") {
+          setDragOver(false);
+          return;
+        }
+        if (payload.type === "drop") {
+          setDragOver(false);
+          if (!dragEnabled) return;
+          const paths = payload.paths || [];
+          if (paths.length === 0) return;
+          if (!(bound && services.files)) {
+            setStatusBarMessage({ type: "info", message: "请先在文件快传绑定手机并开启服务，再拖入文件" });
+            return;
+          }
+          (async () => {
+            useCompanionTransfer.getState().enqueuePaths(paths);
+            setStatusBarMessage({
+              type: "info",
+              message: `已加入传输队列：${paths.length} 项（在「文件快传」查看进度/重试）`,
+            });
+          })();
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      })
+      .catch((e) => logService.debug("注册拖拽事件失败", "CompanionWindow", e));
+    return () => unlisten?.();
+  }, [dragEnabled, bound, services.files, setStatusBarMessage]);
 
   const refreshStatus = useCallback(
     async (host: string) => {
@@ -364,6 +578,19 @@ export const CompanionWindow: React.FC = () => {
     setSelectedIp(ip);
     setPin("");
   }, []);
+
+  // 手动输入 IP 直连：当自动发现（子网不同 / 手机休眠 / 防火墙拦广播）漏掉旧版安卓端时的兜底入口
+  const handleManualConnect = useCallback(() => {
+    const ip = manualIp.trim();
+    const m = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    const valid = !!m && m.slice(1).every((seg) => Number(seg) <= 255);
+    if (!valid) {
+      setStatusBarMessage({ type: "error", message: t("companion.err_invalid_ip") });
+      return;
+    }
+    setSelectedIp(ip);
+    setPin("");
+  }, [manualIp, setStatusBarMessage, t]);
 
   const handleBind = useCallback(async () => {
     if (!selectedIp || pin.trim().length < 4) return;
@@ -432,13 +659,14 @@ export const CompanionWindow: React.FC = () => {
   ];
 
   const serviceReady = (id: CompanionServiceId) => bound && services[id];
+  const selectedDeviceName = devices.find((d) => d.ip === selectedIp)?.name || "";
 
   const renderHome = () => (
     <>
-      {/* 连接卡片 */}
+      {/* 设备互联中心卡片：设备连接信息按单个移动端展示 */}
       <div className={styles.card}>
         <div className={styles.cardHeader}>
-          <Text className={styles.cardTitle}>{t("companion.connect_title")}</Text>
+          <Text className={styles.cardTitle}>{t("companion.brand_title")}</Text>
           <Text className={styles.cardStatus}>
             {bound && selectedIp
               ? t("companion.status_connected", { ip: selectedIp })
@@ -448,7 +676,90 @@ export const CompanionWindow: React.FC = () => {
           </Text>
         </div>
 
-        {!selectedIp && (
+        {selectedIp ? (
+          <>
+            <div className={styles.deviceCard}>
+              <div className={styles.deviceIconCircle}>
+                <Phone24Regular className={styles.deviceIcon} />
+              </div>
+              <div className={styles.deviceMeta}>
+                <Text className={styles.deviceName}>{selectedDeviceName || selectedIp}</Text>
+                <Text className={styles.deviceSub}>
+                  {selectedIp}
+                  {bound ? "" : ` · ${t("companion.status_connecting")}`}
+                </Text>
+              </div>
+              <Menu>
+                <MenuTrigger>
+                  <MenuButton
+                    className={styles.moreBtn}
+                    appearance="subtle"
+                    icon={<MoreHorizontal24Regular />}
+                    aria-label={t("companion.connect_title")}
+                  />
+                </MenuTrigger>
+                <MenuPopover>
+                  <MenuList>
+                    <MenuItem
+                      icon={<ArrowClockwise24Regular />}
+                      onClick={() => refreshStatus(selectedIp)}
+                    >
+                      {t("common.refresh")}
+                    </MenuItem>
+                    <MenuItem icon={<ArrowClockwise24Regular />} onClick={scan}>
+                      {scanning ? t("companion.scanning") : t("companion.scan")}
+                    </MenuItem>
+                    {bound && <MenuItem onClick={handleUnbind}>{t("companion.unbind")}</MenuItem>}
+                    <MenuDivider />
+                    <MenuItem onClick={() => setSelectedIp("")}>
+                      {t("companion.back_to_list")}
+                    </MenuItem>
+                  </MenuList>
+                </MenuPopover>
+              </Menu>
+            </div>
+
+            {bound ? (
+              <div className={styles.chipRow}>
+                {(["clipboard", "files", "notify"] as CompanionServiceId[]).map((id) => (
+                  <Badge
+                    key={id}
+                    appearance="filled"
+                    color={services[id] ? "success" : "informative"}
+                    size="small"
+                  >
+                    {t(`companion.services.${id}`)}
+                    {services[id] ? "" : ` · ${t("companion.service_off")}`}
+                  </Badge>
+                ))}
+              </div>
+            ) : (
+              <>
+                <div className={styles.row}>
+                  <Input
+                    value={pin}
+                    onChange={(_e, data) => setPin(data.value)}
+                    placeholder={t("companion.pair_code_placeholder")}
+                    maxLength={16}
+                    style={{ flex: 1, minWidth: "160px" }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleBind();
+                    }}
+                  />
+                  <Button
+                    appearance="primary"
+                    size="small"
+                    disabled={binding || pin.trim().length < 4}
+                    onClick={handleBind}
+                  >
+                    {binding ? t("companion.binding") : t("companion.bind")}
+                  </Button>
+                </div>
+                <Text className={styles.hint}>{t("companion.bind_hint")}</Text>
+              </>
+            )}
+          </>
+        ) : (
           <>
             <div className={styles.row}>
               <Button
@@ -461,6 +772,20 @@ export const CompanionWindow: React.FC = () => {
                 {scanning ? t("companion.scanning") : t("companion.scan")}
               </Button>
               {scanning && <Spinner size="tiny" />}
+            </div>
+            <div className={styles.row}>
+              <Input
+                value={manualIp}
+                onChange={(_e, data) => setManualIp(data.value)}
+                placeholder={t("companion.manual_ip_placeholder")}
+                style={{ flex: 1, minWidth: "150px" }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleManualConnect();
+                }}
+              />
+              <Button size="small" appearance="secondary" onClick={handleManualConnect}>
+                {t("companion.manual_connect")}
+              </Button>
             </div>
             {devices.length === 0 && !scanning && (
               <Text className={styles.empty}>{t("companion.no_device_found")}</Text>
@@ -498,74 +823,7 @@ export const CompanionWindow: React.FC = () => {
             ))}
           </>
         )}
-
-        {selectedIp && !bound && (
-          <>
-            <div className={styles.row}>
-              <Input
-                value={pin}
-                onChange={(_e, data) => setPin(data.value)}
-                placeholder={t("companion.pair_code_placeholder")}
-                maxLength={16}
-                style={{ flex: 1, minWidth: "160px" }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleBind();
-                }}
-              />
-              <Button
-                appearance="primary"
-                size="small"
-                disabled={binding || pin.trim().length < 4}
-                onClick={handleBind}
-              >
-                {binding ? t("companion.binding") : t("companion.bind")}
-              </Button>
-            </div>
-            <Text className={styles.hint}>{t("companion.bind_hint")}</Text>
-            <Button size="small" appearance="subtle" onClick={() => setSelectedIp("")}>
-              {t("companion.back_to_list")}
-            </Button>
-          </>
-        )}
-
-        {selectedIp && bound && (
-          <>
-            <div className={styles.chipRow}>
-              {(["clipboard", "files", "notify"] as CompanionServiceId[]).map((id) => (
-                <Badge
-                  key={id}
-                  appearance="filled"
-                  color={services[id] ? "success" : "informative"}
-                  size="small"
-                >
-                  {t(`companion.services.${id}`)}
-                  {services[id] ? "" : ` · ${t("companion.service_off")}`}
-                </Badge>
-              ))}
-            </div>
-            <div className={styles.row}>
-              <Button size="small" onClick={() => refreshStatus(selectedIp)}>
-                {t("common.refresh")}
-              </Button>
-              <Button size="small" appearance="subtle" onClick={handleUnbind}>
-                {t("companion.unbind")}
-              </Button>
-            </div>
-          </>
-        )}
       </div>
-
-      {/* 品牌卡片 */}
-      <button type="button" className={styles.brandCard} onClick={() => setView("home")}>
-        <div className={styles.dotsRow}>
-          <span className={styles.dot} style={{ backgroundColor: "#8B5CF6" }} />
-          <span className={styles.dot} style={{ backgroundColor: "#22C55E" }} />
-          <span className={styles.dot} style={{ backgroundColor: "#FACC15" }} />
-          <span className={styles.dot} style={{ backgroundColor: "#F87171" }} />
-        </div>
-        <Text className={styles.brandTitle}>{t("companion.brand_title")}</Text>
-        <Text className={styles.brandSubtitle}>{t("companion.brand_subtitle")}</Text>
-      </button>
 
       {/* 功能磁贴 */}
       <div className={styles.tilesGrid}>
@@ -613,17 +871,193 @@ export const CompanionWindow: React.FC = () => {
     );
   };
 
+  // 读取当前全局快捷键（持久化在 Rust 侧 app_config_dir/companion.json）
+  useEffect(() => {
+    invoke<string>("get_companion_hotkey")
+      .then((h) => setHotkey(h ?? ""))
+      .catch(() => setHotkey(""));
+  }, []);
+
+  const applyHotkey = async (combo: string) => {
+    setHotkeyMsg("");
+    try {
+      const eff = await invoke<string>("set_companion_hotkey", { hotkey: combo });
+      setHotkey(eff ?? "");
+      setHotkeyMsg(eff ? `已设置：${eff}` : "已禁用快捷键");
+    } catch (err) {
+      logService.debug("设置全局快捷键失败", "CompanionWindow", err);
+      setHotkeyMsg(typeof err === "string" ? err : "设置失败，请换一个组合键");
+    }
+  };
+
+  // 录制态：捕获按键组合
+  useEffect(() => {
+    if (!hotkeyRecording) return;
+    const handler = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey && e.key === "Escape") {
+        setHotkeyRecording(false);
+        return;
+      }
+      const combo = hotkeyComboFromEvent(e);
+      if (!combo) return;
+      setHotkeyRecording(false);
+      void applyHotkey(combo);
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [hotkeyRecording]);
+
+  const renderSettings = () => (
+    <>
+      <div className={styles.subHeader}>
+        <button type="button" className={styles.backButton} onClick={() => setView("home")}>
+          <ArrowLeft24Regular />
+        </button>
+        <Text className={styles.cardTitle}>设置</Text>
+      </div>
+      <div className={styles.card}>
+        <TabList
+          selectedValue={settingsTab}
+          onTabSelect={(_e, data) => setSettingsTab(data.value as "layout" | "general")}
+        >
+          <Tab value="layout">位置与大小</Tab>
+          <Tab value="general">常规</Tab>
+        </TabList>
+
+        {settingsTab === "layout" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
+            <div>
+              <Text className={styles.cardTitle}>窗口大小</Text>
+              <div className={styles.row} style={{ marginTop: 6 }}>
+                {(["small", "medium", "large"] as const).map((s) => (
+                  <Button
+                    key={s}
+                    size="small"
+                    appearance={sizePreset === s ? "primary" : "secondary"}
+                    onClick={() => setSizePreset(s)}
+                  >
+                    {s === "small" ? "小" : s === "medium" ? "中" : "大"}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <Text className={styles.cardTitle}>停靠位置</Text>
+              <div className={styles.row} style={{ marginTop: 6 }}>
+                {([["br", "右下"], ["bl", "左下"], ["tr", "右上"], ["tl", "左上"]] as const).map(
+                  ([c, label]) => (
+                    <Button
+                      key={c}
+                      size="small"
+                      appearance={corner === c ? "primary" : "secondary"}
+                      onClick={() => setCorner(c)}
+                    >
+                      {label}
+                    </Button>
+                  )
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {settingsTab === "general" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 12 }}>
+            <div className={styles.row}>
+              <Text style={{ flex: 1 }}>窗口置顶</Text>
+              <Switch checked={alwaysOnTop} onChange={(_e, data) => setAlwaysOnTop(data.checked)} />
+            </div>
+            <div className={styles.row}>
+              <Text style={{ flex: 1 }}>拖入文件即快传到手机</Text>
+              <Switch checked={dragEnabled} onChange={(_e, data) => setDragEnabled(data.checked)} />
+            </div>
+            <div>
+              <Text style={{ flex: 1 }}>全局呼出快捷键</Text>
+              <div className={styles.row} style={{ marginTop: 6, gap: 6 }}>
+                <Input
+                  readOnly
+                  size="small"
+                  style={{ width: 150 }}
+                  value={hotkeyRecording ? "按下组合键…" : hotkey || "未设置（已禁用）"}
+                />
+                <Button
+                  size="small"
+                  appearance={hotkeyRecording ? "primary" : "secondary"}
+                  onClick={() => {
+                    setHotkeyMsg("");
+                    setHotkeyRecording((v) => !v);
+                  }}
+                >
+                  {hotkeyRecording ? "取消" : "修改"}
+                </Button>
+                {hotkey ? (
+                  <Button size="small" appearance="secondary" onClick={() => void applyHotkey("")}>
+                    禁用
+                  </Button>
+                ) : null}
+              </div>
+              <Text className={styles.hint} style={{ marginTop: 6 }}>
+                {hotkeyRecording
+                  ? "请按下如 Alt+Shift+D 的组合（须含 Ctrl/Alt/Shift/Super）；按 Esc 取消。"
+                  : "修改后立即生效并持久化；若与系统/其它程序冲突会提示并保持原键。"}
+              </Text>
+              {hotkeyMsg ? (
+                <Text className={styles.hint} style={{ marginTop: 4, color: "#d13438" }}>
+                  {hotkeyMsg}
+                </Text>
+              ) : null}
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <div className={styles.container}>
       <div className={styles.titleBar} data-tauri-drag-region>
         <Text className={styles.title} data-tauri-drag-region>
           {t("companion.window_title")}
         </Text>
-        <button type="button" className={styles.closeButton} onClick={hideWindow} title={t("common.close", "关闭")}>
-          <Dismiss24Regular />
-        </button>
+        <div style={{ display: "flex", gap: 2 }}>
+          <button
+            type="button"
+            className={styles.closeButton}
+            onClick={() => setView("settings")}
+            title="设置"
+          >
+            <Settings24Regular />
+          </button>
+          <button type="button" className={styles.closeButton} onClick={hideWindow} title={t("common.close", "关闭")}>
+            <Dismiss24Regular />
+          </button>
+        </div>
       </div>
-      <div className={styles.scroll}>{view === "home" ? renderHome() : renderSub()}</div>
+      <div className={styles.scroll}>
+        {view === "home" ? renderHome() : view === "settings" ? renderSettings() : renderSub()}
+      </div>
+      {dragOver && dragEnabled && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(0,120,212,0.12)",
+            border: "2px dashed var(--colorBrandStroke1)",
+            borderRadius: "var(--admt-radius-card)",
+            pointerEvents: "none",
+            zIndex: 10,
+          }}
+        >
+          <Text style={{ fontSize: 14, fontWeight: 600, color: "var(--colorBrandForeground1)" }}>
+            松开即快传到手机
+          </Text>
+        </div>
+      )}
     </div>
   );
 };

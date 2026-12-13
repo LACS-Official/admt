@@ -97,7 +97,7 @@ const useStyles = makeStyles({
     flexShrink: 1,
     alignSelf: "flex-start",
     backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-pill)",
+    borderRadius: "var(--admt-radius-tab)",
     padding: "4px",
     display: "inline-flex",
     alignItems: "center",
@@ -112,7 +112,7 @@ const useStyles = makeStyles({
       fontSize: "13px",
       padding: "6px 14px",
       minHeight: "30px",
-      borderRadius: "var(--admt-radius-pill)",
+      borderRadius: "calc(var(--admt-radius-tab) - 4px)",
       transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
       border: "none",
       fontWeight: 500,
@@ -143,9 +143,9 @@ const useStyles = makeStyles({
 
 type AdbZoneView = "one-click-root" | "patch-image" | "module-management" | "advanced-settings" | "su-management";
 
-// 一键 Root 流程尚未通过真机刷写验证，先不开放入口。
-// 实现代码完整保留，验证通过后把此开关改回 true 即可恢复。
-const ENABLE_ONE_CLICK_ROOT = false;
+// 一键 Root 流水线已通过真机刷写验证，正式开放入口。
+// 执行前有低电量保护、风险知情确认与安全密码鉴权多重护栏。
+const ENABLE_ONE_CLICK_ROOT = true;
 
 const RootPanel: React.FC = () => {
   const styles = useStyles();

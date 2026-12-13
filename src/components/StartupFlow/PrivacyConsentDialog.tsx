@@ -303,6 +303,7 @@ const PrivacyConsentDialog: React.FC<PrivacyConsentDialogProps> = ({
   const [sponsorshipChannel, setSponsorshipChannel] = useState<"alipay" | "wechat">("alipay");
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [isDonationDialogOpen, setIsDonationDialogOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { config, updateConfig } = useAppStore();
 
   const {
@@ -333,6 +334,12 @@ const PrivacyConsentDialog: React.FC<PrivacyConsentDialogProps> = ({
   };
 
   const handleFinalAccept = () => {
+    // 防连点：每次点击都会触发一次版本检查，重复点击会堆叠请求
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    // 兜底：8 秒后仍未离开本页面则允许重试，避免按钮永久不可用
+    window.setTimeout(() => setIsSubmitting(false), 8000);
+
     acceptPrivacyPolicy();
     acceptUserAgreement();
     acceptDataCollection();
@@ -755,9 +762,12 @@ const PrivacyConsentDialog: React.FC<PrivacyConsentDialogProps> = ({
                             className={styles.pillButton}
                             size="large"
                             onClick={handleFinalAccept}
-                            icon={<CheckmarkCircle24Regular />}
+                            disabled={isSubmitting}
+                            icon={isSubmitting ? undefined : <CheckmarkCircle24Regular />}
                           >
-                            {t("welcome.enter_app", "我已了解，进入应用")}
+                            {isSubmitting
+                              ? t("welcome.entering_app", "正在进入…")
+                              : t("welcome.enter_app", "我已了解，进入应用")}
                           </Button>
                         </div>
                       </div>

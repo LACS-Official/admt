@@ -278,3 +278,42 @@ describe('标准日志规则与工具下载链路', () => {
     }
   });
 });
+
+describe('主窗口关闭确认与防后台残留契约', () => {
+  it('主窗口销毁时后端兜底退出进程，且不再预创建隐藏的 ai-chat 窗口', () => {
+    const lib = readFileSync(resolve(ROOT, 'src-tauri/src/lib.rs'), 'utf-8');
+    expect(lib).toContain('WindowEvent::Destroyed');
+    expect(lib).toContain('app_handle.exit(0)');
+
+    const conf = JSON.parse(
+      readFileSync(resolve(ROOT, 'src-tauri/tauri.conf.json'), 'utf-8'),
+    ) as { app?: { windows?: Array<{ label: string }> } };
+    const labels = (conf.app?.windows ?? []).map((w) => w.label);
+    expect(labels).toContain('main');
+    expect(labels).not.toContain('ai-chat');
+  });
+
+  it('TitleBar 与全局拦截器共用 requestMainWindowClose 并同步软件设置', () => {
+    const traySvc = readFileSync(
+      resolve(ROOT, 'src/services/systemTrayService.ts'),
+      'utf-8',
+    );
+    expect(traySvc).toContain('requestMainWindowClose');
+    expect(traySvc).toContain('ensureMainWindowCloseInterceptor');
+
+    const titleBar = readFileSync(
+      resolve(ROOT, 'src/components/Bar/TitleBar.tsx'),
+      'utf-8',
+    );
+    expect(titleBar).toContain('requestMainWindowClose()');
+    expect(titleBar).not.toContain('getCurrentWindow().close()');
+
+    const dialog = readFileSync(
+      resolve(ROOT, 'src/components/Common/CloseConfirmDialog.tsx'),
+      'utf-8',
+    );
+    expect(dialog).toContain('closeConfirmEnabled');
+    expect(dialog).toContain('minimizeToTrayOnClose');
+    expect(dialog).toContain('systemTrayEnabled');
+  });
+});

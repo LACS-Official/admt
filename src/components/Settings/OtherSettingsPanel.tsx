@@ -13,6 +13,7 @@ import {
   Speaker220Regular,
   CalendarLtr20Regular,
   Keyboard20Regular,
+  PhoneDesktop24Regular,
   DocumentBulletList24Regular,
   ErrorCircle20Regular,
   Info20Regular,
@@ -22,10 +23,12 @@ import {
 import { LogRecordingLevel } from '../../types/app';
 import logService from '../../services/logService';
 import { useAppStore } from '../../stores/appStore';
+import { useCompanionStore } from '../../stores/companionStore';
 import { systemTrayService } from '../../services/systemTrayService';
 import { systemTrayManager } from '../../services/systemTrayManager';
 import { autoStartService } from '../../services/autoStartService';
 import { isEnabled } from '@tauri-apps/plugin-autostart';
+import { invoke } from '@tauri-apps/api/core';
 import { useTranslation } from "react-i18next";
 
 interface SystemFeatureStatus {
@@ -80,11 +83,18 @@ const useStyles = makeStyles({
     display: "grid",
     gridTemplateColumns: "1fr 1fr",
     gap: "16px",
+    alignItems: "start",
     maxWidth: "1000px",
     margin: "0 auto",
     "@media (max-width: 820px)": {
       gridTemplateColumns: "1fr",
     },
+  },
+  column: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "16px",
+    minWidth: 0,
   },
   card: {
     borderRadius: "var(--admt-radius-card)",
@@ -119,7 +129,9 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     gap: "2px",
-    flex: 1,
+    flex: "1 1 auto",
+    // flex 子项默认 min-width:auto，右侧长文案会把这里压成一字宽（标题竖排）
+    minWidth: 0,
   },
   description: {
     color: "var(--colorNeutralForeground3)",
@@ -152,10 +164,28 @@ const OtherSettingsPanel: React.FC = () => {
   const [startWithSystem, setStartWithSystem] = useState(config.autoStartEnabled);
   const [soundEnabled, setSoundEnabled] = useState(config.soundEnabled);
   const [globalSearchHotkey, setGlobalSearchHotkey] = useState(config.globalSearchHotkey || 'Ctrl+K');
+  // 设备互联中心全局呼出快捷键（持久化于 companion.json，在互联中心设置中修改）
+  const [companionHotkey, setCompanionHotkey] = useState<string | null>(null);
+  const companionEnabled = useCompanionStore((s) => s.enabled);
+  const companionLoaded = useCompanionStore((s) => s.loaded);
+  const companionSaving = useCompanionStore((s) => s.loading);
+  const loadCompanionEnabled = useCompanionStore((s) => s.load);
+  const setCompanionEnabled = useCompanionStore((s) => s.setEnabled);
+  useEffect(() => {
+    loadCompanionEnabled();
+  }, [loadCompanionEnabled]);
+  useEffect(() => {
+    let cancelled = false;
+    invoke<string>("get_companion_hotkey")
+      .then((hk) => { if (!cancelled) setCompanionHotkey(hk); })
+      .catch(() => { if (!cancelled) setCompanionHotkey(""); });
+    return () => { cancelled = true; };
+  }, []);
   const [logRetentionDays, setLogRetentionDays] = useState(config.logRetentionDays ?? 7);
   const [autoCheckUpdate, setAutoCheckUpdate] = useState(config.autoCheckUpdate);
   const [updateCheckInterval, setUpdateCheckInterval] = useState(config.updateCheckInterval);
   const [closeToTray, setCloseToTray] = useState(config.minimizeToTrayOnClose);
+  const [closeConfirmEnabled, setCloseConfirmEnabled] = useState(config.closeConfirmEnabled ?? true);
   const [traySupported, setTraySupported] = useState(false);
   const [autoStartSupported, setAutoStartSupported] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -220,7 +250,8 @@ const OtherSettingsPanel: React.FC = () => {
     setAutoCheckUpdate(config.autoCheckUpdate);
     setUpdateCheckInterval(config.updateCheckInterval);
     setCloseToTray(config.minimizeToTrayOnClose);
-  }, [config.systemTrayEnabled, config.autoStartEnabled, config.soundEnabled, config.globalSearchHotkey, config.logRetentionDays, config.autoCheckUpdate, config.updateCheckInterval, config.minimizeToTrayOnClose]);
+    setCloseConfirmEnabled(config.closeConfirmEnabled ?? true);
+  }, [config.systemTrayEnabled, config.autoStartEnabled, config.soundEnabled, config.globalSearchHotkey, config.logRetentionDays, config.autoCheckUpdate, config.updateCheckInterval, config.minimizeToTrayOnClose, config.closeConfirmEnabled]);
 
   const handleMinimizeToTrayChange = async (checked: boolean) => {
     try {
@@ -316,6 +347,11 @@ const OtherSettingsPanel: React.FC = () => {
     }
   };
 
+  const handleCloseConfirmChange = (checked: boolean) => {
+    setCloseConfirmEnabled(checked);
+    updateConfig({ closeConfirmEnabled: checked });
+  };
+
   const currentRecordingLevels: LogRecordingLevel[] = config.logRecordingLevels ?? ["error", "warning", "info"];
 
   const handleLogRetentionChange = async (value: string) => {
@@ -344,10 +380,30 @@ const OtherSettingsPanel: React.FC = () => {
     logService.applyRecordedLevelsFilter();
   };
 
+  const handleCompanionToggle = async (enabled: boolean) => {
+    try {
+      const applied = await setCompanionEnabled(enabled);
+      setStatusBarMessage({
+        type: "success",
+        message: applied
+          ? t("settings.companion_enabled_on")
+          : t("settings.companion_enabled_off"),
+      });
+    } catch (error) {
+      logService.error("切换设备互联中心总开关失败", "OtherSettingsPanel", error);
+      setStatusBarMessage({
+        type: "error",
+        message: t("settings.companion_enabled_failed"),
+      });
+    }
+  };
+
   const handleRestoreDefaults = () => {
     const defaultSettings = {
       language: "zh-CN" as const,
       systemTrayEnabled: false,
+      minimizeToTrayOnClose: false,
+      closeConfirmEnabled: true,
       autoStartEnabled: false,
       soundEnabled: true,
       globalSearchHotkey: 'Ctrl+K',
@@ -355,6 +411,10 @@ const OtherSettingsPanel: React.FC = () => {
       logRetentionDays: 7,
     };
     updateConfig(defaultSettings);
+    systemTrayManager.updateConfig({
+      systemTrayEnabled: false,
+      minimizeToTrayOnClose: false,
+    }).catch((err) => logService.debug('恢复默认托盘配置失败', 'OtherSettingsPanel', String(err)));
     logService.applyRecordedLevelsFilter();
     setStatusBarMessage({
       type: 'success',
@@ -365,6 +425,7 @@ const OtherSettingsPanel: React.FC = () => {
   return (
     <div className={styles.container}>
       <div className={styles.content}>
+        <div className={styles.column}>
         {/* 卡片 1: 语言与常规交互偏好 */}
         <Card className={styles.card}>
           <CardHeader
@@ -425,6 +486,60 @@ const OtherSettingsPanel: React.FC = () => {
 
             <Divider />
 
+            {/* 设备互联中心总开关：关闭后隐藏入口、停止局域网发现与全局快捷键 */}
+            <div className={styles.settingRow}>
+              <div className={styles.rowInfo}>
+                <div className={styles.titleWithIcon}>
+                  <PhoneDesktop24Regular />
+                  <Text weight="semibold">{t('settings.companion_enabled_title', '启用设备互联中心')}</Text>
+                </div>
+                <Text className={styles.description}>
+                  {t('settings.companion_enabled_desc', '关闭后隐藏侧边栏入口与悬浮窗，并停止局域网发现和全局呼出快捷键。')}
+                </Text>
+              </div>
+              <Switch
+                checked={companionEnabled}
+                disabled={!companionLoaded || companionSaving}
+                onChange={(_, data) => {
+                  const val = data.checked === true;
+                  void handleCompanionToggle(val);
+                }}
+              />
+            </div>
+
+            <Divider />
+
+            {/* 设备互联中心全局呼出快捷键（展示；修改入口在互联中心设置） */}
+            <div className={styles.settingRow}>
+              <div className={styles.rowInfo}>
+                <div className={styles.titleWithIcon}>
+                  <Keyboard20Regular />
+                  <Text weight="semibold">{t('settings.global_hotkey_title')}</Text>
+                </div>
+                <Text className={styles.description}>{t('settings.global_hotkey_desc')}</Text>
+              </div>
+              <span className={styles.description} style={{
+                fontFamily: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
+                fontSize: "12px",
+                fontWeight: 600,
+                padding: "4px 10px",
+                borderRadius: "var(--admt-radius-control)",
+                backgroundColor: "var(--colorNeutralBackground2)",
+                border: "1px solid var(--colorNeutralStroke2)",
+                whiteSpace: "nowrap",
+                flexShrink: 0,
+                maxWidth: "45%",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}>
+                {!companionEnabled
+                  ? t('settings.companion_hotkey_inactive', '已停用')
+                  : companionHotkey === null ? "…" : companionHotkey || t('settings.hotkey_none')}
+              </span>
+            </div>
+
+            <Divider />
+
             {/* 声音与提示音 */}
             <div className={styles.settingRow}>
               <div className={styles.rowInfo}>
@@ -442,156 +557,6 @@ const OtherSettingsPanel: React.FC = () => {
                   updateConfig({ soundEnabled: val });
                 }}
               />
-            </div>
-          </div>
-        </Card>
-
-        {/* 卡片 2: 系统集成与后台行为 */}
-        <Card className={styles.card}>
-          <CardHeader
-            className={styles.cardHeader}
-            image={<Settings24Regular style={{ color: "var(--colorBrandForeground1)" }} />}
-            header={<Text weight="semibold" size={400}>{t('settings.general_settings')}</Text>}
-            description={<Text size={200} className={styles.description}>{t('settings.general_settings_desc')}</Text>}
-          />
-
-          <div className={styles.cardContent}>
-            {loading && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Spinner size="tiny" />
-                <Text size={200} className={styles.description}>{t('settings.syncing_status')}</Text>
-              </div>
-            )}
-
-            {/* 系统托盘 */}
-            <div>
-              <div className={styles.settingRow}>
-                <div className={styles.rowInfo}>
-                  <div className={styles.titleWithIcon}>
-                    <ArrowMinimize20Regular />
-                    <Text weight="semibold">{t('settings.enable_tray')}</Text>
-                  </div>
-                  <Text className={styles.description}>
-                    {traySupported ? t('settings.tray_desc') : t('settings.tray_not_supported')}
-                  </Text>
-                </div>
-                <Switch
-                  checked={minimizeToTray}
-                  disabled={!traySupported || loading}
-                  onChange={(_, data) => handleMinimizeToTrayChange(data.checked === true)}
-                />
-              </div>
-              <StatusIndicator status={trayStatus} />
-            </div>
-
-            <Divider />
-
-            {/* 开机自启动 */}
-            <div>
-              <div className={styles.settingRow}>
-                <div className={styles.rowInfo}>
-                  <div className={styles.titleWithIcon}>
-                    <Play20Regular />
-                    <Text weight="semibold">{t('settings.auto_start')}</Text>
-                  </div>
-                  <Text className={styles.description}>
-                    {autoStartSupported ? t('settings.auto_start_desc') : t('settings.auto_start_not_supported')}
-                  </Text>
-                </div>
-                <Switch
-                  checked={startWithSystem}
-                  disabled={!autoStartSupported || loading}
-                  onChange={(_, data) => handleStartWithSystemChange(data.checked === true)}
-                />
-              </div>
-              <StatusIndicator status={autoStartStatus} />
-            </div>
-
-            <Divider />
-
-            <Divider />
-
-            {/* 关闭行为 */}
-            <div>
-              <div className={styles.settingRow}>
-                <div className={styles.rowInfo}>
-                  <div className={styles.titleWithIcon}>
-                    <ArrowMinimize20Regular />
-                    <Text weight="semibold">{t('settings.close_behavior')}</Text>
-                  </div>
-                  <Text className={styles.description}>
-                    {t('settings.close_behavior_desc')}
-                  </Text>
-                </div>
-                <Switch
-                  checked={closeToTray}
-                  disabled={!minimizeToTray || loading}
-                  onChange={(_, data) => handleCloseToTrayChange(data.checked === true)}
-                />
-              </div>
-            </div>
-
-            <Divider />
-
-            {/* 软件更新 */}
-            <div>
-              <div className={styles.settingRow}>
-                <div className={styles.rowInfo}>
-                  <div className={styles.titleWithIcon}>
-                    <ArrowDownload20Regular />
-                    <Text weight="semibold">{t('settings.auto_check_update')}</Text>
-                  </div>
-                  <Text className={styles.description}>
-                    {t('settings.auto_check_update_desc')}
-                  </Text>
-                </div>
-                <Switch
-                  checked={autoCheckUpdate}
-                  onChange={(_, data) => handleAutoCheckUpdateChange(data.checked === true)}
-                />
-              </div>
-            </div>
-
-            {autoCheckUpdate && (
-              <div>
-                <div className={styles.settingRow}>
-                  <div className={styles.rowInfo}>
-                    <div className={styles.titleWithIcon}>
-                      <CalendarLtr20Regular />
-                      <Text weight="semibold">{t('settings.update_interval')}</Text>
-                    </div>
-                    <Text className={styles.description}>
-                      {t('settings.update_interval_desc')}
-                    </Text>
-                  </div>
-                  <Select
-                    value={updateCheckInterval}
-                    disabled={loading}
-                    onChange={(_, data) => handleUpdateIntervalChange(data.value)}
-                    style={{ minWidth: 140 }}
-                  >
-                    <option value="startup">{t('settings.update_interval_startup')}</option>
-                    <option value="daily">{t('settings.update_interval_daily')}</option>
-                    <option value="manual">{t('settings.update_interval_manual')}</option>
-                  </Select>
-                </div>
-              </div>
-            )}
-
-            {/* 日期与时间显示规范 */}
-            <div className={styles.settingRow}>
-              <div className={styles.rowInfo}>
-                <div className={styles.titleWithIcon}>
-                  <CalendarLtr20Regular />
-                  <Text weight="semibold">日期与时间规范</Text>
-                </div>
-                <Text className={styles.description}>
-                  标准 24 小时制 (ISO 8601 YYYY-MM-DD HH:mm:ss)
-                </Text>
-              </div>
-              <Text size={200} weight="semibold" style={{ fontFamily: "ui-monospace, monospace", color: "var(--colorBrandForeground1)" }}>
-                24h / 标准
-              </Text>
             </div>
           </div>
         </Card>
@@ -694,6 +659,179 @@ const OtherSettingsPanel: React.FC = () => {
             </div>
           </div>
         </Card>
+        </div>
+
+        <div className={styles.column}>
+        {/* 卡片 2: 系统集成与后台行为 */}
+        <Card className={styles.card}>
+          <CardHeader
+            className={styles.cardHeader}
+            image={<Settings24Regular style={{ color: "var(--colorBrandForeground1)" }} />}
+            header={<Text weight="semibold" size={400}>{t('settings.general_settings')}</Text>}
+            description={<Text size={200} className={styles.description}>{t('settings.general_settings_desc')}</Text>}
+          />
+
+          <div className={styles.cardContent}>
+            {loading && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Spinner size="tiny" />
+                <Text size={200} className={styles.description}>{t('settings.syncing_status')}</Text>
+              </div>
+            )}
+
+            {/* 系统托盘 */}
+            <div>
+              <div className={styles.settingRow}>
+                <div className={styles.rowInfo}>
+                  <div className={styles.titleWithIcon}>
+                    <ArrowMinimize20Regular />
+                    <Text weight="semibold">{t('settings.enable_tray')}</Text>
+                  </div>
+                  <Text className={styles.description}>
+                    {traySupported ? t('settings.tray_desc') : t('settings.tray_not_supported')}
+                  </Text>
+                </div>
+                <Switch
+                  checked={minimizeToTray}
+                  disabled={!traySupported || loading}
+                  onChange={(_, data) => handleMinimizeToTrayChange(data.checked === true)}
+                />
+              </div>
+              <StatusIndicator status={trayStatus} />
+            </div>
+
+            <Divider />
+
+            {/* 开机自启动 */}
+            <div>
+              <div className={styles.settingRow}>
+                <div className={styles.rowInfo}>
+                  <div className={styles.titleWithIcon}>
+                    <Play20Regular />
+                    <Text weight="semibold">{t('settings.auto_start')}</Text>
+                  </div>
+                  <Text className={styles.description}>
+                    {autoStartSupported ? t('settings.auto_start_desc') : t('settings.auto_start_not_supported')}
+                  </Text>
+                </div>
+                <Switch
+                  checked={startWithSystem}
+                  disabled={!autoStartSupported || loading}
+                  onChange={(_, data) => handleStartWithSystemChange(data.checked === true)}
+                />
+              </div>
+              <StatusIndicator status={autoStartStatus} />
+            </div>
+
+            <Divider />
+
+            {/* 关闭行为 */}
+            <div>
+              <div className={styles.settingRow}>
+                <div className={styles.rowInfo}>
+                  <div className={styles.titleWithIcon}>
+                    <ArrowMinimize20Regular />
+                    <Text weight="semibold">{t('settings.close_behavior')}</Text>
+                  </div>
+                  <Text className={styles.description}>
+                    {t('settings.close_behavior_desc')}
+                  </Text>
+                </div>
+                <Switch
+                  checked={closeToTray}
+                  disabled={!minimizeToTray || loading}
+                  onChange={(_, data) => handleCloseToTrayChange(data.checked === true)}
+                />
+              </div>
+            </div>
+
+            <Divider />
+
+            {/* 关闭确认弹窗 */}
+            <div>
+              <div className={styles.settingRow}>
+                <div className={styles.rowInfo}>
+                  <div className={styles.titleWithIcon}>
+                    <ArrowMinimize20Regular />
+                    <Text weight="semibold">{t('settings.close_confirm')}</Text>
+                  </div>
+                  <Text className={styles.description}>
+                    {t('settings.close_confirm_desc')}
+                  </Text>
+                </div>
+                <Switch
+                  checked={closeConfirmEnabled}
+                  disabled={loading}
+                  onChange={(_, data) => handleCloseConfirmChange(data.checked === true)}
+                />
+              </div>
+            </div>
+
+            <Divider />
+
+            {/* 软件更新 */}
+            <div>
+              <div className={styles.settingRow}>
+                <div className={styles.rowInfo}>
+                  <div className={styles.titleWithIcon}>
+                    <ArrowDownload20Regular />
+                    <Text weight="semibold">{t('settings.auto_check_update')}</Text>
+                  </div>
+                  <Text className={styles.description}>
+                    {t('settings.auto_check_update_desc')}
+                  </Text>
+                </div>
+                <Switch
+                  checked={autoCheckUpdate}
+                  onChange={(_, data) => handleAutoCheckUpdateChange(data.checked === true)}
+                />
+              </div>
+            </div>
+
+            {autoCheckUpdate && (
+              <div>
+                <div className={styles.settingRow}>
+                  <div className={styles.rowInfo}>
+                    <div className={styles.titleWithIcon}>
+                      <CalendarLtr20Regular />
+                      <Text weight="semibold">{t('settings.update_interval')}</Text>
+                    </div>
+                    <Text className={styles.description}>
+                      {t('settings.update_interval_desc')}
+                    </Text>
+                  </div>
+                  <Select
+                    value={updateCheckInterval}
+                    disabled={loading}
+                    onChange={(_, data) => handleUpdateIntervalChange(data.value)}
+                    style={{ minWidth: 140 }}
+                  >
+                    <option value="startup">{t('settings.update_interval_startup')}</option>
+                    <option value="daily">{t('settings.update_interval_daily')}</option>
+                    <option value="manual">{t('settings.update_interval_manual')}</option>
+                  </Select>
+                </div>
+              </div>
+            )}
+
+            {/* 日期与时间显示规范 */}
+            <div className={styles.settingRow}>
+              <div className={styles.rowInfo}>
+                <div className={styles.titleWithIcon}>
+                  <CalendarLtr20Regular />
+                  <Text weight="semibold">日期与时间规范</Text>
+                </div>
+                <Text className={styles.description}>
+                  标准 24 小时制 (ISO 8601 YYYY-MM-DD HH:mm:ss)
+                </Text>
+              </div>
+              <Text size={200} weight="semibold" style={{ fontFamily: "ui-monospace, monospace", color: "var(--colorBrandForeground1)" }}>
+                24h / 标准
+              </Text>
+            </div>
+          </div>
+        </Card>
+        </div>
 
         {/* 恢复默认按钮 */}
         <div className={styles.restoreBar}>

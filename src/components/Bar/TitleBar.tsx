@@ -14,7 +14,6 @@ import {
   SquareMultiple24Regular,
   Pin24Regular,
   PinOff24Regular,
-  Bot24Regular,
 } from "@fluentui/react-icons";
 import { useThemeStore } from "../../stores/themeStore";
 import { useAppStore } from "../../stores/appStore";
@@ -231,17 +230,8 @@ const TitleBar: React.FC = () => {
 
   const handleClose = async () => {
     try {
-      // 检查是否启用了系统托盘和关闭时最小化到托盘
-      const { config } = useAppStore.getState();
-      
-      if (config.systemTrayEnabled && config.minimizeToTrayOnClose) {
-        // 最小化到托盘
-        const { systemTrayService } = await import("../../services/systemTrayService");
-        await systemTrayService().minimizeToTray();
-      } else {
-        // 直接关闭应用
-        await getCurrentWindow().close();
-      }
+      const { systemTrayService } = await import("../../services/systemTrayService");
+      await systemTrayService().requestMainWindowClose();
     } catch (error) {
       logService.error("关闭窗口失败:", 'TitleBar', error);
     }
@@ -292,10 +282,6 @@ const TitleBar: React.FC = () => {
     }
   };
 
-  const openAIChatWindow = () => {
-    useAppStore.getState().setCurrentView("ai-chat");
-  };
-
   return (
     <>
       <div 
@@ -317,19 +303,6 @@ const TitleBar: React.FC = () => {
         <div className={styles.rightSection} data-tauri-drag-region="false">
           {showTitleBarButtons && (
             <>
-              <Tooltip
-                content="AI 助手"
-                relationship="label"
-              >
-                <Button
-                  appearance="subtle"
-                  icon={<Bot24Regular />}
-                  className={styles.titleBarButton}
-                  onClick={openAIChatWindow}
-                  id="tour-ai-button"
-                />
-              </Tooltip>
-
               <Tooltip
                 content={`搜索功能 (${searchHotkey})`}
                 relationship="label"

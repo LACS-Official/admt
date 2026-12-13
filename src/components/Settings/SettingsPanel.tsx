@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   makeStyles,
@@ -20,8 +20,8 @@ import AboutPanel from "./AboutPanel";
 import DeviceSettingsPanel from "./DeviceSettingsPanel";
 import DisplaySettingsPanel from "./DisplaySettingsPanel";
 import OtherSettingsPanel from "./OtherSettingsPanel";
-import PrivacyManagementPanel from "./PrivacyManagementPanel";
 import AISettingsPanel from "./AISettingsPanel";
+import DataSecurityPanel from "./DataSecurityPanel";
 import { useAppStore } from "../../stores/appStore";
 
 const useStyles = makeStyles({
@@ -57,7 +57,7 @@ const useStyles = makeStyles({
   headerTabList: {
     flexShrink: 1,
     backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-pill)",
+    borderRadius: "var(--admt-radius-tab)",
     padding: "4px",
     display: "inline-flex",
     alignItems: "center",
@@ -72,7 +72,7 @@ const useStyles = makeStyles({
       fontSize: "13px",
       padding: "6px 14px",
       minHeight: "30px",
-      borderRadius: "var(--admt-radius-pill)",
+      borderRadius: "calc(var(--admt-radius-tab) - 4px)",
       transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
       border: "none",
       fontWeight: 500,
@@ -123,8 +123,8 @@ const tabs = [
     icon: <Desktop24Regular />,
   },
   {
-    id: "privacy" as SettingsView,
-    label: "settings.tabs.privacy_security",
+    id: "data-security" as SettingsView,
+    label: "settings.tabs.data_security",
     icon: <Shield24Regular />,
   },
   {
@@ -138,8 +138,10 @@ const SettingsPanel: React.FC = () => {
   const styles = useStyles();
   const { t } = useTranslation();
   const { navigationParams } = useAppStore();
+  // 兼容旧导航参数：privacy / data-backup 均映射到合并后的 data-security
+  const legacyView = (navigationParams?.tab as string) || (navigationParams?.subView as string) || "about";
   const [currentView, setCurrentView] = useState<SettingsView>(
-    (navigationParams?.tab as SettingsView) || (navigationParams?.subView as SettingsView) || "about"
+    (legacyView === "privacy" || legacyView === "data-backup" ? "data-security" : legacyView) as SettingsView
   );
 
   const handleTabSelect = (_event: SelectTabEvent, data: SelectTabData) => {
@@ -156,10 +158,12 @@ const SettingsPanel: React.FC = () => {
         return <DisplaySettingsPanel />;
       case "other-settings":
         return <OtherSettingsPanel />;
-      case "privacy":
-        return <PrivacyManagementPanel />;
+      case "data-security":
+        return <DataSecurityPanel />;
       case "ai-settings":
         return <AISettingsPanel />;
+      default:
+        return <AboutPanel />;
     }
   };
 
@@ -174,7 +178,7 @@ const SettingsPanel: React.FC = () => {
         >
           {tabs.map((tab) => (
             <Tab key={tab.id} value={tab.id} icon={tab.icon}>
-              {tab.id === "privacy" ? "隐私安全" : t(tab.label)}
+              {t(tab.label)}
             </Tab>
           ))}
         </TabList>

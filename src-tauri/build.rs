@@ -65,5 +65,34 @@ fn main() {
         println!("cargo:rustc-env=APP_MODE=production");
     }
 
+    // 注入 Tauri / Rust 工具链版本，供关于页「运行环境」卡片展示
+    let rustc_v = Command::new("rustc")
+        .arg("-V")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    println!("cargo:rustc-env=ADMT_RUSTC_VERSION={}", rustc_v);
+
+    let mut tauri_v = String::new();
+    if let Ok(lock) = std::fs::read_to_string("Cargo.lock") {
+        let mut hit = false;
+        for line in lock.lines() {
+            let l = line.trim();
+            if l == "name = \"tauri\"" {
+                hit = true;
+                continue;
+            }
+            if hit {
+                if let Some(v) = l.strip_prefix("version = \"") {
+                    tauri_v = v.trim_end_matches('"').to_string();
+                    break;
+                }
+            }
+        }
+    }
+    println!("cargo:rustc-env=ADMT_TAURI_VERSION={}", tauri_v);
+
     tauri_build::build()
 }

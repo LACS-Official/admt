@@ -167,12 +167,23 @@ export function clearAllTokens(host: string): void {
   }
 }
 
-// ---------- 目标主机（局域网 IP） ----------
+// ---------- 目标主机（局域网 IP，持久化以便重开窗口自动恢复） ----------
 
+const HOST_KEY = "admt_companion_host";
 let currentHost = "";
+try {
+  currentHost = localStorage.getItem(HOST_KEY) || "";
+} catch {
+  /* 忽略读取失败 */
+}
 
 export function setCompanionHost(ip: string): void {
   currentHost = ip;
+  try {
+    localStorage.setItem(HOST_KEY, ip);
+  } catch {
+    /* 忽略写入失败 */
+  }
 }
 
 export function getCompanionHost(): string {
@@ -303,6 +314,25 @@ export async function setClipboardText(
   if (res.status === 401) throw new Error("unauthorized");
 }
 
+/** 剪贴板历史池条目（手机 syncLogs 镜像） */
+export interface ClipHistoryEntry {
+  id: number;
+  text: string;
+  time: string;
+  source: string;
+}
+
+/** 拉取手机端剪贴板历史（最近 N 条，新→旧） */
+export async function getClipboardHistory(
+  id: CompanionServiceId = "clipboard"
+): Promise<ClipHistoryEntry[]> {
+  const res = await requestWithAuth(id, "GET", "/api/history");
+  if (res.status === 401) throw new Error("unauthorized");
+  if (!res.ok) return [];
+  const data = (await res.json()) as { history?: ClipHistoryEntry[] };
+  return Array.isArray(data.history) ? data.history : [];
+}
+
 // ---------- 文件快传（8888） ----------
 
 export async function listSharedFiles(id: CompanionServiceId = "files"): Promise<CompanionSharedFile[]> {
@@ -330,23 +360,90 @@ export async function downloadSharedFile(
   return dest;
 }
 
-export async function uploadFileToPhone(
+export async function uploadFileWithProgress(
   filePath: string,
+  onProgress?: (sent: number, total: number) => void,
   id: CompanionServiceId = "files"
 ): Promise<void> {
   const name = filePath.split(/[\\/]/).pop() || "file.bin";
   const bytes = await readFile(filePath);
-  // 手机端解析头里 filename=，body 为原始字节
+  const total = bytes.byteLength;
+  onProgress?.(0, total);
+  // HTTP 头只允许 ASCII：中文文件名必须 URL 编码（手机端 /upload 会解码还原）。
+  const asciiName = encodeURIComponent(name);
+  const headers = {
+    "Content-Type": "application/octet-stream",
+    "Content-Disposition": `attachment; filename="${asciiName}"`,
+    "X-Filename": asciiName,
+  };
+  // 手机端 /upload 按 Content-Length 精确读取请求体（不支持 chunked），
+  // 因此必须整块上传；进度只能给起止两点。
   const res = await requestWithAuth(id, "POST", "/upload", {
-    headers: {
-      "Content-Type": "application/octet-stream",
-      "Content-Disposition": `attachment; filename="${name}"`,
-      "X-Filename": name,
-    },
+    headers,
     body: bytes,
   });
   if (res.status === 401) throw new Error("unauthorized");
   if (!res.ok) throw new Error(`upload_failed_${res.status}`);
+  onProgress?.(total, total);
+}
+
+export async function uploadFileToPhone(
+  filePath: string,
+  id: CompanionServiceId = "files"
+): Promise<void> {
+  return uploadFileWithProgress(filePath, undefined, id);
+}
+
+/** 准备上传路径：目录→临时 zip 文件；普通文件→原样。返回 [实际上传路径, 展示文件名] */
+export async function prepareCompanionUpload(filePath: string): Promise<[string, string]> {
+  return invoke<[string, string]>("prepare_companion_upload", { path: filePath });
+}
+
+// ---------- 文件快传：手机推送到电脑（端点确认后再下载） ----------
+
+/** 拉取手机端「发送到电脑」的待确认推送列表 */
+export async function listPendingPushes(id: CompanionServiceId = "files"): Promise<CompanionSharedFile[]> {
+  const res = await requestWithAuth(id, "GET", "/api/pending");
+  if (res.status === 401) throw new Error("unauthorized");
+  if (!res.ok) return [];
+  return (await res.json()) as CompanionSharedFile[];
+}
+
+/** 接收一个推送：下载 /push?id= 到本地，再回执 accept */
+export async function acceptPushFile(
+  offerId: string,
+  fileName: string,
+  id: CompanionServiceId = "files"
+): Promise<string> {
+  const res = await requestWithAuth(id, "GET", `/push?id=${encodeURIComponent(offerId)}`);
+  if (res.status === 401) throw new Error("unauthorized");
+  if (!res.ok) throw new Error(`push_download_failed_${res.status}`);
+  const buffer = await res.arrayBuffer();
+  const docDir = await documentDir();
+  const targetDir = await join(docDir, "ADMT", "companion");
+  if (!(await exists(targetDir))) {
+    await mkdir(targetDir, { recursive: true });
+  }
+  const dest = await join(targetDir, fileName);
+  await writeFile(dest, new Uint8Array(buffer));
+  await pushAck(offerId, "accept", id);
+  return dest;
+}
+
+/** 拒收一个推送 */
+export async function rejectPush(offerId: string, id: CompanionServiceId = "files"): Promise<void> {
+  await pushAck(offerId, "reject", id);
+}
+
+async function pushAck(offerId: string, action: "accept" | "reject", id: CompanionServiceId): Promise<void> {
+  try {
+    await requestWithAuth(id, "POST", "/api/push_ack", {
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: offerId, action }),
+    });
+  } catch (error) {
+    logService.debug("推送回执失败", "companionService", error);
+  }
 }
 
 // ---------- 通知流转（9091） ----------
@@ -364,4 +461,59 @@ export async function listNotifications(
 export function companionErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === "unauthorized") return "unauthorized";
   return String(error);
+}
+
+// ---------- 传输历史（本地持久化，关窗口不丢） ----------
+
+export interface TransferHistoryEntry {
+  id: number;
+  /** "MM-DD HH:mm" 展示时间 */
+  time: string;
+  name: string;
+  sizeStr: string;
+  /** send = 传到手机；recv = 手机推到电脑 */
+  direction: "send" | "recv";
+  /** done / failed:<原因> / accepted / rejected */
+  status: string;
+}
+
+const TRANSFER_HISTORY_KEY = "admt_companion_transfer_history";
+const TRANSFER_HISTORY_MAX = 100;
+
+export function getTransferHistory(): TransferHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(TRANSFER_HISTORY_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr as TransferHistoryEntry[] : [];
+  } catch {
+    return [];
+  }
+}
+
+export function appendTransferHistory(
+  entry: Omit<TransferHistoryEntry, "id" | "time"> & { id?: number }
+): void {
+  try {
+    const list = getTransferHistory();
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    list.unshift({
+      ...entry,
+      id: entry.id ?? now.getTime(),
+      time: `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`,
+    });
+    if (list.length > TRANSFER_HISTORY_MAX) list.length = TRANSFER_HISTORY_MAX;
+    localStorage.setItem(TRANSFER_HISTORY_KEY, JSON.stringify(list));
+  } catch {
+    /* 存储失败不影响传输 */
+  }
+}
+
+export function clearTransferHistory(): void {
+  try {
+    localStorage.removeItem(TRANSFER_HISTORY_KEY);
+  } catch {
+    /* 忽略 */
+  }
 }

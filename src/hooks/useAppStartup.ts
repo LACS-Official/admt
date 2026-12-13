@@ -44,12 +44,31 @@ export const useAppStartup = () => {
   } = useStartupOptimization();
 
   const initializationRef = useRef(false);
+  const appInitRef = useRef(false); // 应用初始化只跑一次：否则同意隐私后 hasCompletedPrivacySetup 变化会让整个初始化重跑
   const versionCheckRef = useRef(false);
   const preloadRef = useRef(false);
   const securityConfigRef = useRef(false);
   const adbInitRef = useRef(false);
   const completionRef = useRef(false); // 保护完成回调只执行一次
   const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // 供过渡动画读取最新值，又不想让这些值成为 effect 依赖（否则过渡计时会被反复重置而卡住）
+  const currentPhaseRef = useRef(currentPhase);
+  const versionCheckResultRef = useRef(versionCheckResult);
+  currentPhaseRef.current = currentPhase;
+  versionCheckResultRef.current = versionCheckResult;
+
+  /** 版本检查统一加超时兜底：任何网络异常都不允许把用户扣在启动页 */
+  const checkVersionWithTimeout = useCallback(
+    async (timeoutMs = 5000) =>
+      Promise.race([
+        unifiedVersionService.checkForUpdates(),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('版本检查超时')), timeoutMs),
+        ),
+      ]),
+    [],
+  );
 
   // 组件卸载时清理倒计时定时器，避免定时器继续跑并重复触发 exit()
   useEffect(() => {
@@ -96,8 +115,9 @@ export const useAppStartup = () => {
             setShowTransition(false);
             useDeviceStore.getState().clearDevices();
             deviceService.resetConnectionState();
-            const hasUpdate = versionCheckResult?.hasUpdate;
-            if (currentPhase !== 'version-check' || !hasUpdate) {
+            const hasUpdate = versionCheckResultRef.current?.hasUpdate;
+            const phase = currentPhaseRef.current;
+            if (phase !== 'version-check' || !hasUpdate) {
               logService.debug(' 允许进入主页面', 'useAppStartup');
               setShowStartupFlow(false);
               completeStartup();
@@ -110,7 +130,7 @@ export const useAppStartup = () => {
 
       return () => clearTimeout(timer);
     }
-  }, [showTransition, completeStartup, currentPhase, versionCheckResult]);
+  }, [showTransition, completeStartup]);
 
   // 启动流程初始化
   const initializeStartupFlow = useCallback(async () => {
@@ -208,13 +228,7 @@ export const useAppStartup = () => {
         // 检查版本是否最新（限时 5s，避免弱网把启动拖到几十秒）
         logService.debug(' 检查版本是否最新...', 'useAppStartup');
         try {
-          const versionCheckPromise = unifiedVersionService.checkForUpdates();
-          const versionCheckResult = await Promise.race([
-            versionCheckPromise,
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('版本检查超时')), 5000),
-            ),
-          ]);
+          const versionCheckResult = await checkVersionWithTimeout(5000);
           setVersionCheckResult(versionCheckResult);
           setVersionCheckCompleted(true);
 
@@ -255,7 +269,8 @@ export const useAppStartup = () => {
     setVersionCheckResult,
     setVersionCheckCompleted,
     hasCompletedPrivacySetup,
-    setStatusBarMessage
+    setStatusBarMessage,
+    checkVersionWithTimeout
   ]);
 
   const handleStartupFlowComplete = useCallback(() => {
@@ -327,7 +342,7 @@ export const useAppStartup = () => {
     logService.debug('激活验证成功:', 'useAppStartup', activationStatus);
 
     logService.debug(' 激活成功后检查版本是否最新...', 'useAppStartup');
-    unifiedVersionService.checkForUpdates()
+    checkVersionWithTimeout(5000)
       .then((versionCheckResult) => {
         setVersionCheckResult(versionCheckResult);
         setVersionCheckCompleted(true);
@@ -355,7 +370,7 @@ export const useAppStartup = () => {
       });
 
     return;
-  }, [setCurrentPhase, setVersionCheckResult, setVersionCheckCompleted, handleStartupFlowComplete]);
+  }, [setCurrentPhase, setVersionCheckResult, setVersionCheckCompleted, handleStartupFlowComplete, checkVersionWithTimeout]);
 
   // 处理隐私政策同意
   const handlePrivacyConsent = useCallback(() => {
@@ -370,7 +385,7 @@ export const useAppStartup = () => {
   const handleDataCollectionConsent = useCallback((consent: boolean) => {
     logService.debug(` 用户数据收集同意: ${consent ? '同意' : '拒绝'}`, 'useAppStartup');
 
-    unifiedVersionService.checkForUpdates()
+    checkVersionWithTimeout(5000)
       .then((versionCheckResult) => {
         setVersionCheckResult(versionCheckResult);
         setVersionCheckCompleted(true);
@@ -392,10 +407,15 @@ export const useAppStartup = () => {
 
     // 重要：在异步操作开始后立即返回，确保不会继续执行后续同步代码
     return;
-  }, [setCurrentPhase, setVersionCheckResult, setVersionCheckCompleted, handleStartupFlowComplete]);
+  }, [setCurrentPhase, setVersionCheckResult, setVersionCheckCompleted, handleStartupFlowComplete, checkVersionWithTimeout]);
 
   // 初始化应用
   useEffect(() => {
+    // 只初始化一次：hasCompletedPrivacySetup 变化会重建 initializeStartupFlow，
+    // 进而让本 effect 重跑，导致重复 initialize()（重复读配置/重复日志/重复网络）
+    if (appInitRef.current) return;
+    appInitRef.current = true;
+
     const initializeApp = async () => {
       try {
         logService.info('开始初始化ADMT应用...', 'App');

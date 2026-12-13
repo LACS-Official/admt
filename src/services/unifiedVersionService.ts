@@ -111,6 +111,8 @@ class UnifiedVersionService {
   private static instance: UnifiedVersionService;
   private cache: Map<string, { data: any; timestamp: number }> = new Map();
   private readonly CACHE_DURATION = 5 * 60 * 1000; // 5分钟缓存
+  /** 当前版本号在单次会话内不会变化，缓存一次即可，避免每次检查都跨进程读配置文件 */
+  private currentVersionCache: string | null = null;
 
   static getInstance(): UnifiedVersionService {
     if (!UnifiedVersionService.instance) {
@@ -131,6 +133,10 @@ class UnifiedVersionService {
    * 统一版本获取逻辑 - 解决版本不一致问题
    */
   async getCurrentVersion(): Promise<string> {
+    if (this.currentVersionCache) {
+      return this.currentVersionCache;
+    }
+
     VersionCheckMonitor.log('getCurrentVersion_start', {
       environment: import.meta.env.MODE,
       isDev: import.meta.env.DEV
@@ -168,6 +174,7 @@ class UnifiedVersionService {
             source: source.name,
             version
           });
+          this.currentVersionCache = version;
           return version;
         } else {
           VersionCheckMonitor.log('version_format_invalid', {
@@ -194,9 +201,9 @@ class UnifiedVersionService {
     const sources: VersionSyncStatus['sources'] = {};
 
     try {
-      // 获取Tauri版本
+      // 获取Tauri版本（复用缓存，避免重复跨进程读版本配置文件）
       try {
-        sources.tauri = await invoke<string>('get_app_version');
+        sources.tauri = await this.getCurrentVersion();
       } catch (error) {
         issues.push(`Tauri版本获取失败: ${error instanceof Error ? error.message : error}`);
       }
@@ -279,13 +286,12 @@ class UnifiedVersionService {
    */
   private async fetchWithRetry(url: string, retries = 2): Promise<any> {
     const isDev = import.meta.env.DEV;
+    // 版本号只取一次：原实现每次重试都重新跨进程读版本配置，弱网时会放大启动耗时
+    const currentVersion = await this.getCurrentVersion();
+    const timeout = isDev ? 8000 : 5000; // 缩短超时，避免弱网把启动拖死
 
     for (let i = 0; i < retries; i++) {
       try {
-        const currentVersion = await this.getCurrentVersion();
-
-        const timeout = isDev ? 8000 : 5000; // 缩短超时，避免弱网把启动拖死
-        
         const headers: Record<string, string> = {
           'Accept': 'application/json',
           'User-Agent': `ADMT/${currentVersion}`
@@ -303,11 +309,12 @@ class UnifiedVersionService {
           timeout,
           headers: Object.keys(headers)
         });
-        
-        // 使用 tauriHttpService 替代原生 fetch
+
+        // 使用 tauriHttpService 替代原生 fetch；内层不再叠加重试，避免 2×4=8 次请求
         const response = await tauriHttpService.get<ApiVersionResponse>(url, {
           timeout,
-          headers
+          headers,
+          retryCount: 0
         });
         
         VersionCheckMonitor.log('api_request_success', {
@@ -493,6 +500,7 @@ class UnifiedVersionService {
    */
   clearCache(): void {
     this.cache.clear();
+    this.currentVersionCache = null;
     VersionCheckMonitor.log('cache_cleared', {});
   }
 

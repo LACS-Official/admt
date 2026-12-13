@@ -60,7 +60,7 @@ const useStyles = makeStyles({
   },
   segmentedPillContainer: {
     backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-pill)",
+    borderRadius: "var(--admt-radius-tab)",
     padding: "3px",
     display: "inline-flex",
     alignItems: "center",
@@ -74,7 +74,7 @@ const useStyles = makeStyles({
       fontSize: "12px",
       padding: "3px 10px",
       minHeight: "26px",
-      borderRadius: "var(--admt-radius-pill)",
+      borderRadius: "calc(var(--admt-radius-tab) - 4px)",
       transition: "all 0.15s ease",
       border: "none",
       fontWeight: 500,

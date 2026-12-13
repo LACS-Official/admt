@@ -1,7 +1,7 @@
 // 自动生成的更新日志数据，请勿手动修改。
 // 来源：docs/updates/*.md
 // 生成命令：npm run changelog:generate
-// 生成时间：2026-12-07T03:04:59.759Z
+// 生成时间：2026-12-13T05:17:47.168Z
 
 export interface ChangelogSection {
   title: string;
@@ -15,6 +15,15 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    version: "1.5.9",
+    title: "玩机管家 (ADMT) v1.5.9 更新日志",
+    sections: [
+      { title: "新增", items: ["设备互联中心改为右下角悬浮窗，支持文件传输与剪贴板同步，全局快捷键一键呼出。","局域网自动发现：同一 Wi-Fi 下桌面端与安卓端自动互相发现，无需手动填写 IP。","新增救砖向导，按机型给出救砖路径与分步操作引导。","内置 MCP 服务，16 项工具可接入本地 AI 客户端，设备文件读写纳入统一权限开关。","关于页新增「运行环境」卡片，展示 Tauri 与 Rust 工具链版本。","macOS 增加 Intel 架构独立构建，提供 x64 安装包。"] },
+      { title: "优化", items: ["启动流程提速：版本配置只读一次、HTTP 请求真正生效超时、重试次数收敛。","设备互联中心支持整体关闭，关闭后同步停止局域网发现、注销全局快捷键并隐藏入口。","圆角风格全局跟随，切换小圆角 / 标准 / iOS 大圆角时标签页、分段器与卡片同步变化。","「隐私和数据管理」合并为「数据与安全」，WebDAV 配置改为弹窗。","移除插件系统与假成功提示，失败一律如实报错，日志口径统一。","侧边栏底部四个入口统一为 40px 等高，窄窗下不再挤压变形。"] },
+      { title: "修复", items: ["修复 Windows 开机自启注册表键名错位导致自启失效。","修复版本检查无超时导致「进入应用」卡死、版本日志重复刷屏。","修复设备互联中心点击无响应，以及闲置后无法进入主界面。","修复「全局快捷键」设置行标题被右侧长文案挤成竖排。","修复隐私面板清理缓存只弹提示、未真正执行清理。"] },
+    ],
+  },
   {
     version: "1.5.8",
     title: "玩机管家 (ADMT) v1.5.8 更新日志",
@@ -89,4 +98,4 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
 ];
 
-export const LATEST_CHANGELOG_VERSION = "1.5.8";
+export const LATEST_CHANGELOG_VERSION = "1.5.9";

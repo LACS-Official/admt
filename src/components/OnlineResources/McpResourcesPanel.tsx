@@ -70,7 +70,7 @@ const useStyles = makeStyles({
   },
   subTabList: {
     backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-pill)",
+    borderRadius: "var(--admt-radius-tab)",
     padding: "3px 4px",
     display: "inline-flex",
     alignItems: "center",
@@ -81,7 +81,7 @@ const useStyles = makeStyles({
       fontSize: "12px",
       padding: "4px 14px",
       minHeight: "26px",
-      borderRadius: "var(--admt-radius-pill)",
+      borderRadius: "calc(var(--admt-radius-tab) - 4px)",
       transition: "all 0.18s cubic-bezier(0.16, 1, 0.3, 1)",
       border: "none",
       fontWeight: 500,
@@ -494,6 +494,41 @@ export const McpResourcesPanel: React.FC = () => {
           title: "宿主电脑环境查询",
           icon: <Desktop24Regular />,
           badgeText: "网络环境",
+          protocol: "内置工具",
+        };
+      case "admt_list_device_dir":
+        return {
+          title: "浏览设备目录",
+          icon: <Apps24Regular />,
+          badgeText: "文件管理",
+          protocol: "内置工具",
+        };
+      case "admt_read_device_file":
+        return {
+          title: "读取设备文件",
+          icon: <DocumentText24Regular />,
+          badgeText: "文件读取",
+          protocol: "内置工具",
+        };
+      case "admt_write_device_file":
+        return {
+          title: "写入设备文件",
+          icon: <DocumentText24Regular />,
+          badgeText: "文件写入",
+          protocol: "内置工具",
+        };
+      case "admt_pull_device_file":
+        return {
+          title: "拉取设备文件",
+          icon: <ArrowDownload24Regular />,
+          badgeText: "下载导出",
+          protocol: "内置工具",
+        };
+      case "admt_push_file_to_device":
+        return {
+          title: "推送文件到设备",
+          icon: <ArrowDownload24Regular />,
+          badgeText: "上传推送",
           protocol: "内置工具",
         };
       case "fetch_web_content":
@@ -1193,7 +1228,7 @@ export const McpResourcesPanel: React.FC = () => {
                         </div>
                         <div style={{ fontSize: "11px", color: "var(--colorNeutralForeground3)" }}>
                           {mcpStatus.isRunning
-                            ? `已连接 ${mcpStatus.connectedClients || 0} 个外部客户端 · 支持全部 11 项核心玩机与宿主工具`
+                            ? `已连接 ${mcpStatus.connectedClients || 0} 个外部客户端 · 支持全部 ${ADMT_BUILTIN_MCP_TOOLS.length} 项核心玩机与宿主工具`
                             : "Cursor / Claude Desktop 等客户端连接前，请先点击右侧启动服务端"}
                         </div>
                       </div>

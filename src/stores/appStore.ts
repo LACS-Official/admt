@@ -62,6 +62,8 @@ interface AppStoreState extends AppState {
   setLogsModalOpen: (open: boolean) => void;
   isDeviceSelectionModalOpen: boolean;
   setDeviceSelectionModalOpen: (open: boolean) => void;
+  isCloseConfirmDialogOpen: boolean;
+  setCloseConfirmDialogOpen: (open: boolean) => void;
   isSidebarCollapsed: boolean;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
@@ -85,6 +87,7 @@ const defaultConfig: AppConfig = {
   systemTrayEnabled: true,
   autoStartEnabled: false,
   minimizeToTrayOnClose: true,
+  closeConfirmEnabled: true,
   autoCheckUpdate: true,
   updateCheckInterval: 'startup',
   startMinimizedToTray: false,
@@ -136,6 +139,7 @@ export const useAppStore = create<AppStoreState>()(
       isCommandLineModalOpen: false,
       isLogsModalOpen: false,
       isDeviceSelectionModalOpen: false,
+      isCloseConfirmDialogOpen: false,
 
       setCurrentView: (view: AppView, params?: Record<string, any>) => set({ currentView: view, navigationParams: params }),
       setNavigationParams: (params: Record<string, any> | undefined) => set({ navigationParams: params }),
@@ -247,6 +251,7 @@ export const useAppStore = create<AppStoreState>()(
         }
       },
       setDeviceSelectionModalOpen: (open: boolean) => set({ isDeviceSelectionModalOpen: open }),
+      setCloseConfirmDialogOpen: (open: boolean) => set({ isCloseConfirmDialogOpen: open }),
       isSidebarCollapsed: false,
       setSidebarCollapsed: (collapsed: boolean) => set({ isSidebarCollapsed: collapsed }),
       toggleSidebar: () => set((state) => ({ isSidebarCollapsed: !state.isSidebarCollapsed })),

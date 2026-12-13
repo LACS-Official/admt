@@ -116,7 +116,7 @@ async fn read_http_request(socket: &mut TcpStream) -> Result<HttpRequest, String
     })
 }
 
-/// 所有 11 项内置 MCP 工具的规范 Schema 定义
+/// 所有 16 项内置 MCP 工具的规范 Schema 定义（含 5 项设备文件读写工具，纳入同一权限开关）
 fn get_all_mcp_tools() -> serde_json::Value {
     serde_json::json!({
         "tools": [
@@ -290,6 +290,111 @@ fn get_all_mcp_tools() -> serde_json::Value {
                     },
                     "required": ["query"]
                 }
+            },
+            {
+                "name": "admt_list_device_dir",
+                "description": "列出 Android 设备（通过 ADB 连接）指定目录下的文件与权限信息（ls -la）。受「允许 ADB / Fastboot / 本机命令执行」开关管控，关闭时返回 permission_denied",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": {
+                            "type": "string",
+                            "description": "设备上的目录路径，默认 /sdcard"
+                        },
+                        "serial": {
+                            "type": "string",
+                            "description": "设备序列号（可选）"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "admt_read_device_file",
+                "description": "读取 Android 设备上某个文本文件的 UTF-8 内容（上限默认 256KB，超出自动截断）。受「允许 ADB / Fastboot / 本机命令执行」开关管控",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": {
+                            "type": "string",
+                            "description": "设备上的文件绝对路径，如 /sdcard/Download/config.json"
+                        },
+                        "maxBytes": {
+                            "type": "integer",
+                            "description": "最多读取的字节数，默认 262144，硬上限 2097152"
+                        },
+                        "serial": {
+                            "type": "string",
+                            "description": "设备序列号（可选）"
+                        }
+                    },
+                    "required": ["path"]
+                }
+            },
+            {
+                "name": "admt_write_device_file",
+                "description": "将 UTF-8 文本内容写入 Android 设备上的指定文件（先落地到宿主临时文件再 adb push，避免 shell 转义破坏内容）。受「允许 ADB / Fastboot / 本机命令执行」开关管控",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "path": {
+                            "type": "string",
+                            "description": "设备上的目标文件绝对路径"
+                        },
+                        "content": {
+                            "type": "string",
+                            "description": "要写入的文本内容"
+                        },
+                        "serial": {
+                            "type": "string",
+                            "description": "设备序列号（可选）"
+                        }
+                    },
+                    "required": ["path", "content"]
+                }
+            },
+            {
+                "name": "admt_pull_device_file",
+                "description": "从 Android 设备拉取文件/目录到宿主电脑本地路径（adb pull）。受「允许 ADB / Fastboot / 本机命令执行」开关管控",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "remotePath": {
+                            "type": "string",
+                            "description": "设备上的源文件/目录路径"
+                        },
+                        "localPath": {
+                            "type": "string",
+                            "description": "宿主电脑本地目标路径"
+                        },
+                        "serial": {
+                            "type": "string",
+                            "description": "设备序列号（可选）"
+                        }
+                    },
+                    "required": ["remotePath", "localPath"]
+                }
+            },
+            {
+                "name": "admt_push_file_to_device",
+                "description": "将宿主电脑本地文件推送到 Android 设备指定路径（adb push）。受「允许 ADB / Fastboot / 本机命令执行」开关管控",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "localPath": {
+                            "type": "string",
+                            "description": "宿主电脑本地源文件路径"
+                        },
+                        "remotePath": {
+                            "type": "string",
+                            "description": "设备上的目标路径"
+                        },
+                        "serial": {
+                            "type": "string",
+                            "description": "设备序列号（可选）"
+                        }
+                    },
+                    "required": ["localPath", "remotePath"]
+                }
             }
         ]
     })
@@ -318,7 +423,18 @@ fn ensure_device_commands_allowed() -> Result<(), String> {
     if SERVER_STATE.device_commands_allowed.load(Ordering::SeqCst) {
         Ok(())
     } else {
-        Err("指令执行已被用户在 ADMT 设置中禁用（允许 ADB / Fastboot / 本机命令执行 = 关）".to_string())
+        Err("[permission_denied] 指令执行已被用户在 ADMT 设置中禁用（允许 ADB / Fastboot / 本机命令执行 = 关）".to_string())
+    }
+}
+
+/// 设备文件读写工具纳入「允许 ADB / Fastboot / 本机命令执行」同一开关。
+/// 命中禁用时返回带 `[permission_denied]` 标记的结构化错误，调用方（AI 客户端）
+/// 可据此区分「被权限网关拒绝」与「命令本身执行失败」，而非静默放行。
+fn ensure_file_ops_allowed() -> Result<(), String> {
+    if SERVER_STATE.device_commands_allowed.load(Ordering::SeqCst) {
+        Ok(())
+    } else {
+        Err("[permission_denied] 设备文件读写已被用户在 ADMT「AI 资源与 MCP」设置中禁用（允许 ADB / Fastboot / 本机命令执行 = 关）".to_string())
     }
 }
 
@@ -600,6 +716,100 @@ async fn dispatch_tool_call(name: &str, args: &serde_json::Value) -> Result<Stri
                 }).collect::<Vec<_>>()
             });
             Ok(serde_json::to_string_pretty(&formatted).unwrap_or_default())
+        }
+
+        "admt_list_device_dir" => {
+            ensure_file_ops_allowed()?;
+            let target_serial = resolve_serial(args.get("serial").and_then(|v| v.as_str())).await?;
+            let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("/sdcard");
+            let res = crate::utils::execute_adb_command(&["-s", &target_serial, "shell", "ls", "-la", path], Some(20))
+                .await
+                .map_err(|e| format!("列目录失败: {}", e))?;
+            if res.success {
+                if res.output.trim().is_empty() {
+                    Ok(format!("目录 [{}] 为空或不存在", path))
+                } else {
+                    Ok(res.output)
+                }
+            } else {
+                Err(res.error.unwrap_or(res.output))
+            }
+        }
+
+        "admt_read_device_file" => {
+            ensure_file_ops_allowed()?;
+            let target_serial = resolve_serial(args.get("serial").and_then(|v| v.as_str())).await?;
+            let path = args.get("path").and_then(|v| v.as_str()).ok_or_else(|| "缺少 path 参数".to_string())?;
+            let max_bytes = args
+                .get("maxBytes")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(256 * 1024)
+                .min(2 * 1024 * 1024) as usize;
+            let res = crate::utils::execute_adb_command(&["-s", &target_serial, "exec-out", "cat", path], Some(20))
+                .await
+                .map_err(|e| format!("读取设备文件失败: {}", e))?;
+            if !res.success {
+                return Err(res.error.unwrap_or(res.output));
+            }
+            let mut text = res.output;
+            if text.len() > max_bytes {
+                text.truncate(max_bytes);
+                text.push_str("\n...[内容过大已截断]");
+            }
+            Ok(text)
+        }
+
+        "admt_write_device_file" => {
+            ensure_file_ops_allowed()?;
+            let target_serial = resolve_serial(args.get("serial").and_then(|v| v.as_str())).await?;
+            let path = args.get("path").and_then(|v| v.as_str()).ok_or_else(|| "缺少 path 参数".to_string())?;
+            let content = args.get("content").and_then(|v| v.as_str()).ok_or_else(|| "缺少 content 参数".to_string())?;
+            // 先落地宿主临时文件再 push，避免把内容塞进 shell 命令带来的转义/截断问题
+            let tmp = std::env::temp_dir()
+                .join(format!("admt_mcp_write_{}.tmp", chrono::Utc::now().timestamp_millis()));
+            std::fs::write(&tmp, content.as_bytes()).map_err(|e| format!("写入临时文件失败: {}", e))?;
+            let tmp_str = tmp.to_string_lossy().to_string();
+            let res = crate::utils::execute_adb_command(&["-s", &target_serial, "push", &tmp_str, path], Some(30))
+                .await
+                .map_err(|e| format!("写入设备文件失败: {}", e));
+            // 清理的是本函数刚创建的临时产物，非用户数据
+            let _ = std::fs::remove_file(&tmp);
+            let res = res?;
+            if res.success {
+                Ok(format!("已写入设备文件 [{}]，{} 字节", path, content.len()))
+            } else {
+                Err(res.error.unwrap_or(res.output))
+            }
+        }
+
+        "admt_pull_device_file" => {
+            ensure_file_ops_allowed()?;
+            let target_serial = resolve_serial(args.get("serial").and_then(|v| v.as_str())).await?;
+            let remote = args.get("remotePath").and_then(|v| v.as_str()).ok_or_else(|| "缺少 remotePath 参数".to_string())?;
+            let local = args.get("localPath").and_then(|v| v.as_str()).ok_or_else(|| "缺少 localPath 参数".to_string())?;
+            let res = crate::utils::execute_adb_command(&["-s", &target_serial, "pull", remote, local], Some(120))
+                .await
+                .map_err(|e| format!("拉取文件失败: {}", e))?;
+            if res.success {
+                Ok(format!("已拉取 [{}] -> [{}]", remote, local))
+            } else {
+                Err(res.error.unwrap_or(res.output))
+            }
+        }
+
+        "admt_push_file_to_device" => {
+            ensure_file_ops_allowed()?;
+            let target_serial = resolve_serial(args.get("serial").and_then(|v| v.as_str())).await?;
+            let local = args.get("localPath").and_then(|v| v.as_str()).ok_or_else(|| "缺少 localPath 参数".to_string())?;
+            let remote = args.get("remotePath").and_then(|v| v.as_str()).ok_or_else(|| "缺少 remotePath 参数".to_string())?;
+            let res = crate::utils::execute_adb_command(&["-s", &target_serial, "push", local, remote], Some(120))
+                .await
+                .map_err(|e| format!("推送文件失败: {}", e))?;
+            if res.success {
+                Ok(format!("已推送 [{}] -> 设备 [{}]", local, remote))
+            } else {
+                Err(res.error.unwrap_or(res.output))
+            }
         }
 
         unknown => Err(format!("未知的 MCP 工具: {}", unknown)),
