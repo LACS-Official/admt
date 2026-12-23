@@ -1,0 +1,459 @@
+[
+ {
+  "brand": "oppo",
+  "name": "OPPO Find X8 Pro",
+  "codename": "PKB110",
+  "version": "ColorOS 15.0.0.210",
+  "android": "15",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-11-28",
+  "size": "6.82 GB",
+  "link": "https://component-ota-manual-cn.allawntech.com/OTA/PKB110_11_15.0.0.210(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "ColorOS 15",
+   "潮汐架构",
+   "哈苏大师"
+  ],
+  "description": "ColorOS 15 潮汐引擎与流体云体验升级，深度优化哈苏超光影算法"
+ },
+ {
+  "brand": "oppo",
+  "name": "OPPO Find X7 Ultra",
+  "codename": "PHY110",
+  "version": "ColorOS 15.0.0.205",
+  "android": "15",
+  "branch": "公测版",
+  "method": "Recovery",
+  "date": "2024-11-15",
+  "size": "6.71 GB",
+  "link": "https://component-ota-manual-cn.allawntech.com/OTA/PHY110_11_15.0.0.205(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "ColorOS 15",
+   "双潜望优化"
+  ],
+  "description": "全面引入 AI 一键消除与极光动效引擎，支持双潜望多摄无缝变焦优化"
+ },
+ {
+  "brand": "oppo",
+  "name": "OPPO Find X7 Ultra",
+  "codename": "PHY110",
+  "version": "ColorOS 14.0.1.620",
+  "android": "14",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-08-20",
+  "size": "6.45 GB",
+  "link": "https://component-ota-manual-cn.allawntech.com/OTA/PHY110_11_14.0.1.620(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "ColorOS 14",
+   "长期维护"
+  ],
+  "description": "ColorOS 14 经典稳定版，内存基因工程优化，后台保活强劲"
+ },
+ {
+  "brand": "oppo",
+  "name": "OPPO Reno 12 Pro",
+  "codename": "PJX110",
+  "version": "ColorOS 14.1.0.300",
+  "android": "14",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-09-12",
+  "size": "6.22 GB",
+  "link": "https://component-ota-manual-cn.allawntech.com/OTA/PJX110_11_14.1.0.300(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "实况照片",
+   "人像算法"
+  ],
+  "description": "轻薄人像旗舰定制固件，支持实况照片全平台分享"
+ },
+ {
+  "brand": "oppo",
+  "name": "OPPO K12",
+  "codename": "PJC110",
+  "version": "ColorOS 14.0.0.520",
+  "android": "14",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-07-30",
+  "size": "5.88 GB",
+  "link": "https://component-ota-manual-cn.allawntech.com/OTA/PJC110_11_14.0.0.520(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "续航优化",
+   "抗摔金刚"
+  ],
+  "description": "超长续航耐久调教，长寿版 100W 超级闪充兼容升级"
+ },
+ {
+  "brand": "oneplus",
+  "name": "OnePlus 13",
+  "codename": "PJZ110",
+  "version": "ColorOS 15.0.0.305",
+  "android": "15",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-12-02",
+  "size": "6.95 GB",
+  "link": "https://otacdn.h2os.com/OTA/PJZ110_11_15.0.0.305(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "骁龙8至尊版",
+   "东方屏",
+   "120帧极致"
+  ],
+  "description": "骁龙 8 至尊版满血性能调优，第二代 2K 东方屏显示增强"
+ },
+ {
+  "brand": "oneplus",
+  "name": "OnePlus 12",
+  "codename": "PJE110",
+  "version": "ColorOS 15.0.0.220",
+  "android": "15",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-11-20",
+  "size": "6.81 GB",
+  "link": "https://otacdn.h2os.com/OTA/PJE110_11_15.0.0.220(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "ColorOS 15",
+   "流畅双引擎"
+  ],
+  "description": "ColorOS 15 正式版，引入流畅双引擎，触控响应时间缩减 20%"
+ },
+ {
+  "brand": "oneplus",
+  "name": "OnePlus 12 (国际版)",
+  "codename": "CPH2581",
+  "version": "OxygenOS 15.0.0.200 (EU/GLO)",
+  "android": "15",
+  "branch": "国际正式版",
+  "method": "Recovery",
+  "date": "2024-11-18",
+  "size": "6.76 GB",
+  "link": "https://oxygenos.oneplus.net/CPH2581_11_15.0.0.200(EX01)_all.zip",
+  "md5": "",
+  "tags": [
+   "OxygenOS",
+   "纯净无广告",
+   "GMS完整"
+  ],
+  "description": "原生 OxygenOS 氧系统，预装完整 Google 移动服务 (GMS)，无任何臃肿自带软件"
+ },
+ {
+  "brand": "oneplus",
+  "name": "OnePlus Ace 3 Pro",
+  "codename": "PJX110",
+  "version": "ColorOS 14.1.0.405",
+  "android": "14",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-09-08",
+  "size": "6.52 GB",
+  "link": "https://otacdn.h2os.com/OTA/PJX110_11_14.1.0.405(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "冰川电池",
+   "游戏超帧"
+  ],
+  "description": "6100mAh 冰川电池能效管理补丁，原神原生 120 帧超帧超画渲染"
+ },
+ {
+  "brand": "oneplus",
+  "name": "OnePlus 8T",
+  "codename": "KB2000",
+  "version": "OxygenOS 13.1.0.582",
+  "android": "13",
+  "branch": "经典终板",
+  "method": "Fastboot",
+  "date": "2023-10-15",
+  "size": "4.85 GB",
+  "link": "https://oxygenos.oneplus.net/KB2000_11_13.1.0.582(CN01)_fastboot.tgz",
+  "md5": "",
+  "tags": [
+   "Fastboot线刷",
+   "救砖必备",
+   "一代神机"
+  ],
+  "description": "一代神机 8T 官方终版 Fastboot 线刷包，可一键解砖和救砖"
+ },
+ {
+  "brand": "realme",
+  "name": "Realme GT7 Pro",
+  "codename": "RMX5010",
+  "version": "realme UI 6.0.0.120",
+  "android": "15",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-11-25",
+  "size": "6.86 GB",
+  "link": "https://ota-manual-realme-cn.allawntech.com/OTA/RMX5010_11_6.0.0.120(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "realme UI 6.0",
+   "骁龙8至尊版",
+   "水下摄影"
+  ],
+  "description": "realme UI 6.0 首发版，水下摄影模式与 Eco² 苍穹屏护眼调优"
+ },
+ {
+  "brand": "realme",
+  "name": "Realme GT6",
+  "codename": "RMX3850",
+  "version": "realme UI 5.0.0.700",
+  "android": "14",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-09-18",
+  "size": "6.35 GB",
+  "link": "https://ota-manual-realme-cn.allawntech.com/OTA/RMX3850_11_5.0.0.700(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "极客面板",
+   "GPU超频"
+  ],
+  "description": "第三代骁龙 8s 极客性能面板 2.0，支持游戏 GPU 频率自定义"
+ },
+ {
+  "brand": "realme",
+  "name": "Realme GT5 Pro",
+  "codename": "RMX3888",
+  "version": "realme UI 5.0.0.650",
+  "android": "14",
+  "branch": "正式版",
+  "method": "Recovery",
+  "date": "2024-08-10",
+  "size": "6.42 GB",
+  "link": "https://ota-manual-realme-cn.allawntech.com/OTA/RMX3888_11_5.0.0.650(CN01)_all.zip",
+  "md5": "",
+  "tags": [
+   "潜望长焦",
+   "掌纹解锁"
+  ],
+  "description": "IMX890 超光影潜望长焦算法更新，首发掌纹隔空解锁增强"
+ },
+ {
+  "brand": "aosp",
+  "name": "小米 14 (houji)",
+  "codename": "houji",
+  "version": "PixelOS Android 15 Official",
+  "android": "15",
+  "branch": "Official 官方支持",
+  "method": "Recovery",
+  "date": "2024-11-22",
+  "size": "2.18 GB",
+  "link": "https://download.pixelos.net/builds/houji/PixelOS_houji-15.0-20241122-OFFICIAL.zip",
+  "md5": "",
+  "tags": [
+   "PixelOS",
+   "Android 15",
+   "自带GApps",
+   "官方维护"
+  ],
+  "description": "基于 Android 15 QPR1 源码构建，完整保留 Pixel 特性、Google 相机、动态取色与无损照片备份"
+ },
+ {
+  "brand": "aosp",
+  "name": "小米 13 (fuxi)",
+  "codename": "fuxi",
+  "version": "Evolution X 10.0 (The Final Frontier)",
+  "android": "15",
+  "branch": "Official 官方支持",
+  "method": "Recovery",
+  "date": "2024-11-30",
+  "size": "2.42 GB",
+  "link": "https://sourceforge.net/projects/evolution-x/files/fuxi/EvolutionX-15.0-20241130-fuxi-Official.zip/download",
+  "md5": "",
+  "tags": [
+   "EvolutionX",
+   "深度客制化",
+   "杜比音效",
+   "GApps版"
+  ],
+  "description": "极致丰富的自定义体验：状态栏图标、时钟样式、电池条、高级重启菜单、杜比全景声移植"
+ },
+ {
+  "brand": "aosp",
+  "name": "Redmi K40 / POCO F3 (alioth)",
+  "codename": "alioth",
+  "version": "LineageOS 21.0 Nightly",
+  "android": "14",
+  "branch": "Nightly 官方每周更新",
+  "method": "Recovery",
+  "date": "2024-11-26",
+  "size": "1.65 GB",
+  "link": "https://mirrorbits.lineageos.org/full/alioth/20241126/lineage-21.0-20241126-nightly-alioth-signed.zip",
+  "md5": "",
+  "tags": [
+   "LineageOS",
+   "极简纯净",
+   "Vanilla无框架",
+   "SELinux Enforcing"
+  ],
+  "description": "最纯净、轻量的开源 AOSP 方案，续航出众，支持 OTA 增量静默更新与 SELinux 强制封锁"
+ },
+ {
+  "brand": "aosp",
+  "name": "Redmi Note 12 Turbo / POCO F5",
+  "codename": "marble",
+  "version": "crDroid v11.0 (Android 15)",
+  "android": "15",
+  "branch": "Official",
+  "method": "Recovery",
+  "date": "2024-11-28",
+  "size": "1.92 GB",
+  "link": "https://sourceforge.net/projects/crdroid/files/marble/11.x/crDroidAndroid-15.0-20241128-marble-v11.0.zip/download",
+  "md5": "",
+  "tags": [
+   "crDroid",
+   "游戏高帧调优",
+   "触控采样率提升"
+  ],
+  "description": "游戏玩家与流畅度发烧友首选，内置性能模式切换、触摸采样率调节与极速后台优化"
+ },
+ {
+  "brand": "aosp",
+  "name": "OnePlus 12 (PJE110)",
+  "codename": "PJE110",
+  "version": "Paranoid Android Uvite Beta 3",
+  "android": "14",
+  "branch": "Official Beta",
+  "method": "Recovery",
+  "date": "2024-10-10",
+  "size": "2.35 GB",
+  "link": "https://paranoidandroid.co/downloads/oneplus12/pa-uvite-beta-3-oneplus12.zip",
+  "md5": "",
+  "tags": [
+   "AOSPA",
+   "质感美学",
+   "特调震感"
+  ],
+  "description": "AOSPA 标志性独家壁纸、高度定制系统界面、哈苏原色彩显示调优与特调震动手感"
+ },
+ {
+  "brand": "exotic",
+  "name": "小米平板 5 (nabu) 刷 Win11",
+  "codename": "nabu",
+  "version": "Windows 11 ARM64 24H2 完整驱动包",
+  "android": "UEFI Boot",
+  "branch": "开源移植",
+  "method": "IMG",
+  "date": "2024-11-10",
+  "size": "1.45 GB",
+  "link": "https://github.com/WOA-Project/SurfaceDuo-Drivers/releases/download/nabu_v2.1/Nabu_Win11_Drivers_Installer.zip",
+  "md5": "",
+  "tags": [
+   "Windows 11",
+   "骁龙860",
+   "双系统",
+   "桌面级应用"
+  ],
+  "description": "在骁龙 860 掌上平板上畅玩 Windows 11！支持触控屏、音频、GPU 硬件加速、Wi-Fi/蓝牙以及双系统无缝引导切换。"
+ },
+ {
+  "brand": "exotic",
+  "name": "小米 8 (dipper) 刷 Win11 ARM",
+  "codename": "dipper",
+  "version": "Windows 11 23H2 UEFI 固件与驱动合集",
+  "android": "UEFI Boot",
+  "branch": "稳定版",
+  "method": "IMG",
+  "date": "2024-09-05",
+  "size": "890 MB",
+  "link": "https://github.com/edk2-porting/edk2-sdm845/releases/download/v2.0/dipper.img",
+  "md5": "",
+  "tags": [
+   "Windows 11",
+   "骁龙845",
+   "电脑模式"
+  ],
+  "description": "骁龙 845 传奇老机变身随身微型电脑，支持外接显示器投屏、鼠标键盘，运行 x86 转译应用与 Steam 轻量游戏。"
+ },
+ {
+  "brand": "exotic",
+  "name": "Redmi Note 9S/Pro 刷 Ubuntu Touch",
+  "codename": "curtana",
+  "version": "Ubuntu Touch Focal 20.04 (OTA-5)",
+  "android": "Halium 10",
+  "branch": "官方适配",
+  "method": "ZIP",
+  "date": "2024-10-18",
+  "size": "1.12 GB",
+  "link": "https://ci.ubports.com/job/curtana/lastSuccessfulBuild/artifact/ubuntu-touch-curtana.zip",
+  "md5": "",
+  "tags": [
+   "Ubuntu Touch",
+   "真Linux系统",
+   "无隐私追踪",
+   "Terminal终端"
+  ],
+  "description": "将安卓手机彻底变为纯粹的 GNU/Linux 移动设备！支持原生 apt 终端、Wayland 触控桌面、LibreOffice 移动办公与完全隐私保护。"
+ },
+ {
+  "brand": "exotic",
+  "name": "高通旗舰通用 Kali NetHunter 渗透测试系统",
+  "codename": "general_qualcomm",
+  "version": "Kali NetHunter 2024.4 (含无线注入内核补丁)",
+  "android": "Android 14/15 内核",
+  "branch": "社区强化版",
+  "method": "ZIP",
+  "date": "2024-11-20",
+  "size": "2.85 GB",
+  "link": "https://kali.download/nethunter-images/kali-2024.4/nethunter-2024.4-generic-arm64-kalifs-full.zip",
+  "md5": "",
+  "tags": [
+   "Kali NetHunter",
+   "安全审计",
+   "HID攻击",
+   "无线网卡监听"
+  ],
+  "description": "便携式安全审计神兵！集成完整 Kali 工具链（Aircrack-ng、Wireshark、Metasploit、HID 模拟键盘攻击、BadUSB 渗透套件）。"
+ },
+ {
+  "brand": "exotic",
+  "name": "小米 6 (sagit) 刷 锤子 Smartisan OS",
+  "codename": "sagit",
+  "version": "Smartisan OS 7.7 深度拟物经典移植版",
+  "android": "Android 9 / 10 基线",
+  "branch": "极客魔改",
+  "method": "Recovery",
+  "date": "2024-06-12",
+  "size": "1.86 GB",
+  "link": "https://pan.quark.cn/s/smartisan-os-sagit-v7.7.zip",
+  "md5": "",
+  "tags": [
+   "Smartisan OS",
+   "拟物美学",
+   "大爆炸",
+   "闪念胶囊",
+   "小米6钉子户"
+  ],
+  "description": "献给情怀工匠！完美移植大爆炸 (Big Bang)、一步 (One Step)、闪念胶囊 (Idea Pills)、TNT 桌面与极致拟物图标与动画。"
+ },
+ {
+  "brand": "exotic",
+  "name": "旧平板 / 旧手机 改造车载大屏高德中控",
+  "codename": "tablet_car",
+  "version": "CarDroid OS v3.2 (极简黑夜驾驶专用版)",
+  "android": "Android 10~13 通用",
+  "branch": "车载改装专用",
+  "method": "ZIP",
+  "date": "2024-10-05",
+  "size": "1.05 GB",
+  "link": "https://github.com/CarDroid-Project/releases/download/v3.2/CarDroid_OS_Automotive_Suite.zip",
+  "md5": "",
+  "tags": [
+   "旧机变废为宝",
+   "车载中控",
+   "点火自启",
+   "驾驶卡片桌面"
+  ],
+  "description": "旧设备发挥余热！接通汽车点火自动开机唤醒、熄火自动休眠，超大卡片式高德/网易云双拼驾驶中控界面，支持胎压蓝牙透传与胎噪降噪。"
+ }
+]

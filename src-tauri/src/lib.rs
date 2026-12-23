@@ -1,7 +1,11 @@
+#![recursion_limit = "512"]
+
 mod adb;
 mod adb_commands;
+mod browser;
 mod cache;
 mod commands;
+mod conversation_workspace;
 mod core;
 mod device;
 mod download_manager;
@@ -24,26 +28,27 @@ use crate::commands::{
     execute_adb_command_with_path, execute_script_in_new_window, exit_app, fastboot_flash_image,
     fastboot_get_anti_rollback, fastboot_get_var,
     get_apk_files, get_app_config, get_app_environment, get_cache_stats,
-    get_default_download_directory, get_detailed_device_fingerprint, get_device_connection_info,
+    get_default_download_directory, list_ai_artifacts, get_detailed_device_fingerprint, get_device_connection_info,
     get_device_fingerprint, get_device_memory_storage_info, get_device_partitions,
     get_device_performance_info, get_device_properties, get_device_realtime_monitor_data,
     get_download_size, get_downloads_directory, get_file_hash, get_platform_info,
     get_resource_path, get_security_config, get_system_arch, get_window_always_on_top,
     invalidate_device_cache, is_debug_mode, open_devtools, open_folder, launch_software_resource, read_chat_text_file, read_json_file,
-    read_resource_file, save_app_config, scan_devices, set_window_always_on_top, terminate_process,
+    read_resource_file, save_app_config, scan_devices, set_window_always_on_top, set_window_material, terminate_process,
     validate_activation_code_format, validate_local_activation_data, validate_security_config,
     webdav_get_config, webdav_save_config, webdav_test_connection, webdav_upload_backup,
     webdav_list_backups, webdav_download_backup, webdav_delete_backup, webdav_record_backup,
     check_activation_expiry, verify_command_safety, watch_config_file, watch_fastboot_config_file, write_json_file, parse_local_rom,
-    extract_local_partition, parse_online_rom, extract_online_partition,
-    is_admin, restart_as_admin, get_autostart_config,
+    extract_local_partition, parse_online_rom, extract_online_partition, cancel_online_extraction,
+    is_admin, restart_as_admin,
     detect_flash_device, check_flash_env, launch_flash_tool, flash_cli_run, flash_cli_stop,
     check_adb_conflicts, get_diagnostic_info,
     parse_flash_package, extract_flash_package, parse_flash_script, decrypt_oppo_package,
+    read_flash_script, write_flash_script, patch_flash_script_arb, patch_flash_package_arb,
             get_host_network_info, execute_host_command, yuanbao_search,
     discover_companion_devices, toggle_companion_window, start_discovery_responder,
     get_companion_hotkey, set_companion_hotkey, get_companion_enabled, set_companion_enabled,
-    prepare_companion_upload,
+    prepare_companion_upload, cleanup_companion_upload,
 };
 
 use crate::adb::app::app_management::*;
@@ -198,6 +203,7 @@ pub fn run() {
             get_companion_enabled,
             set_companion_enabled,
             prepare_companion_upload,
+            cleanup_companion_upload,
             execute_fastboot_command,
             execute_fastboot_command_with_path,
             switch_ab_partition,
@@ -243,6 +249,11 @@ pub fn run() {
             extract_flash_package,
             parse_flash_script,
             decrypt_oppo_package,
+            // 刷机脚本编辑与防回滚（ARB）自动改写
+            read_flash_script,
+            write_flash_script,
+            patch_flash_script_arb,
+            patch_flash_package_arb,
             download_apk,
             get_download_size,
             download_file,
@@ -285,14 +296,18 @@ pub fn run() {
             is_debug_mode,
             is_admin,
             restart_as_admin,
-            get_autostart_config,
             get_host_network_info,
             execute_host_command,
             set_window_always_on_top,
+            set_window_material,
             get_window_always_on_top,
             get_app_environment,
             download_and_extract_software,
             get_default_download_directory,
+            list_ai_artifacts,
+            conversation_workspace::set_active_conversation,
+            conversation_workspace::get_conversation_workspace,
+            browser::browser_open_window,
             open_folder,
             launch_software_resource,
             check_file_exists,
@@ -355,12 +370,8 @@ pub fn run() {
             system_features::is_system_tray_supported,
             system_features::destroy_system_tray,
             system_features::get_current_app_path,
-            system_features::get_auto_start_status,
-            system_features::enable_auto_start,
-            system_features::disable_auto_start,
-            system_features::is_auto_start_supported,
-            system_features::get_auto_start_config,
-            system_features::validate_auto_start,
+            system_features::get_autostart_state,
+            system_features::apply_autostart,
             system_features::get_system_theme,
             exit_app,
             terminate_process,
@@ -381,6 +392,7 @@ pub fn run() {
             crate::root::workflow::root_restore_backup,
             crate::root::workflow::root_flash_patched_image,
             crate::root::workflow::root_detect_kmi,
+            crate::root::workflow::root_check_image_version,
             get_device_partitions,
             backup_partition,
             export_apk,
@@ -388,6 +400,7 @@ pub fn run() {
             extract_local_partition,
             parse_online_rom,
             extract_online_partition,
+            cancel_online_extraction,
             // Fastboot 分区管理与镜像解析命令
             fastboot::img::image_parser::inspect_partition_image,
             fastboot::img::image_parser::unpack_partition_image,
@@ -401,6 +414,7 @@ pub fn run() {
             mcp::stop_mcp_server,
             mcp::get_mcp_server_status,
             mcp::set_mcp_device_commands_allowed,
+            mcp::mcp_execute_tool,
             // 内置交互式终端（ConPTY 会话）
             pty::pty_create,
             pty::pty_write,
@@ -424,7 +438,9 @@ pub fn run() {
                 log::info!("[companion] 设备互联中心已在设置中关闭，跳过 UDP 发现应答器与全局快捷键注册");
             } else {
                 // 启动 UDP 双端发现应答器：同一 Wi-Fi 下安卓端可发现本机
-                start_discovery_responder();
+                if let Err(e) = start_discovery_responder() {
+                    log::warn!("[companion] 启动 UDP 发现应答器失败: {e}");
+                }
 
                 // 全局快捷键呼出/隐藏「设备互联中心」——可在设置页自定义
                 if hotkey.is_empty() {
@@ -439,6 +455,12 @@ pub fn run() {
             // 启动缓存清理任务（在应用启动后）
             tauri::async_runtime::spawn(async move {
                 cache_cleanup_task().await;
+            });
+
+            // 启动日志保留定时清理任务：应用常驻期间按配置自动删除过期日志
+            let retention_handle = _app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                log_retention_cleanup_task(retention_handle).await;
             });
 
             // PC 剪贴板变更监听：轮询系统剪贴板，变化时 emit 事件，

@@ -562,6 +562,28 @@ pub async fn unpack_partition_image(
             });
         }
 
+        // 防止截断镜像导致后续字段切片越界 panic：按 magic 校验最小头部长度。
+        // Android boot v3 头部需覆盖到 20 字节字段区，v4 需到 1580；vendor boot 需 32 字节。
+        // 这里取共同安全下限：ANDROID! 至少 48 字节，VNDRBOOT 至少 32 字节。
+        if header.starts_with(b"ANDROID!") && header.len() < 48 {
+            return Ok(UnpackPartitionResult {
+                success: false,
+                output_dir: output_dir.clone(),
+                extracted_files: Vec::new(),
+                summary: "".to_string(),
+                error: Some(format!("Android Boot 镜像头不完整（仅 {} 字节，至少需要 48 字节）", header.len())),
+            });
+        }
+        if header.starts_with(b"VNDRBOOT") && header.len() < 32 {
+            return Ok(UnpackPartitionResult {
+                success: false,
+                output_dir: output_dir.clone(),
+                extracted_files: Vec::new(),
+                summary: "".to_string(),
+                error: Some(format!("Vendor Boot 镜像头不完整（仅 {} 字节，至少需要 32 字节）", header.len())),
+            });
+        }
+
         let mut extracted = Vec::new();
 
         // 1. Android Boot Image
@@ -604,8 +626,9 @@ pub async fn unpack_partition_image(
                     let mut k_data = vec![0u8; kernel_sz as usize];
                     if file.read_exact(&mut k_data).is_ok() {
                         let k_path = out_dir.join("kernel");
-                        let _ = std::fs::write(&k_path, &k_data);
-                        extracted.push("kernel".to_string());
+                        if std::fs::write(&k_path, &k_data).is_ok() {
+                            extracted.push("kernel".to_string());
+                        }
                     }
                 }
             }
@@ -617,8 +640,9 @@ pub async fn unpack_partition_image(
                     let mut r_data = vec![0u8; ramdisk_sz as usize];
                     if file.read_exact(&mut r_data).is_ok() {
                         let r_path = out_dir.join("ramdisk.img");
-                        let _ = std::fs::write(&r_path, &r_data);
-                        extracted.push("ramdisk.img".to_string());
+                        if std::fs::write(&r_path, &r_data).is_ok() {
+                            extracted.push("ramdisk.img".to_string());
+                        }
 
                         // 尝试解压 gzip ramdisk
                         if r_data.starts_with(&[0x1f, 0x8b]) {
@@ -626,8 +650,9 @@ pub async fn unpack_partition_image(
                             let mut uncompressed = Vec::new();
                             if decoder.read_to_end(&mut uncompressed).is_ok() {
                                 let un_path = out_dir.join("ramdisk.cpio");
-                                let _ = std::fs::write(&un_path, &uncompressed);
-                                extracted.push("ramdisk.cpio".to_string());
+                                if std::fs::write(&un_path, &uncompressed).is_ok() {
+                                    extracted.push("ramdisk.cpio".to_string());
+                                }
                             }
                         }
                     }
@@ -642,8 +667,9 @@ pub async fn unpack_partition_image(
                         let mut d_data = vec![0u8; dtb_sz as usize];
                         if file.read_exact(&mut d_data).is_ok() {
                             let d_path = out_dir.join("dtb.img");
-                            let _ = std::fs::write(&d_path, &d_data);
-                            extracted.push("dtb.img".to_string());
+                            if std::fs::write(&d_path, &d_data).is_ok() {
+                                extracted.push("dtb.img".to_string());
+                            }
                         }
                     }
                 }
@@ -662,11 +688,11 @@ pub async fn unpack_partition_image(
                 page_sz,
                 cmdline
             );
-            let _ = std::fs::write(out_dir.join("boot_info.txt"), &info_content);
-            extracted.push("boot_info.txt".to_string());
+            if std::fs::write(out_dir.join("boot_info.txt"), &info_content).is_ok() {
+                extracted.push("boot_info.txt".to_string());
+            }
 
-            if !cmdline.is_empty() {
-                let _ = std::fs::write(out_dir.join("cmdline.txt"), &cmdline);
+            if !cmdline.is_empty() && std::fs::write(out_dir.join("cmdline.txt"), &cmdline).is_ok() {
                 extracted.push("cmdline.txt".to_string());
             }
 
@@ -692,8 +718,9 @@ pub async fn unpack_partition_image(
             if r_sz > 0 && ramdisk_offset + r_sz <= file_size {
                 if file.seek(SeekFrom::Start(ramdisk_offset)).is_ok() {
                     let mut r_data = vec![0u8; r_sz as usize];
-                    if file.read_exact(&mut r_data).is_ok() {
-                        let _ = std::fs::write(out_dir.join("vendor_ramdisk.img"), &r_data);
+                    if file.read_exact(&mut r_data).is_ok()
+                        && std::fs::write(out_dir.join("vendor_ramdisk.img"), &r_data).is_ok()
+                    {
                         extracted.push("vendor_ramdisk.img".to_string());
                     }
                 }
@@ -704,8 +731,9 @@ pub async fn unpack_partition_image(
                 if dtb_offset + dtb_sz <= file_size {
                     if file.seek(SeekFrom::Start(dtb_offset)).is_ok() {
                         let mut d_data = vec![0u8; dtb_sz as usize];
-                        if file.read_exact(&mut d_data).is_ok() {
-                            let _ = std::fs::write(out_dir.join("dtb.img"), &d_data);
+                        if file.read_exact(&mut d_data).is_ok()
+                            && std::fs::write(out_dir.join("dtb.img"), &d_data).is_ok()
+                        {
                             extracted.push("dtb.img".to_string());
                         }
                     }
@@ -716,8 +744,9 @@ pub async fn unpack_partition_image(
                 "Vendor Boot Version: v{}\nPage Size: {}\nVendor Ramdisk Size: {}\nDTB Size: {}\n",
                 h_version, p_sz, r_sz, dtb_sz
             );
-            let _ = std::fs::write(out_dir.join("vendor_boot_info.txt"), &info_content);
-            extracted.push("vendor_boot_info.txt".to_string());
+            if std::fs::write(out_dir.join("vendor_boot_info.txt"), &info_content).is_ok() {
+                extracted.push("vendor_boot_info.txt".to_string());
+            }
 
             return Ok(UnpackPartitionResult {
                 success: true,
@@ -729,7 +758,15 @@ pub async fn unpack_partition_image(
         }
 
         // 3. 通用 Raw 分区解包
-        let _ = std::fs::write(out_dir.join("raw_partition.bin"), &header);
+        if let Err(e) = std::fs::write(out_dir.join("raw_partition.bin"), &header) {
+            return Ok(UnpackPartitionResult {
+                success: false,
+                output_dir: output_dir.clone(),
+                extracted_files: Vec::new(),
+                summary: "".to_string(),
+                error: Some(format!("写入原始分区镜像失败: {}", e)),
+            });
+        }
         extracted.push("raw_partition.bin".to_string());
 
         Ok(UnpackPartitionResult {

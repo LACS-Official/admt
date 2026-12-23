@@ -388,3 +388,99 @@ pub async fn check_process_alive(process_id: u32) -> Result<bool> {
         }
     }
 }
+
+/// Windows 11（22000+）使用 DWM 系统背景，才支持云母与亚克力；旧版 Windows 回退到旧接口
+#[cfg(target_os = "windows")]
+fn is_windows_11() -> bool {
+    use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ};
+    use winreg::RegKey;
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey_with_flags(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion", KEY_READ)
+        .and_then(|key| key.get_value::<String, _>("CurrentBuildNumber"))
+        .ok()
+        .and_then(|build| build.trim().parse::<u32>().ok())
+        .map(|build| build >= 22000)
+        .unwrap_or(false)
+}
+
+/// 设置窗口原生背景材质（毛玻璃 / 亚克力），传 "none" 清除。
+/// Windows 11 的 Mica（云母）只对桌面壁纸做静态染色、观感接近实色，无法呈现毛玻璃的实时模糊；
+/// 因此毛玻璃在 Windows 11 上改用 DWM Acrylic 背景获得真实模糊透出，旧版 Windows 用 Blur；
+/// 亚克力在 Windows 上同样走 DWM Acrylic（Win10 回退旧式亚克力接口），macOS 使用对应原生效果；
+/// Linux 等平台忽略该效果，由前端半透明样式回退。
+#[tauri::command]
+pub async fn set_window_material(
+    window: tauri::Window,
+    material: String,
+    dark: bool,
+) -> Result<()> {
+    use tauri::window::{Effect, EffectsBuilder};
+
+    let result = match material.as_str() {
+        "none" => window
+            .set_effects(None::<tauri::utils::config::WindowEffectsConfig>)
+            .map_err(|e| AdmtError::FileOperationFailed {
+                message: format!("清除窗口材质失败: {}", e),
+            }),
+        "blur" => {
+            #[cfg(target_os = "macos")]
+            let effects = EffectsBuilder::new().effect(Effect::HudWindow).build();
+            #[cfg(target_os = "windows")]
+            let effects = {
+                if is_windows_11() {
+                    // Windows 11 上 Mica 只染色壁纸且旧 Blur 接口已失效，毛玻璃改用 DWM Acrylic 获得实时模糊；
+                    // 主题色遮罩由前端 --admt-glass-chrome 控制，毛玻璃比「亚克力」档更清透
+                    EffectsBuilder::new().effect(Effect::Acrylic).build()
+                } else {
+                    // Win10 旧式模糊接口可用，原生着色保持很低的 alpha，避免叠加后盖住模糊
+                    let base: (u8, u8, u8, u8) = if dark {
+                        (24, 24, 26, 24)
+                    } else {
+                        (246, 246, 248, 24)
+                    };
+                    EffectsBuilder::new()
+                        .effect(Effect::Blur)
+                        .color(tauri::window::Color(base.0, base.1, base.2, base.3))
+                        .build()
+                }
+            };
+            #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+            let effects = EffectsBuilder::new().effect(Effect::Blur).build();
+            window
+                .set_effects(effects)
+                .map_err(|e| AdmtError::FileOperationFailed {
+                    message: format!("设置毛玻璃效果失败: {}", e),
+                })
+        }
+        "acrylic" => {
+            #[cfg(target_os = "macos")]
+            let effects = EffectsBuilder::new()
+                .effect(Effect::UnderWindowBackground)
+                .build();
+            #[cfg(not(target_os = "macos"))]
+            let effects = {
+                let base: (u8, u8, u8, u8) = if dark {
+                    (24, 24, 26, 120)
+                } else {
+                    (246, 246, 248, 120)
+                };
+                EffectsBuilder::new()
+                    .effect(Effect::Acrylic)
+                    .color(tauri::window::Color(base.0, base.1, base.2, base.3))
+                    .build()
+            };
+            window
+                .set_effects(effects)
+                .map_err(|e| AdmtError::FileOperationFailed {
+                    message: format!("设置亚克力效果失败: {}", e),
+                })
+        }
+        other => Err(AdmtError::InvalidDeviceMode {
+            mode: format!("不支持的窗口材质: {}", other),
+        }),
+    };
+
+    result?;
+    log::info!("窗口材质已设置为: {} (dark={})", material, dark);
+    Ok(())
+}

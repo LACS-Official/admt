@@ -636,13 +636,32 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
           }
         }
       );
+      // 新建命令行窗口时，AI 注入的命令可能在监听器注册前写入待执行队列
+      try {
+        const pending = localStorage.getItem("admt-pending-command-line-command");
+        if (pending) {
+          localStorage.removeItem("admt-pending-command-line-command");
+          let aiCmd = pending.trim();
+          if (aiCmd.startsWith("adb ")) aiCmd = aiCmd.substring(4).trim();
+          else if (aiCmd.startsWith("fastboot ")) aiCmd = aiCmd.substring(9).trim();
+          aiCmd = aiCmd.replace(/^-s\s+(?:"[^"]*"|\S+)\s*/, "");
+          if (aiCmd) executeCommand(aiCmd);
+        }
+      } catch {
+        // localStorage 不可用时忽略
+      }
       return unlisten;
     };
 
+    let disposed = false;
     let unlistenFn: (() => void) | undefined;
-    setupListener().then((fn) => (unlistenFn = fn)).catch((error) => { logService.error("未处理的异步操作失败", "CommandExecutePanel", error instanceof Error ? error : { error: String(error) }); });
+    setupListener().then((fn) => {
+      if (disposed) { fn(); return; }
+      unlistenFn = fn;
+    }).catch((error) => { logService.error("未处理的异步操作失败", "CommandExecutePanel", error instanceof Error ? error : { error: String(error) }); });
 
     return () => {
+      disposed = true;
       if (unlistenFn) unlistenFn();
     };
   }, [selectedDevice]);
@@ -1113,11 +1132,11 @@ export const CommandExecutePanel: React.FC<CommandExecutePanelProps> = ({
   };
 
   return (
-    <div className={styles.container}>
+    <div className={mergeClasses(styles.container, "admt-window-flat")}>
       {/* 顶部控制与设备栏 */}
       <div className={styles.header}>
         <div className={styles.headerLeft}>
-          <Text className={styles.title}>{t("main.command_line", "终端命令行")}</Text>
+          <Text className={styles.title}>{t("main.command_line", "命令行工具")}</Text>
 
           {/* 设备选择器 */}
           <div className={styles.deviceSelectorWrapper} ref={deviceDropdownRef}>

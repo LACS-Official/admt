@@ -274,6 +274,7 @@ export const McpResourcesPanel: React.FC = () => {
   const { t } = useTranslation();
   const { config, updateConfig, saveToDisk, setStatusBarMessage } = useAppStore();
   const mcpResources = useMcpStore((state) => state.mcpResources);
+  const mcpConfig = useMcpStore((state) => state.config);
   const mcpStatus = useMcpStore((state) => state.status);
   const startMcpServer = useMcpStore((state) => state.startServer);
   const stopMcpServer = useMcpStore((state) => state.stopServer);
@@ -296,6 +297,17 @@ export const McpResourcesPanel: React.FC = () => {
     type: "idle",
     message: "",
   });
+
+  // 内置的 ADMT 本地服务已启用 Bearer 鉴权，配置片段需自动附带当前令牌。
+  const resolveSnippet = (raw: string): string => {
+    if (detailMcpServer?.id !== "mcp.admt.core") return raw;
+    const token = (mcpConfig.authToken || "").trim();
+    if (!token) return raw;
+    return raw.replace(
+      /http:\/\/127\.0\.0\.1:39860\/sse/g,
+      `http://127.0.0.1:39860/sse?token=${encodeURIComponent(token)}`
+    );
+  };
 
   // 工具手动测试状态
   const [mcpParamInputs, setMcpParamInputs] = useState<Record<string, string>>({
@@ -1284,12 +1296,12 @@ export const McpResourcesPanel: React.FC = () => {
 
                   <div className={styles.codeBlock}>
                     {selectedClient === "cursor"
-                      ? detailMcpServer.configSnippets.cursor
+                      ? resolveSnippet(detailMcpServer.configSnippets.cursor)
                       : selectedClient === "claudeDesktop"
-                        ? detailMcpServer.configSnippets.claudeDesktop
+                        ? resolveSnippet(detailMcpServer.configSnippets.claudeDesktop)
                         : selectedClient === "antigravity"
-                          ? detailMcpServer.configSnippets.antigravity
-                          : detailMcpServer.configSnippets.windsurf}
+                          ? resolveSnippet(detailMcpServer.configSnippets.antigravity)
+                          : resolveSnippet(detailMcpServer.configSnippets.windsurf)}
                   </div>
                 </div>
               </DialogContent>
@@ -1302,12 +1314,12 @@ export const McpResourcesPanel: React.FC = () => {
                   onClick={() => {
                     const code =
                       selectedClient === "cursor"
-                        ? detailMcpServer.configSnippets.cursor
+                        ? resolveSnippet(detailMcpServer.configSnippets.cursor)
                         : selectedClient === "claudeDesktop"
-                          ? detailMcpServer.configSnippets.claudeDesktop
+                          ? resolveSnippet(detailMcpServer.configSnippets.claudeDesktop)
                           : selectedClient === "antigravity"
-                            ? detailMcpServer.configSnippets.antigravity
-                            : detailMcpServer.configSnippets.windsurf;
+                            ? resolveSnippet(detailMcpServer.configSnippets.antigravity)
+                            : resolveSnippet(detailMcpServer.configSnippets.windsurf);
                     copyToClipboard(code, detailMcpServer.id);
                   }}
                 >

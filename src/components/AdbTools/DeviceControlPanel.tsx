@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   makeStyles,
   mergeClasses,
@@ -324,6 +324,11 @@ export const DeviceControlPanel: React.FC<DeviceControlPanelProps> = ({
   const { deviceService } = useDeviceService();
   const { setStatusBarMessage, clearStatusBarMessage } = useAppStore();
 
+  // 当前设备序列号与延迟刷新定时器：设备切换或卸载后不得把旧设备数据写回面板
+  const deviceSerialRef = useRef<string | null>(device?.serial ?? null);
+  deviceSerialRef.current = device?.serial ?? null;
+  const delayedRefreshRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [activeTab, setActiveTab] = useState<"keys" | "display" | "system" | "battery">("keys");
   const [, setExecutingCmd] = useState<string | null>(null);
 
@@ -512,6 +517,29 @@ export const DeviceControlPanel: React.FC<DeviceControlPanelProps> = ({
     }
   }, [isDeviceAvailable, fetchAllSettings]);
 
+  // 延迟刷新当前设备设置：登记定时器，设备切换/卸载时清理，并校验序列号仍一致
+  const scheduleRefreshSettings = useCallback(
+    (delay: number) => {
+      if (delayedRefreshRef.current) clearTimeout(delayedRefreshRef.current);
+      const targetSerial = device?.serial ?? null;
+      delayedRefreshRef.current = setTimeout(() => {
+        delayedRefreshRef.current = null;
+        if (deviceSerialRef.current !== targetSerial) return;
+        void fetchAllSettings();
+      }, delay);
+    },
+    [device?.serial, fetchAllSettings]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (delayedRefreshRef.current) {
+        clearTimeout(delayedRefreshRef.current);
+        delayedRefreshRef.current = null;
+      }
+    };
+  }, [device?.serial]);
+
   // Execute Key / Control Command
   const runControlCommand = async (cmdId: string, desc: string) => {
     if (!device) {
@@ -567,7 +595,7 @@ export const DeviceControlPanel: React.FC<DeviceControlPanelProps> = ({
       }
 
       setStatusBarMessage({ type: "success", message: "显示参数已应用" });
-      setTimeout(fetchAllSettings, 500);
+      scheduleRefreshSettings(500);
     } catch (e) {
       setStatusBarMessage({ type: "error", message: String(e) });
     }
@@ -581,7 +609,7 @@ export const DeviceControlPanel: React.FC<DeviceControlPanelProps> = ({
       await deviceService.executeAdbCommand(device.serial, "shell", ["wm", "density", "reset"]);
       await deviceService.executeAdbCommand(device.serial, "shell", ["settings", "put", "system", "font_scale", "1.0"]);
       setStatusBarMessage({ type: "success", message: "已恢复默认显示参数" });
-      setTimeout(fetchAllSettings, 500);
+      scheduleRefreshSettings(500);
     } catch (e) {
       setStatusBarMessage({ type: "error", message: String(e) });
     }
@@ -657,7 +685,7 @@ export const DeviceControlPanel: React.FC<DeviceControlPanelProps> = ({
         await deviceService.executeAdbCommand(device.serial, "shell", ["dumpsys", "battery", "reset"]);
         setBatterySimEnabled(false);
         setStatusBarMessage({ type: "success", message: "已恢复真实电池状态" });
-        setTimeout(fetchAllSettings, 400);
+        scheduleRefreshSettings(400);
       } else {
         await deviceService.executeAdbCommand(device.serial, "shell", ["dumpsys", "battery", "set", "level", level.toString()]);
         await deviceService.executeAdbCommand(device.serial, "shell", ["dumpsys", "battery", "set", "status", charging ? "2" : "1"]);

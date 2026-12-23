@@ -135,7 +135,7 @@ const DeviceSelectionWindow: React.FC = () => {
   };
 
   return (
-    <div className={styles.container}>
+    <div className={mergeClasses(styles.container, "admt-window-shell")}>
       <ConsoleTitleBar />
       <div className={styles.content}>
         <Text size={500} weight="semibold" style={{ marginBottom: '16px' }}>

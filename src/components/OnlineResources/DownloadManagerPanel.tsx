@@ -290,9 +290,14 @@ export const DownloadManagerPanel: React.FC<DownloadManagerPanelProps> = ({ onBa
     loadDownloadDirectory();
 
     let unlistenProgress: (() => void) | null = null;
+    let disposed = false;
 
     // 设置进度监听器
     setupProgressListener().then((unlisten) => {
+      if (disposed) {
+        unlisten();
+        return;
+      }
       unlistenProgress = unlisten;
     }).catch((error) => { logService.error("未处理的异步操作失败", "DownloadManagerPanel", error instanceof Error ? error : { error: String(error) }); });
 
@@ -300,6 +305,7 @@ export const DownloadManagerPanel: React.FC<DownloadManagerPanelProps> = ({ onBa
     const interval = setInterval(loadTasks, 5000); // 减少到5秒，因为有事件监听器
 
     return () => {
+      disposed = true;
       clearInterval(interval);
       if (unlistenProgress) {
         unlistenProgress();

@@ -16,10 +16,11 @@ import {
   BookOpen24Regular,
   Globe24Regular,
   ChevronRight20Regular,
+  TopSpeed24Regular,
 } from "@fluentui/react-icons";
 import { useDeviceStore } from "../../stores/deviceStore";
 import { useAppStore } from "../../stores/appStore";
-import {POPULAR_XIAOMI_DEVICES, XiaomiRomItem, extractXiaomiDeviceCode, extractXiaomiRomVersion, queryXiaomiRoms, detectXiaomiRegion, getRomMirrors, RomMirrorItem, getXiaomiSupportedVersions, SupportedSystemVersion, fetchXiaomiDevicePresets, fetchLatestXiaomiRoms, getXiaomiDataSourceStatus, XiaomiDataSourceStatus, XiaomiDevicePreset} from "../../services/xiaomiRomService";
+import {POPULAR_XIAOMI_DEVICES, XiaomiRomItem, extractXiaomiDeviceCode, extractXiaomiRomVersion, queryXiaomiRoms, detectXiaomiRegion, getRomMirrors, RomMirrorItem, getXiaomiSupportedVersions, SupportedSystemVersion, fetchXiaomiDevicePresets, fetchLatestXiaomiRoms, getXiaomiDataSourceStatus, XiaomiDataSourceStatus, XiaomiDevicePreset, testRomMirrorLatency} from "../../services/xiaomiRomService";
 import {RomBrandCategory, multiBrandRomService, AOSP_PROJECTS, EXOTIC_CATEGORIES} from "../../services/multiBrandRomService";
 import { onlineResourcesService } from "../../services/onlineResourcesService";
 import { detectNetdiskLink, extractHttpUrl, openInBrowser } from "../../utils/netdiskLink";
@@ -80,10 +81,10 @@ const useStyles = makeStyles({
     borderRadius: "var(--admt-radius-card)",
     backgroundColor: "var(--colorNeutralBackground2)",
     border: "1px solid var(--colorNeutralStroke2)",
-    padding: "16px 18px",
+    padding: "12px 14px",
     display: "flex",
     flexDirection: "column",
-    gap: "12px",
+    gap: "10px",
     flexShrink: 0,
   },
   collapsedBar: {
@@ -108,9 +109,9 @@ const useStyles = makeStyles({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: "12px",
+    gap: "8px",
     flexWrap: "wrap",
-    paddingBottom: "10px",
+    paddingBottom: "8px",
     borderBottom: "1px solid var(--colorNeutralStroke2)",
   },
   filterSectionTitle: {
@@ -123,14 +124,16 @@ const useStyles = makeStyles({
   },
   filterGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-    gap: "14px",
-    alignItems: "flex-start",
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+    columnGap: "14px",
+    rowGap: "12px",
+    alignItems: "start",
   },
   filterItem: {
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
+    gap: "5px",
+    minWidth: 0,
   },
   filterItemLabel: {
     fontSize: "12px",
@@ -143,48 +146,54 @@ const useStyles = makeStyles({
   segmentedPillContainer: {
     display: "flex",
     alignItems: "center",
-    gap: "4px",
+    gap: "6px",
     flexWrap: "wrap",
-    padding: "3px",
-    backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-pill)",
-    border: "1px solid var(--colorNeutralStroke2)",
-    width: "fit-content",
+    padding: 0,
+    backgroundColor: "transparent",
+    borderRadius: 0,
+    border: "none",
+    width: "100%",
+    minWidth: 0,
   },
   segmentedPill: {
     fontSize: "12px",
-    padding: "4px 11px",
+    lineHeight: "1.2",
+    padding: "4px 10px",
     borderRadius: "var(--admt-radius-pill)",
     cursor: "pointer",
     userSelect: "none",
     color: "var(--colorNeutralForeground2)",
+    backgroundColor: "var(--colorNeutralBackground3)",
     transition: "all 0.16s cubic-bezier(0.16, 1, 0.3, 1)",
-    border: "none",
+    border: "1px solid transparent",
     fontWeight: 500,
+    whiteSpace: "nowrap",
     "&:hover": {
       backgroundColor: "var(--colorNeutralBackground1Hover)",
       color: "var(--colorNeutralForeground1)",
     },
   },
   segmentedPillActive: {
-    backgroundColor: "var(--colorNeutralBackground1)",
+    backgroundColor: "var(--colorBrandBackground2)",
     color: "var(--colorBrandForeground1)",
+    border: "1px solid var(--colorBrandStroke2)",
     fontWeight: 600,
   },
   filterActions: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: "12px",
+    gap: "10px",
     flexWrap: "wrap",
-    paddingTop: "12px",
+    paddingTop: "8px",
     borderTop: "1px solid var(--colorNeutralStroke2)",
   },
   searchBarContainer: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: "12px",
+    gap: "8px",
+    flexWrap: "wrap",
     flexShrink: 0,
   },
   contentArea: {
@@ -323,6 +332,15 @@ const useStyles = makeStyles({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: "8px",
+    flexWrap: "wrap",
+  },
+  mirrorHeaderActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
   },
   mirrorPills: {
     display: "flex",
@@ -377,6 +395,93 @@ const useStyles = makeStyles({
     gap: "14px",
     padding: "12px 0",
   },
+  extractProgressPanel: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    padding: "12px",
+    borderRadius: "var(--admt-radius-panel)",
+    backgroundColor: "var(--colorNeutralBackground3)",
+    border: "1px solid var(--colorNeutralStroke2)",
+  },
+  extractProgressHeader: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "10px",
+  },
+  extractPercent: {
+    fontVariantNumeric: "tabular-nums",
+    fontSize: "18px",
+    fontWeight: 600,
+    lineHeight: "22px",
+  },
+  extractSteps: {
+    display: "grid",
+    gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+    gap: "4px",
+  },
+  extractStep: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    fontSize: "11px",
+    lineHeight: "14px",
+    color: "var(--colorNeutralForeground3)",
+  },
+  extractStepBar: {
+    height: "3px",
+    borderRadius: "999px",
+    backgroundColor: "var(--colorNeutralStroke2)",
+  },
+  extractStepBarActive: {
+    backgroundColor: "var(--colorBrandBackground)",
+  },
+  extractStepBarDone: {
+    backgroundColor: "var(--colorBrandBackground)",
+    opacity: 0.55,
+  },
+  extractStepLabelActive: {
+    color: "var(--colorNeutralForeground1)",
+    fontWeight: 600,
+  },
+  extractMetrics: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: "6px 14px",
+    fontSize: "12px",
+    lineHeight: "16px",
+    color: "var(--colorNeutralForeground2)",
+    fontVariantNumeric: "tabular-nums",
+  },
+  extractMetric: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+  },
+  extractStatusText: {
+    fontSize: "12px",
+    lineHeight: "18px",
+    color: "var(--colorNeutralForeground2)",
+    wordBreak: "break-word",
+  },
+  extractErrorText: {
+    color: "var(--colorPaletteRedForeground1)",
+  },
+  extractSuccessText: {
+    fontSize: "12px",
+    lineHeight: "18px",
+    color: "var(--colorPaletteGreenForeground1)",
+    wordBreak: "break-all",
+  },
+  dangerButton: {
+    color: "var(--colorPaletteRedForeground1)",
+    border: "1px solid var(--colorPaletteRedBorder1)",
+    ":hover": {
+      backgroundColor: "var(--colorPaletteRedBackground1)",
+      color: "var(--colorPaletteRedForeground1)",
+    },
+  },
   codeBlock: {
     fontFamily: "ui-monospace, 'SF Mono', Menlo, Consolas, monospace",
     fontSize: "12px",
@@ -393,6 +498,8 @@ const useStyles = makeStyles({
   },
   pillButton: {
     borderRadius: "var(--admt-radius-pill)",
+    whiteSpace: "nowrap",
+    flexShrink: 0,
   },
   neutralBadge: {
     borderRadius: "var(--admt-radius-pill)",
@@ -437,6 +544,11 @@ interface UnifiedRomItem {
   tutorialUrl?: string;
 }
 
+type MirrorProbeState =
+  | { status: "testing" }
+  | { status: "ok"; latencyMs: number }
+  | { status: "error"; error: string };
+
 const BRAND_TABS: { id: RomBrandCategory; label: string; tag: string }[] = [
   { id: "xiaomi", label: "小米 (Xiaomi)", tag: "HyperOS/MIUI" },
   { id: "oppo", label: "OPPO", tag: "ColorOS" },
@@ -445,6 +557,52 @@ const BRAND_TABS: { id: RomBrandCategory; label: string; tag: string }[] = [
   { id: "aosp", label: "类原生", tag: "PixelOS/Lineage" },
   { id: "exotic", label: "奇葩小玩意", tag: "Win11/Linux/车机" },
 ];
+
+interface RomExtractProgressPayload {
+  progress?: number;
+  status?: string;
+  stage?: string;
+  downloadedBytes?: number;
+  processedBytes?: number | null;
+  totalBytes?: number | null;
+}
+
+const EXTRACT_STAGE_STEPS = [
+  { key: "probe", label: "连接探测" },
+  { key: "locate", label: "定位解析" },
+  { key: "extract", label: "提取镜像" },
+  { key: "verify", label: "校验完成" },
+];
+
+const getExtractStageIndex = (stage: string): number => {
+  switch (stage) {
+    case "connect":
+    case "detect":
+      return 0;
+    case "scan":
+      return 1;
+    case "extract":
+      return 2;
+    case "verify":
+    case "done":
+      return 3;
+    default:
+      return 0;
+  }
+};
+
+const formatExtractBytes = (bytes: number): string => {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${Math.round(bytes)} B`;
+};
+
+const formatExtractSpeed = (bytesPerSecond: number): string => {
+  if (!Number.isFinite(bytesPerSecond) || bytesPerSecond <= 0) return "";
+  return `${formatExtractBytes(bytesPerSecond)}/s`;
+};
 
 export const RomDownloadCenterCard: React.FC = () => {
   const styles = useStyles();
@@ -496,15 +654,28 @@ export const RomDownloadCenterCard: React.FC = () => {
   // 详情弹窗与镜像切换状态
   const [detailModalItem, setDetailModalItem] = useState<UnifiedRomItem | null>(null);
   const [selectedMirrorId, setSelectedMirrorId] = useState<string>("");
+  // 服务商/镜像线路连通性测速结果（按线路 id 记录）
+  const [mirrorLatency, setMirrorLatency] = useState<Record<string, MirrorProbeState>>({});
+  const [isTestingMirrors, setIsTestingMirrors] = useState<boolean>(false);
+  const mirrorTestRunRef = useRef<number>(0);
 
   // 镜像流式提取弹窗状态 (小米专属)
   const [extractModalItem, setExtractModalItem] = useState<XiaomiRomItem | null>(null);
   const [targetPartition, setTargetPartition] = useState<string>("boot");
   const [outputDir, setOutputDir] = useState<string>("");
   const [isExtracting, setIsExtracting] = useState<boolean>(false);
+  const [isCancelling, setIsCancelling] = useState<boolean>(false);
   const [extractProgress, setExtractProgress] = useState<number>(0);
   const [extractStatus, setExtractStatus] = useState<string>("");
+  const [extractStage, setExtractStage] = useState<string>("");
+  const [extractDownloaded, setExtractDownloaded] = useState<number>(0);
+  const [extractProcessed, setExtractProcessed] = useState<number | null>(null);
+  const [extractTotal, setExtractTotal] = useState<number | null>(null);
+  const [extractSpeed, setExtractSpeed] = useState<number>(0);
   const [extractedFile, setExtractedFile] = useState<string | null>(null);
+  const extractRunIdRef = useRef<number>(0);
+  const extractRunningRef = useRef<boolean>(false);
+  const extractSpeedSampleRef = useRef<{ time: number; bytes: number; speed: number } | null>(null);
 
   // 提取脚本查看弹窗
   const [scriptModalItem, setScriptModalItem] = useState<XiaomiRomItem | null>(null);
@@ -516,11 +687,33 @@ export const RomDownloadCenterCard: React.FC = () => {
       .then((dir) => setOutputDir(dir))
       .catch((err) => logService.error("获取下载目录失败:", 'RomDownloadCenterCard', err));
 
-    const unlistenPromise = listen<{ progress: number; status: string }>(
+    const unlistenPromise = listen<RomExtractProgressPayload>(
       "rom-extract-progress",
       (event) => {
-        setExtractProgress(event.payload.progress);
-        setExtractStatus(event.payload.status);
+        // 仅接收当前弹窗提取任务的事件，避免其它流程的提取事件污染状态
+        if (!extractRunningRef.current) return;
+        const payload = event.payload || {};
+        setExtractProgress(typeof payload.progress === "number" ? payload.progress : 0);
+        setExtractStatus(payload.status || "");
+        if (payload.stage) setExtractStage(payload.stage);
+        const downloaded = typeof payload.downloadedBytes === "number" ? payload.downloadedBytes : 0;
+        setExtractDownloaded(downloaded);
+        setExtractProcessed(typeof payload.processedBytes === "number" ? payload.processedBytes : null);
+        setExtractTotal(typeof payload.totalBytes === "number" ? payload.totalBytes : null);
+        const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+        const prev = extractSpeedSampleRef.current;
+        if (prev) {
+          const dt = (now - prev.time) / 1000;
+          const delta = downloaded - prev.bytes;
+          if (dt >= 0.2 && delta >= 0) {
+            const instant = delta / dt;
+            const smoothed = prev.speed > 0 ? prev.speed * 0.65 + instant * 0.35 : instant;
+            extractSpeedSampleRef.current = { time: now, bytes: downloaded, speed: smoothed };
+            setExtractSpeed(smoothed);
+          }
+        } else {
+          extractSpeedSampleRef.current = { time: now, bytes: downloaded, speed: 0 };
+        }
       }
     );
 
@@ -528,6 +721,88 @@ export const RomDownloadCenterCard: React.FC = () => {
       unlistenPromise.then((f) => f()).catch((error) => { logService.error("未处理的异步操作失败", "RomDownloadCenterCard", error instanceof Error ? error : { error: String(error) }); });
     };
   }, []);
+
+  const resetExtractState = () => {
+    extractRunIdRef.current += 1;
+    extractRunningRef.current = false;
+    extractSpeedSampleRef.current = null;
+    setIsExtracting(false);
+    setIsCancelling(false);
+    setExtractedFile(null);
+    setExtractProgress(0);
+    setExtractStage("");
+    setExtractStatus("");
+    setExtractDownloaded(0);
+    setExtractProcessed(null);
+    setExtractTotal(null);
+    setExtractSpeed(0);
+  };
+
+  const handleStartExtract = async () => {
+    if (!extractModalItem || isExtracting) return;
+    const runId = ++extractRunIdRef.current;
+    extractRunningRef.current = true;
+    extractSpeedSampleRef.current = null;
+    setIsExtracting(true);
+    setIsCancelling(false);
+    setExtractedFile(null);
+    setExtractProgress(0);
+    setExtractStage("connect");
+    setExtractStatus("正在连接固件服务器并探测文件格式...");
+    setExtractDownloaded(0);
+    setExtractProcessed(null);
+    setExtractTotal(null);
+    setExtractSpeed(0);
+    try {
+      const saved = await invoke<string>("extract_online_partition", {
+        url: extractModalItem.link,
+        partName: targetPartition.trim(),
+        outDir: outputDir,
+      });
+      if (extractRunIdRef.current !== runId) return;
+      setExtractedFile(saved);
+      setExtractProgress(100);
+      setExtractStage("done");
+      setExtractStatus("提取成功");
+    } catch (e: unknown) {
+      if (extractRunIdRef.current !== runId) return;
+      const msg = e instanceof Error ? e.message : String(e);
+      if (msg.includes("已取消提取")) {
+        setExtractStatus("已取消提取");
+        setExtractStage("");
+        setExtractProgress(0);
+      } else {
+        setExtractStatus(`提取失败: ${msg}`);
+      }
+    } finally {
+      if (extractRunIdRef.current === runId) {
+        extractRunningRef.current = false;
+        setIsExtracting(false);
+        setIsCancelling(false);
+      }
+    }
+  };
+
+  const handleForceQuitExtract = async () => {
+    if (!isExtracting) {
+      setExtractModalItem(null);
+      return;
+    }
+    if (isCancelling) return;
+    setIsCancelling(true);
+    // 立即让当前任务的异步结果失效，避免关闭弹窗后被旧回调写回状态
+    extractRunIdRef.current += 1;
+    extractRunningRef.current = false;
+    setExtractStatus("正在强制终止提取并清理未完成文件...");
+    try {
+      await invoke<boolean>("cancel_online_extraction");
+    } catch (error) {
+      logService.error("取消在线提取失败:", "RomDownloadCenterCard", error);
+    }
+    setExtractModalItem(null);
+    resetExtractState();
+    setStatusBarMessage({ type: "info", message: "已强制退出镜像提取，未完成的临时文件将被自动清理" });
+  };
 
   // 进入小米专区即拉取实时索引：动态机型预设 + 全站最新固件
   const feedLoadingRef = useRef(false);
@@ -565,9 +840,14 @@ export const RomDownloadCenterCard: React.FC = () => {
 
   // 动态检索当前机型代号、地区版本、版本分支对应的系统版本支持列表
   useEffect(() => {
-    if (selectedBrand !== "xiaomi") return;
+    if (selectedBrand !== "xiaomi") {
+      setSupportedVersions([]);
+      setIsLoadingVersions(false);
+      return;
+    }
     if (!codename.trim()) {
       setSupportedVersions([]);
+      setIsLoadingVersions(false);
       return;
     }
 
@@ -606,7 +886,66 @@ export const RomDownloadCenterCard: React.FC = () => {
     return [];
   }, [selectedBrand, otherBrandModel]);
 
-  // 小米设备自动识别
+  // 获取小米 ROM 索引（支持传入指定条件，识别机型后可直接用识别结果自动拉取列表）
+  const handleSearchXiaomi = async (
+    forceRefresh = false,
+    override?: {
+      codename: string;
+      region: string;
+      versionFilter: string;
+      branch: string;
+      methodFilter: "all" | "Recovery" | "Fastboot";
+    }
+  ) => {
+    const targetCodename = (override?.codename ?? codename).trim();
+    const targetRegion = override?.region ?? selectedRegion;
+    const targetVersionFilter = (override?.versionFilter ?? versionFilter).trim();
+    const targetBranch = override?.branch ?? selectedBranch;
+    const targetMethodFilter = override?.methodFilter ?? methodFilter;
+
+    if (!targetCodename) {
+      setStatusBarMessage({ type: "warning", message: "请在下拉框中选择或手动输入设备代号！" });
+      return;
+    }
+
+    setLoading(true);
+    setErrorMsg(null);
+
+    try {
+      const results = await queryXiaomiRoms({
+        codename: targetCodename,
+        region: targetRegion,
+        versionFilter: targetVersionFilter,
+        branchFilter: targetBranch,
+        methodFilter: targetMethodFilter,
+        forceRefresh,
+      });
+      setXiaomiRomList(results);
+      setIsShowingLatestFeed(false);
+      setSourceStatus(getXiaomiDataSourceStatus());
+
+      if (results.length === 0) {
+        setStatusBarMessage({
+          type: "info",
+          message: `未找到与 ${targetCodename} 匹配的小米官方 ROM，可尝试切换地区或清空版本筛选条件。`,
+        });
+      } else {
+        setStatusBarMessage({
+          type: "success",
+          message: `成功获取到 ${results.length} 个 ${targetCodename} 官方系统包！`,
+        });
+        setIsFilterExpanded(false);
+      }
+    } catch (err: any) {
+      logService.error(err, 'RomDownloadCenterCard');
+      setErrorMsg(err.message || String(err));
+      setStatusBarMessage({ type: "error", message: `获取 ROM 失败: ${err.message || String(err)}` });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 小米设备自动识别：识别成功后自动按机型/地区/版本条件获取并展示 ROM 列表
   const handleAutoDetectCurrentDevice = () => {
     if (!activeDevice) {
       setStatusBarMessage({ type: "warning", message: "未检测到已连接的设备，请先通过 USB 连接手机" });
@@ -622,7 +961,9 @@ export const RomDownloadCenterCard: React.FC = () => {
       const model = activeDevice.properties?.model || "";
       setOtherBrandModel(model);
       setOtherBrandPreset(model);
-      setStatusBarMessage({ type: "success", message: `已自动识别到 OPPO 设备 (${model})，并切换至对应专区` });
+      setOtherVersionFilter("");
+      setListSearchQuery("");
+      setStatusBarMessage({ type: "success", message: `已自动识别到 OPPO 设备 (${model})，并筛选对应 ROM 列表` });
       return;
     }
 
@@ -631,7 +972,9 @@ export const RomDownloadCenterCard: React.FC = () => {
       const model = activeDevice.properties?.model || "";
       setOtherBrandModel(model);
       setOtherBrandPreset(model);
-      setStatusBarMessage({ type: "success", message: `已自动识别到 OnePlus 一加设备 (${model})，并切换至对应专区` });
+      setOtherVersionFilter("");
+      setListSearchQuery("");
+      setStatusBarMessage({ type: "success", message: `已自动识别到 OnePlus 一加设备 (${model})，并筛选对应 ROM 列表` });
       return;
     }
 
@@ -640,7 +983,9 @@ export const RomDownloadCenterCard: React.FC = () => {
       const model = activeDevice.properties?.model || "";
       setOtherBrandModel(model);
       setOtherBrandPreset(model);
-      setStatusBarMessage({ type: "success", message: `已自动识别到 Realme 真我设备 (${model})，并切换至对应专区` });
+      setOtherVersionFilter("");
+      setListSearchQuery("");
+      setStatusBarMessage({ type: "success", message: `已自动识别到 Realme 真我设备 (${model})，并筛选对应 ROM 列表` });
       return;
     }
 
@@ -653,69 +998,32 @@ export const RomDownloadCenterCard: React.FC = () => {
       return;
     }
 
+    const region = sysVer ? detectXiaomiRegion(sysVer) || "cn" : "cn";
+    const isBeta = sysVer.toUpperCase().includes("DEV") || sysVer.toUpperCase().includes("BETA");
+    const branch = sysVer ? (isBeta ? "Beta" : "Stable") : "all";
+
     setSelectedBrand("xiaomi");
     setCodename(code);
     setSelectedModelPreset(code);
-
-    if (sysVer) {
-      setVersionFilter(sysVer);
-      const reg = detectXiaomiRegion(sysVer);
-      setSelectedRegion(reg || "cn");
-      const isBeta = sysVer.toUpperCase().includes("DEV") || sysVer.toUpperCase().includes("BETA");
-      setSelectedBranch(isBeta ? "Beta" : "Stable");
-    } else {
-      setSelectedRegion("cn");
-      setSelectedBranch("all");
-    }
+    // 自动拉取该机型的完整可用 ROM 列表，不按当前固件版本号锁死为单一结果
+    setVersionFilter("");
+    setSelectedRegion(region);
+    setSelectedBranch(branch);
+    setMethodFilter("all");
+    setListSearchQuery("");
 
     setStatusBarMessage({
       type: "success",
-      message: `已自动识别当前小米设备配置: ${code} ${sysVer ? `(${sysVer})` : ""}`,
+      message: `已自动识别当前小米设备配置: ${code} ${sysVer ? `(${sysVer})` : ""}，正在获取 ROM 列表...`,
     });
-  };
 
-  // 获取小米 ROM 索引
-  const handleSearchXiaomi = async (forceRefresh = false) => {
-    if (!codename.trim()) {
-      setStatusBarMessage({ type: "warning", message: "请在下拉框中选择或手动输入设备代号！" });
-      return;
-    }
-
-    setLoading(true);
-    setErrorMsg(null);
-
-    try {
-      const results = await queryXiaomiRoms({
-        codename: codename.trim(),
-        region: selectedRegion,
-        versionFilter: versionFilter.trim(),
-        branchFilter: selectedBranch,
-        methodFilter,
-        forceRefresh,
-      });
-      setXiaomiRomList(results);
-      setIsShowingLatestFeed(false);
-      setSourceStatus(getXiaomiDataSourceStatus());
-
-      if (results.length === 0) {
-        setStatusBarMessage({
-          type: "info",
-          message: `未找到与 ${codename} 匹配的小米官方 ROM，可尝试切换地区或清空版本筛选条件。`,
-        });
-      } else {
-        setStatusBarMessage({
-          type: "success",
-          message: `成功获取到 ${results.length} 个 ${codename} 官方系统包！`,
-        });
-        setIsFilterExpanded(false);
-      }
-    } catch (err: any) {
-      logService.error(err, 'RomDownloadCenterCard');
-      setErrorMsg(err.message || String(err));
-      setStatusBarMessage({ type: "error", message: `获取 ROM 失败: ${err.message || String(err)}` });
-    } finally {
-      setLoading(false);
-    }
+    void handleSearchXiaomi(false, {
+      codename: code,
+      region,
+      versionFilter: "",
+      branch,
+      methodFilter: "all",
+    });
   };
 
   // 计算当前分类下展示的列表
@@ -878,7 +1186,14 @@ export const RomDownloadCenterCard: React.FC = () => {
   ]);
 
   // 打开详情弹窗
+  const resetMirrorProbe = () => {
+    mirrorTestRunRef.current += 1;
+    setMirrorLatency({});
+    setIsTestingMirrors(false);
+  };
+
   const handleOpenDetailModal = (item: UnifiedRomItem) => {
+    resetMirrorProbe();
     setDetailModalItem(item);
     if (item.mirrors.length > 0) {
       setSelectedMirrorId(item.mirrors[0].id);
@@ -886,6 +1201,54 @@ export const RomDownloadCenterCard: React.FC = () => {
       setSelectedMirrorId("");
     }
   };
+
+  const handleCloseDetailModal = () => {
+    resetMirrorProbe();
+    setDetailModalItem(null);
+  };
+
+  // 一键并发测试当前固件全部服务商线路的连通性与响应延迟
+  const handleTestMirrors = async () => {
+    const item = detailModalItem;
+    if (!item || item.mirrors.length === 0 || isTestingMirrors) return;
+
+    const runId = ++mirrorTestRunRef.current;
+    setIsTestingMirrors(true);
+    setMirrorLatency(
+      Object.fromEntries(
+        item.mirrors.map((m) => [m.id, { status: "testing" } as MirrorProbeState])
+      )
+    );
+
+    await Promise.all(
+      item.mirrors.map(async (m) => {
+        const result = await testRomMirrorLatency(m.url);
+        if (mirrorTestRunRef.current !== runId) return;
+        setMirrorLatency((prev) => ({
+          ...prev,
+          [m.id]: result.ok
+            ? { status: "ok", latencyMs: result.latencyMs ?? 0 }
+            : { status: "error", error: result.error || "不可用" },
+        }));
+      })
+    );
+
+    if (mirrorTestRunRef.current === runId) {
+      setIsTestingMirrors(false);
+    }
+  };
+
+  const fastestMirror = useMemo(() => {
+    if (!detailModalItem) return null;
+    let best: { id: string; name: string; latencyMs: number } | null = null;
+    for (const m of detailModalItem.mirrors) {
+      const probe = mirrorLatency[m.id];
+      if (probe?.status === "ok" && (!best || probe.latencyMs < best.latencyMs)) {
+        best = { id: m.id, name: m.name, latencyMs: probe.latencyMs };
+      }
+    }
+    return best;
+  }, [detailModalItem, mirrorLatency]);
 
   const activeMirror = useMemo(() => {
     if (!detailModalItem || detailModalItem.mirrors.length === 0) return null;
@@ -966,6 +1329,11 @@ export const RomDownloadCenterCard: React.FC = () => {
     }
   };
 
+  const extractIsError = extractStatus.startsWith("提取失败");
+  const extractIsCancelled = extractStatus === "已取消提取";
+  const extractStageIndex = getExtractStageIndex(extractStage);
+  const extractHasTotal = extractTotal != null && extractTotal > 0;
+
   return (
     <div className={styles.container}>
       {/* 顶部品牌与生态分段选择胶囊 */}
@@ -1019,15 +1387,6 @@ export const RomDownloadCenterCard: React.FC = () => {
                 <span>机型与版本筛选</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <Button
-                  appearance="subtle"
-                  size="small"
-                  className={styles.pillButton}
-                  icon={<Sparkle24Regular />}
-                  onClick={handleAutoDetectCurrentDevice}
-                >
-                  读取当前设备
-                </Button>
                 <Button
                   appearance="subtle"
                   size="small"
@@ -1557,7 +1916,7 @@ export const RomDownloadCenterCard: React.FC = () => {
       {/* 统一 ROM 详情弹窗：支持切换服务商（镜像）与下载操作 */}
       <Dialog
         open={!!detailModalItem}
-        onOpenChange={(_, d) => !d.open && setDetailModalItem(null)}
+        onOpenChange={(_, d) => !d.open && handleCloseDetailModal()}
       >
         <DialogSurface className={styles.detailDialogSurface}>
           <DialogBody>
@@ -1568,7 +1927,7 @@ export const RomDownloadCenterCard: React.FC = () => {
                   className={styles.pillButton}
                   aria-label="close"
                   icon={<Dismiss24Regular />}
-                  onClick={() => setDetailModalItem(null)}
+                  onClick={handleCloseDetailModal}
                 />
               }
             >
@@ -1630,14 +1989,32 @@ export const RomDownloadCenterCard: React.FC = () => {
                             {detailModalItem.mirrors.length} 条线路
                           </Badge>
                         </div>
-                        <Text size={200} style={{ color: "var(--colorNeutralForeground3)" }}>
-                          卡顿可切换线路
-                        </Text>
+                        <div className={styles.mirrorHeaderActions}>
+                          <Text size={200} style={{ color: "var(--colorNeutralForeground3)" }}>
+                            {isTestingMirrors
+                              ? "正在测试各服务商连通性..."
+                              : fastestMirror
+                              ? `最快：${fastestMirror.name} · ${fastestMirror.latencyMs} ms`
+                              : "卡顿可切换线路"}
+                          </Text>
+                          <Button
+                            size="small"
+                            appearance="subtle"
+                            className={styles.pillButton}
+                            icon={isTestingMirrors ? <Spinner size="tiny" /> : <TopSpeed24Regular />}
+                            disabled={isTestingMirrors}
+                            onClick={() => void handleTestMirrors()}
+                          >
+                            {isTestingMirrors ? "测试中..." : "一键测速"}
+                          </Button>
+                        </div>
                       </div>
 
                       <div className={styles.mirrorPills}>
                         {detailModalItem.mirrors.map((m) => {
                           const active = m.id === selectedMirrorId;
+                          const probe = mirrorLatency[m.id];
+                          const isFastest = fastestMirror?.id === m.id;
                           return (
                             <div
                               key={m.id}
@@ -1648,6 +2025,28 @@ export const RomDownloadCenterCard: React.FC = () => {
                               <Badge className={styles.neutralBadge} size="small" appearance="outline">
                                 {m.badge}
                               </Badge>
+                              {probe?.status === "testing" && (
+                                <Badge size="small" appearance="tint" color="informative">
+                                  测速中
+                                </Badge>
+                              )}
+                              {probe?.status === "ok" && (
+                                <Tooltip
+                                  content={isFastest ? "当前响应最快的线路" : "服务商响应延迟"}
+                                  relationship="description"
+                                >
+                                  <Badge size="small" appearance="tint" color={isFastest ? "success" : "brand"}>
+                                    {probe.latencyMs} ms{isFastest ? " · 最快" : ""}
+                                  </Badge>
+                                </Tooltip>
+                              )}
+                              {probe?.status === "error" && (
+                                <Tooltip content={probe.error} relationship="description">
+                                  <Badge size="small" appearance="tint" color="danger">
+                                    不可用
+                                  </Badge>
+                                </Tooltip>
+                              )}
                             </div>
                           );
                         })}
@@ -1678,8 +2077,18 @@ export const RomDownloadCenterCard: React.FC = () => {
                 </>
               )}
             </DialogContent>
-            <DialogActions style={{ flexWrap: "wrap", justifyContent: "space-between", gap: "8px" }}>
-              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+            <DialogActions
+              style={{
+                gridColumn: "1 / -1",
+                justifySelf: "stretch",
+                width: "100%",
+                flexWrap: "wrap",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "8px",
+              }}
+            >
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
                 {detailModalItem?.tutorialUrl && (
                   <Button
                     size="small"
@@ -1698,10 +2107,8 @@ export const RomDownloadCenterCard: React.FC = () => {
                     className={styles.pillButton}
                     icon={<Sparkle24Regular />}
                     onClick={() => {
+                      resetExtractState();
                       setExtractModalItem(detailModalItem as any);
-                      setExtractedFile(null);
-                      setExtractStatus("");
-                      setExtractProgress(0);
                     }}
                   >
                     提取镜像
@@ -1718,7 +2125,7 @@ export const RomDownloadCenterCard: React.FC = () => {
                 </Button>
               </div>
 
-              <div style={{ display: "flex", gap: "6px" }}>
+              <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", alignItems: "center" }}>
                 <Button
                   appearance="secondary"
                   className={styles.pillButton}
@@ -1744,11 +2151,32 @@ export const RomDownloadCenterCard: React.FC = () => {
       {/* 流式提取镜像弹窗 (小米 Recovery 包专属) */}
       <Dialog
         open={!!extractModalItem}
-        onOpenChange={(_, data) => !isExtracting && !data.open && setExtractModalItem(null)}
+        onOpenChange={(_, data) => {
+          if (data.open) return;
+          if (isExtracting) {
+            // 提取进行中阻止点击遮罩/ESC 误触退出，统一使用「强制退出」按钮
+            return;
+          }
+          setExtractModalItem(null);
+        }}
       >
         <DialogSurface style={{ maxWidth: "520px", borderRadius: "var(--admt-radius-card)" }}>
           <DialogBody>
-            <DialogTitle>流式提取指定镜像 ({extractModalItem?.version})</DialogTitle>
+            <DialogTitle
+              action={
+                <Button
+                  appearance="subtle"
+                  className={styles.pillButton}
+                  aria-label={isExtracting ? "强制退出提取" : "关闭"}
+                  icon={<Dismiss24Regular />}
+                  onClick={() => {
+                    void handleForceQuitExtract();
+                  }}
+                />
+              }
+            >
+              流式提取指定镜像 ({extractModalItem?.version})
+            </DialogTitle>
             <DialogContent className={styles.modalContent}>
               <Text size={200} style={{ color: "var(--colorNeutralForeground3)" }}>
                 通过 HTTP Range 切片，无需下载完整固件即可提取指定分区镜像。
@@ -1765,49 +2193,119 @@ export const RomDownloadCenterCard: React.FC = () => {
                 <Input value={outputDir} onChange={(_, d) => setOutputDir(d.value)} disabled={isExtracting} />
               </Field>
               {(isExtracting || extractedFile || extractStatus) && (
-                <div style={{ display: "flex", flexDirection: "column", gap: "8px", padding: "12px", borderRadius: "var(--admt-radius-panel)", backgroundColor: "var(--colorNeutralBackground3)" }}>
-                  <Text weight="medium" size={200}>
-                    {extractedFile ? "提取完成！" : isExtracting ? "正在在线切片提取..." : "状态"}
-                  </Text>
-                  {isExtracting && <ProgressBar value={extractProgress / 100} />}
-                  <Text size={200}>{extractedFile ? `已保存至: ${extractedFile}` : extractStatus}</Text>
+                <div className={styles.extractProgressPanel}>
+                  <div className={styles.extractProgressHeader}>
+                    <Text weight="semibold" size={300}>
+                      {extractedFile
+                        ? "提取完成"
+                        : isExtracting
+                          ? extractHasTotal
+                            ? "正在在线切片提取"
+                            : "正在定位目标镜像"
+                          : extractIsError
+                            ? "提取失败"
+                            : extractIsCancelled
+                              ? "已取消提取"
+                              : "提取状态"}
+                    </Text>
+                    {extractedFile ? (
+                      <Text className={styles.extractPercent}>100%</Text>
+                    ) : isExtracting && extractHasTotal ? (
+                      <Text className={styles.extractPercent}>{Math.round(extractProgress)}%</Text>
+                    ) : null}
+                  </div>
+
+                  {(isExtracting || extractedFile) && (
+                    <>
+                      <div className={styles.extractSteps} aria-hidden="true">
+                        {EXTRACT_STAGE_STEPS.map((step, idx) => {
+                          const done = !!extractedFile || extractStageIndex > idx;
+                          const active = !extractedFile && extractStageIndex === idx;
+                          return (
+                            <div key={step.key} className={styles.extractStep}>
+                              <div
+                                className={`${styles.extractStepBar} ${done ? styles.extractStepBarDone : active ? styles.extractStepBarActive : ""}`}
+                              />
+                              <span className={active ? styles.extractStepLabelActive : undefined}>
+                                {step.label}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {isExtracting && (
+                        <ProgressBar
+                          value={extractHasTotal ? Math.max(0, Math.min(1, extractProgress / 100)) : undefined}
+                        />
+                      )}
+                      {!isExtracting && extractedFile && <ProgressBar value={1} />}
+
+                      <div className={styles.extractMetrics}>
+                        {extractDownloaded > 0 && (
+                          <span className={styles.extractMetric}>已下载 {formatExtractBytes(extractDownloaded)}</span>
+                        )}
+                        {isExtracting && extractSpeed > 0 && (
+                          <span className={styles.extractMetric}>速度 {formatExtractSpeed(extractSpeed)}</span>
+                        )}
+                        {extractProcessed != null && (
+                          <span className={styles.extractMetric}>
+                            已写出 {formatExtractBytes(extractProcessed)}
+                            {extractTotal != null ? ` / ${formatExtractBytes(extractTotal)}` : ""}
+                          </span>
+                        )}
+                        {isExtracting && !extractHasTotal && (
+                          <span className={styles.extractMetric}>定位到目标镜像后显示百分比</span>
+                        )}
+                      </div>
+                    </>
+                  )}
+
+                  {extractStatus && (
+                    <Text
+                      className={`${styles.extractStatusText} ${extractIsError ? styles.extractErrorText : ""}`}
+                    >
+                      {extractStatus}
+                    </Text>
+                  )}
+                  {extractedFile && (
+                    <Text className={styles.extractSuccessText}>已保存至: {extractedFile}</Text>
+                  )}
                 </div>
               )}
             </DialogContent>
             <DialogActions>
-              <Button
-                appearance="secondary"
-                className={styles.pillButton}
-                disabled={isExtracting}
-                onClick={() => setExtractModalItem(null)}
-              >
-                关闭
-              </Button>
+              {isExtracting ? (
+                <Button
+                  appearance="secondary"
+                  className={`${styles.pillButton} ${styles.dangerButton}`}
+                  disabled={isCancelling}
+                  icon={isCancelling ? <Spinner size="tiny" /> : <Dismiss24Regular />}
+                  onClick={() => {
+                    void handleForceQuitExtract();
+                  }}
+                >
+                  {isCancelling ? "正在退出..." : "强制退出"}
+                </Button>
+              ) : (
+                <Button
+                  appearance="secondary"
+                  className={styles.pillButton}
+                  onClick={() => setExtractModalItem(null)}
+                >
+                  关闭
+                </Button>
+              )}
               <Button
                 appearance="primary"
                 className={styles.pillButton}
                 disabled={isExtracting}
                 icon={isExtracting ? <Spinner size="tiny" /> : <Sparkle24Regular />}
-                onClick={async () => {
-                  if (!extractModalItem) return;
-                  setIsExtracting(true);
-                  setExtractProgress(0);
-                  setExtractStatus("初始化 Range 连接...");
-                  try {
-                    const saved = await invoke<string>("extract_online_partition", {
-                      url: extractModalItem.link,
-                      partName: targetPartition.trim(),
-                      outDir: outputDir,
-                    });
-                    setExtractedFile(saved);
-                  } catch (e: any) {
-                    setExtractStatus(`提取失败: ${e.message || String(e)}`);
-                  } finally {
-                    setIsExtracting(false);
-                  }
+                onClick={() => {
+                  void handleStartExtract();
                 }}
               >
-                {isExtracting ? "提取中..." : "开始提取"}
+                {isExtracting ? "提取中..." : extractedFile ? "重新提取" : "开始提取"}
               </Button>
             </DialogActions>
           </DialogBody>

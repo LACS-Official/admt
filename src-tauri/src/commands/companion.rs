@@ -187,20 +187,23 @@ static DISCOVERY_STARTED: AtomicBool = AtomicBool::new(false);
 /// 启动 UDP 发现应答线程：让安卓端在同一 Wi-Fi 下能发现本机。
 /// 应答 `ADMT_PEER|1|pc|<hostname>|`。幂等，可重复调用；
 /// 被 `stop_discovery_responder` 停掉后可再次启动。
-pub fn start_discovery_responder() {
+/// 绑定在同一调用线程中同步完成，失败时返回 Err，便于调用方回滚"已启用"状态。
+pub fn start_discovery_responder() -> std::result::Result<(), String> {
     DISCOVERY_RUNNING.store(true, Ordering::SeqCst);
     if DISCOVERY_STARTED.swap(true, Ordering::SeqCst) {
-        return;
+        return Ok(());
     }
-    std::thread::spawn(|| {
-        let socket = match UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)) {
-            Ok(s) => s,
-            Err(e) => {
-                log::warn!("[discovery] UDP {DISCOVERY_PORT} 绑定失败（应答器未启动）: {e}");
-                DISCOVERY_STARTED.store(false, Ordering::SeqCst);
-                return;
-            }
-        };
+    // 同步绑定 UDP 端口：端口被占用等问题在此立即暴露，而不是线程里静默失败
+    let socket = match UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)) {
+        Ok(s) => s,
+        Err(e) => {
+            log::warn!("[discovery] UDP {DISCOVERY_PORT} 绑定失败（应答器未启动）: {e}");
+            DISCOVERY_STARTED.store(false, Ordering::SeqCst);
+            DISCOVERY_RUNNING.store(false, Ordering::SeqCst);
+            return Err(format!("UDP 端口 {DISCOVERY_PORT} 绑定失败: {e}"));
+        }
+    };
+    std::thread::spawn(move || {
         let _ = socket.set_broadcast(true);
         let hostname = hostname::get()
             .map(|h| h.to_string_lossy().replace('|', "_"))
@@ -255,9 +258,12 @@ pub fn start_discovery_responder() {
         // 立刻重启一个新的应答线程，避免「关→开」过快导致发现功能静默失效。
         if DISCOVERY_RUNNING.load(Ordering::SeqCst) {
             log::info!("[discovery] 检测到重新启用请求，重建 UDP 发现应答器");
-            start_discovery_responder();
+            if let Err(e) = start_discovery_responder() {
+                log::warn!("[discovery] 重建 UDP 发现应答器失败: {e}");
+            }
         }
     });
+    Ok(())
 }
 
 /// 停止 UDP 发现应答线程（设备互联中心总开关关闭时调用）。
@@ -462,6 +468,7 @@ fn create_companion_window(app: &AppHandle) -> Result<(), String> {
     .max_inner_size(720.0, 900.0)
     .resizable(false)
     .decorations(false)
+    .transparent(true)
     .always_on_top(true)
     .skip_taskbar(true)
     .focused(true)
@@ -602,7 +609,12 @@ pub fn set_companion_enabled(app: AppHandle, enabled: bool) -> Result<bool, Stri
                 return Err(format!("注册快捷键 {hotkey} 失败: {e}"));
             }
         }
-        start_discovery_responder();
+        if let Err(e) = start_discovery_responder() {
+            // UDP 绑定失败：回滚快捷键与配置，避免「已启用但实际无法被发现」的假启用
+            let _ = gs.unregister_all();
+            let _ = write_companion_config(&app, &hotkey, false);
+            return Err(format!("启动局域网发现失败: {e}"));
+        }
         log::info!("[companion] 设备互联中心已启用（UDP 发现 + 快捷键 {hotkey:?}）");
     } else {
         stop_discovery_responder();
@@ -683,4 +695,20 @@ pub async fn prepare_companion_upload(path: String) -> Result<(String, String), 
         }
     }
     Ok((dest_str, format!("{base}.zip")))
+}
+
+
+/// 清理目录压缩生成的临时 zip：仅删除系统临时目录下扩展名为 .zip 的文件，避免误删其它路径。
+#[tauri::command]
+pub fn cleanup_companion_upload(path: String) {
+    let p = std::path::PathBuf::from(&path);
+    let temp = std::env::temp_dir();
+    let in_temp = p.parent().map(|parent| parent == temp.as_path()).unwrap_or(false);
+    let is_zip = p
+        .extension()
+        .map(|ext| ext.eq_ignore_ascii_case("zip"))
+        .unwrap_or(false);
+    if in_temp && is_zip {
+        let _ = std::fs::remove_file(&p);
+    }
 }

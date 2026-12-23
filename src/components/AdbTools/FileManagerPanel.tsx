@@ -3,7 +3,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { exists, mkdir } from '@tauri-apps/plugin-fs';
 import { documentDir, join } from '@tauri-apps/api/path';
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   makeStyles,
   Text,
@@ -70,16 +70,29 @@ const useStyles = makeStyles({
   sidebar: {
     display: "flex",
     flexDirection: "column",
-    gap: "14px",
+    gap: "8px",
     backgroundColor: "var(--colorNeutralBackground2)",
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    padding: "16px",
-    overflowY: "auto",
+    padding: "12px",
+    overflow: "hidden",
+    minHeight: 0,
     boxSizing: "border-box",
   },
+  quickList: {
+    flex: "1 1 auto",
+    minHeight: 0,
+    overflowY: "auto",
+    display: "flex",
+    flexDirection: "column",
+    gap: "2px",
+    paddingRight: "2px",
+  },
+  sortBlock: {
+    paddingTop: "6px",
+  },
   sidebarHeader: {
-    paddingBottom: "8px",
+    paddingBottom: "6px",
     fontWeight: 600,
     fontSize: "12px",
     color: "var(--colorNeutralForeground3)",
@@ -90,8 +103,8 @@ const useStyles = makeStyles({
   sidebarItem: {
     display: "flex",
     alignItems: "center",
-    gap: "10px",
-    padding: "8px 12px",
+    gap: "8px",
+    padding: "6px 10px",
     borderRadius: "var(--admt-radius-control)",
     cursor: "pointer",
     fontSize: "13px",
@@ -107,16 +120,19 @@ const useStyles = makeStyles({
     color: "var(--colorBrandForeground1)",
   },
   toolbox: {
-    marginTop: "12px",
+    marginTop: 0,
+    paddingTop: "8px",
+    borderTop: "1px solid var(--colorNeutralStroke2)",
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: "2px",
+    flexShrink: 0,
   },
   toolboxItem: {
     display: "flex",
     alignItems: "center",
-    gap: "10px",
-    padding: "8px 12px",
+    gap: "8px",
+    padding: "6px 10px",
     borderRadius: "var(--admt-radius-control)",
     cursor: "pointer",
     fontSize: "13px",
@@ -155,21 +171,23 @@ const useStyles = makeStyles({
   },
   content: {
     flex: 1,
-    padding: "16px",
+    padding: "12px 14px",
     display: "flex",
     flexDirection: "column",
-    gap: "12px",
+    gap: "10px",
     minHeight: 0,
     position: "relative",
   },
   navigationBar: {
     display: "flex",
     alignItems: "center",
-    gap: "8px",
-    padding: "6px 10px",
-    backgroundColor: "var(--colorNeutralBackground2)",
-    borderRadius: "var(--admt-radius-control)",
-    border: "1px solid var(--colorNeutralStroke2)",
+    gap: "4px",
+    padding: "0 0 8px 0",
+    backgroundColor: "transparent",
+    borderRadius: 0,
+    border: "none",
+    borderBottom: "1px solid var(--colorNeutralStroke2)",
+    flexShrink: 0,
   },
   pathInput: {
     flex: 1,
@@ -222,7 +240,7 @@ const useStyles = makeStyles({
     },
   },
   fileRow: {
-    height: "44px",
+    height: "40px",
     cursor: "pointer",
     transition: "background-color 0.15s ease",
     "&:hover": {
@@ -356,6 +374,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
 
 
   const [currentPath, setCurrentPath] = useState<string>('/storage/emulated/0/');
+  const loadSeqRef = useRef(0);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
@@ -392,6 +411,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
     }
 
     logService.debug('开始加载文件，设备:', 'FileManagerPanel', device.serial);
+    const seq = ++loadSeqRef.current;
     setIsLoading(true);
     try {
       // 规范化路径，处理符号链接
@@ -402,6 +422,8 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
       }
       
       const result = await deviceService.listDeviceFiles(device.serial, normalizedPath);
+      // 连续切换目录时丢弃过期的旧响应，防止旧目录列表覆盖新目录
+      if (seq !== loadSeqRef.current) return;
 
       if (Array.isArray(result)) {
         const fileItems: FileItem[] = result
@@ -481,12 +503,15 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
         });
       }
     } catch (error) {
+      if (seq !== loadSeqRef.current) return;
       setStatusBarMessage({
         type: "error",
         message: t('file_manager.msg_list_fail', { error }),
       });
     } finally {
-      setIsLoading(false);
+      if (seq === loadSeqRef.current) {
+        setIsLoading(false);
+      }
     }
   }, [device?.serial, deviceService, setStatusBarMessage, t, sortMode]);
 
@@ -619,7 +644,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
 
   const handleNavigateUp = () => {
     const parentPath = currentPath.split('/').slice(0, -1).join('/') || '/';
-    loadFiles(parentPath);
+    setCurrentPath(parentPath);
   };
 
   // 处理真实路径显示
@@ -645,7 +670,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
   }, [device, deviceService]);
 
   const handleNavigateToPath = (path: string) => {
-    loadFiles(path);
+    setCurrentPath(path);
   };
 
   const handleFileClick = async (file: FileItem) => {
@@ -655,7 +680,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
 
     if (file.type === 'directory') {
       logService.debug('这是一个目录，准备加载:', 'FileManagerPanel', file.path);
-      loadFiles(file.path);
+      setCurrentPath(file.path);
       return;
     }
 
@@ -673,7 +698,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
       logService.debug('目录检测结果:', 'FileManagerPanel', res);
       if (res.success && res.output && res.output.includes('DIR')) {
         logService.debug('检测为目录，进入:', 'FileManagerPanel', file.path);
-        loadFiles(file.path);
+        setCurrentPath(file.path);
         return;
       }
       logService.debug('检测结果为文件或检测失败，不进入', 'FileManagerPanel');
@@ -1093,7 +1118,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
       {/* Sidebar Quick Access */}
       <div className={styles.sidebar}>
          <div className={styles.sidebarHeader}>{t('file_manager.quick_access')}</div>
-         <div style={{ maxHeight: '400px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+         <div className={styles.quickList}>
            {quickPaths.map((item) => (
               <div 
                 key={item.path} 
@@ -1122,7 +1147,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
              <Text>{t('file_manager.open_export_dir')}</Text>
            </div>
 
-           <div style={{ padding: '8px' }}>
+           <div className={styles.sortBlock}>
              <div className={styles.toolboxLabel}>{t('file_manager.sort_label')}</div>
              <Dropdown
                size="small"
@@ -1248,6 +1273,7 @@ const FileManagerPanel: React.FC<FileManagerPanelProps> = ({ device, onAdbRequir
                       <TableRow 
                         key={file.name} 
                         className={styles.fileRow}
+                        data-app-context-menu="true"
                         onContextMenu={(e) => handleContextMenu(e, file)}
                         style={{ cursor: 'context-menu' }}
                       >

@@ -146,7 +146,9 @@ const useStyles = makeStyles({
   tabContent: {
     flex: "1 1 0",
     minHeight: 0,
-    overflow: "auto",
+    overflowY: "auto",
+    overflowX: "hidden",
+    paddingBottom: "8px",
   },
   warningCard: {
     backgroundColor: "var(--colorPaletteRedBackground1)",

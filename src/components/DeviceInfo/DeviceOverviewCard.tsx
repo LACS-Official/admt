@@ -30,6 +30,7 @@ import {
   Timer24Regular,
   Checkmark24Regular,
   Dismiss24Regular,
+  ChevronDown16Regular,
 } from "@fluentui/react-icons";
 import { DeviceInfo } from "../../types/device";
 import { deviceService, useDeviceService } from "../../services/deviceService";
@@ -137,6 +138,8 @@ const useStyles = makeStyles({
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
+    flexWrap: "wrap",
+    gap: "8px",
     padding: "0 2px",
   },
   metricsTitleGroup: {
@@ -147,7 +150,40 @@ const useStyles = makeStyles({
   metricsActions: {
     display: "flex",
     alignItems: "center",
-    gap: "6px",
+    gap: "8px",
+    flexWrap: "wrap",
+  },
+  lastUpdatedText: {
+    fontSize: "11px",
+    color: "var(--colorNeutralForeground3)",
+    whiteSpace: "nowrap",
+    minWidth: "104px",
+    textAlign: "right",
+    fontVariantNumeric: "tabular-nums",
+  },
+  refreshGroup: {
+    display: "flex",
+    alignItems: "center",
+    gap: "2px",
+    padding: "2px",
+    borderRadius: "var(--admt-radius-pill)",
+    border: "1px solid var(--colorNeutralStroke2)",
+    backgroundColor: "var(--colorNeutralBackground1)",
+  },
+  refreshIconButton: {
+    borderRadius: "var(--admt-radius-pill)",
+    minWidth: "28px",
+    width: "28px",
+    height: "26px",
+    padding: "0",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  refreshIntervalButton: {
+    borderRadius: "var(--admt-radius-pill)",
+    fontSize: "12px",
+    height: "26px",
+    padding: "2px 10px",
   },
   topMetricsGrid: {
     display: "grid",
@@ -275,15 +311,17 @@ const useStyles = makeStyles({
   },
   // 头部中的标签页样式
   headerTabList: {
-    flex: "1 1 auto",
-    backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-tab)",
-    padding: "3px 4px",
+    flex: "0 0 auto",
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    backgroundColor: "transparent",
+    borderRadius: "0",
+    padding: "0 2px",
     display: "inline-flex",
     alignItems: "center",
     width: "fit-content",
     minHeight: "34px",
-    border: "1px solid var(--colorNeutralStroke2)",
+    border: "none",
     "& .fui-TabList": {
       minHeight: "28px",
       backgroundColor: "transparent",
@@ -292,22 +330,30 @@ const useStyles = makeStyles({
       fontSize: "12px",
       padding: "4px 12px",
       minHeight: "26px",
-      borderRadius: "calc(var(--admt-radius-tab) - 4px)",
+      borderRadius: "var(--admt-radius-pill)",
       transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
       border: "none",
       fontWeight: 500,
       color: "var(--colorNeutralForeground2)",
+      backgroundColor: "transparent",
       margin: "0 2px",
+
+      "&::before, &::after": {
+        display: "none !important",
+        content: "none !important",
+      },
 
       "&:hover": {
         backgroundColor: "var(--colorNeutralBackground1Hover)",
         color: "var(--colorNeutralForeground1)",
+        "& .fui-Tab__icon": {
+          color: "var(--colorBrandForeground1)",
+        },
       },
 
       "&[aria-selected='true']": {
-        backgroundColor: "var(--colorNeutralBackground1)",
+        backgroundColor: "var(--colorBrandBackground2)",
         color: "var(--colorBrandForeground1)",
-        boxShadow: "0 2px 8px -2px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04)",
         fontWeight: 600,
       },
     },
@@ -358,6 +404,7 @@ const useStyles = makeStyles({
     backgroundColor: "var(--colorNeutralBackground2)",
     border: "1px solid var(--colorNeutralStroke3)",
     transition: "all 0.2s ease",
+    minWidth: 0,
     ":hover": {
       backgroundColor: "var(--colorNeutralBackground2Hover)",
       border: "1px solid var(--colorNeutralStroke2)",
@@ -368,7 +415,6 @@ const useStyles = makeStyles({
     fontSize: "10px",
     fontWeight: "600",
     color: "var(--colorNeutralForeground2)",
-    textTransform: "uppercase",
     letterSpacing: "0.05em",
     marginBottom: "1px",
     lineHeight: "1.2",
@@ -385,13 +431,31 @@ const useStyles = makeStyles({
     borderRadius: "var(--admt-radius-fine)",
     transition: "all 0.2s ease",
     lineHeight: "1.3",
-    ":hover": {
+    minWidth: 0,
+    "&:hover": {
       backgroundColor: "var(--colorNeutralBackground3)",
       color: "var(--colorBrandForeground1)",
+      "& .admt-copy-icon": {
+        opacity: 1,
+      },
     },
     ":active": {
       backgroundColor: "var(--colorNeutralBackground3Pressed)",
     },
+  },
+  infoValueText: {
+    flex: 1,
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  copyIcon: {
+    flexShrink: 0,
+    fontSize: "14px",
+    marginLeft: "auto",
+    opacity: 0,
+    transition: "opacity 0.15s ease",
   },
   // 添加替换按钮样式
   replaceButton: {
@@ -442,6 +506,23 @@ interface DeviceOverviewCardProps {
 }
 
 // 辅助函数
+// Android BatteryManager.BATTERY_HEALTH_* 原始码 → i18n 键
+const BATTERY_HEALTH_CODE_KEYS: Record<string, string> = {
+  "1": "unknown",
+  "2": "good",
+  "3": "overheat",
+  "4": "dead",
+  "5": "over_voltage",
+  "6": "failure",
+  "7": "cold",
+};
+
+const formatClockTime = (timestamp: number): string => {
+  const date = new Date(timestamp);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+};
+
 const getBatteryColor = (level?: number): "success" | "warning" | "error" | undefined => {
   if (level === undefined) return undefined;
   if (level <= 20) return "error";
@@ -562,6 +643,7 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
 
   const [memoryStorageInfo, setMemoryStorageInfo] = useState<MemoryStorageInfo | null>(null);
   const [isLoadingMemoryStorage, setIsLoadingMemoryStorage] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
   const [selectedTab, setSelectedTab] = useState("basic");
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -578,6 +660,7 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
     try {
       const info = await deviceService.getDeviceMemoryStorageInfo(device.serial);
       setMemoryStorageInfo(info);
+      setLastUpdatedAt(Date.now());
     } catch (error) {
       logService.error("Failed to fetch memory/storage info:", 'DeviceOverviewCard', error);
       setMemoryStorageInfo(null);
@@ -652,6 +735,34 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
   };
 
 
+  // 概览指标派生值
+  const batteryLevel = memoryStorageInfo?.battery?.battery_level ?? device.properties?.batteryLevel ?? 0;
+  const batteryHealthPercent = memoryStorageInfo?.battery?.battery_health_percent;
+  const batteryHealthRaw = memoryStorageInfo?.battery?.battery_health_status?.trim() || "";
+  const batteryHealthLabel = (() => {
+    if (!batteryHealthRaw) {
+      return t("device_overview.battery_health_pending", "待检测");
+    }
+    const healthKey = BATTERY_HEALTH_CODE_KEYS[batteryHealthRaw];
+    return healthKey
+      ? t(`device_overview.battery_health_${healthKey}`, batteryHealthRaw)
+      : batteryHealthRaw;
+  })();
+  const temperatureInfo = getTemperatureInfo(memoryStorageInfo);
+  const storageInfo = getStorageInfo(memoryStorageInfo);
+  const memoryUsage = getMemoryUsage(memoryStorageInfo);
+  const hasBatteryLevel = memoryStorageInfo?.battery?.battery_level != null || device.properties?.batteryLevel != null;
+  const batteryProgressColor = hasBatteryLevel ? (getBatteryColor(batteryLevel) ?? "brand") : "brand";
+  const temperatureProgressColor = temperatureInfo.temperature !== null
+    ? getTemperatureColor(temperatureInfo.temperature)
+    : "brand";
+  const storageProgressColor = memoryStorageInfo?.storage?.storage_usage_percent != null
+    ? getStorageColor(storageInfo.used)
+    : "brand";
+  const memoryProgressColor = memoryStorageInfo?.memory?.memory_usage_percent != null
+    ? getMemoryColor(memoryUsage.used)
+    : "brand";
+
   return (
     <div className={styles.wrapper}>
       <Toaster />
@@ -670,75 +781,78 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
             </div>
 
             <div className={styles.metricsActions}>
-              {/* 自动刷新配置菜单 */}
-              <Menu>
-                <MenuTrigger disableButtonEnhancement>
-                  <Button
-                    appearance="subtle"
-                    size="small"
-                    icon={<Timer24Regular style={{ color: config.overviewAutoRefresh ? "var(--colorBrandForeground1)" : undefined }} />}
-                    title="自动刷新设置"
-                    style={{
-                      borderRadius: "var(--admt-radius-pill)",
-                      fontSize: "12px",
-                      padding: "2px 10px",
-                      height: "28px",
-                      color: config.overviewAutoRefresh ? "var(--colorBrandForeground1)" : undefined,
-                      backgroundColor: config.overviewAutoRefresh ? "var(--colorBrandBackground2)" : undefined,
-                    }}
-                  >
-                    {config.overviewAutoRefresh ? `自动刷新 ${(config.overviewRefreshInterval || 5000) / 1000}s` : "自动刷新关"}
-                  </Button>
-                </MenuTrigger>
-                <MenuPopover>
-                  <MenuList>
-                    <div style={{ padding: "8px 12px 4px 12px", fontWeight: 600, fontSize: "12px", color: "var(--colorNeutralForeground2)" }}>
-                      卡片数据自动刷新
-                    </div>
-                    <MenuItem
-                      icon={config.overviewAutoRefresh ? <Checkmark24Regular style={{ color: "var(--colorBrandForeground1)" }} /> : <Dismiss24Regular />}
-                      onClick={() => updateConfig({ overviewAutoRefresh: !config.overviewAutoRefresh })}
-                    >
-                      {config.overviewAutoRefresh ? "自动刷新：已开启" : "自动刷新：已关闭"}
-                    </MenuItem>
-                    <div style={{ height: "1px", backgroundColor: "var(--colorNeutralStroke2)", margin: "4px 0" }} />
-                    <div style={{ padding: "4px 12px", fontSize: "11px", color: "var(--colorNeutralForeground3)" }}>
-                      刷新频率
-                    </div>
-                    {[
-                      { label: "2 秒", value: 2000 },
-                      { label: "3 秒", value: 3000 },
-                      { label: "5 秒 (默认)", value: 5000 },
-                      { label: "10 秒", value: 10000 },
-                      { label: "30 秒", value: 30000 },
-                    ].map((item) => (
-                      <MenuItem
-                        key={item.value}
-                        icon={config.overviewRefreshInterval === item.value ? <Checkmark24Regular style={{ color: "var(--colorBrandForeground1)" }} /> : <span style={{ width: "16px", display: "inline-block" }} />}
-                        onClick={() => updateConfig({ overviewAutoRefresh: true, overviewRefreshInterval: item.value })}
-                      >
-                        {item.label}
-                      </MenuItem>
-                    ))}
-                  </MenuList>
-                </MenuPopover>
-              </Menu>
+              <Text className={styles.lastUpdatedText}>
+                {isLoadingMemoryStorage
+                  ? "刷新中…"
+                  : lastUpdatedAt
+                    ? `上次更新 ${formatClockTime(lastUpdatedAt)}`
+                    : "尚未刷新"}
+              </Text>
 
-              {/* 手动刷新卡片数据按钮 */}
-              <Button
-                appearance="subtle"
-                size="small"
-                icon={isLoadingMemoryStorage ? <Spinner size="tiny" /> : <ArrowClockwise24Regular />}
-                onClick={fetchMemoryStorageInfo}
-                disabled={isLoadingMemoryStorage}
-                title="立即刷新硬件状态"
-                style={{
-                  borderRadius: "var(--admt-radius-pill)",
-                  height: "28px",
-                  minWidth: "28px",
-                  padding: "0 6px",
-                }}
-              />
+              {/* 刷新 + 自动刷新间隔 工具组 */}
+              <div className={styles.refreshGroup}>
+                <Button
+                  appearance="subtle"
+                  size="small"
+                  icon={isLoadingMemoryStorage ? <Spinner size="extra-tiny" /> : <ArrowClockwise24Regular />}
+                  onClick={fetchMemoryStorageInfo}
+                  disabled={isLoadingMemoryStorage}
+                  title="立即刷新硬件状态"
+                  aria-label="立即刷新硬件状态"
+                  className={styles.refreshIconButton}
+                />
+
+                <Menu>
+                  <MenuTrigger disableButtonEnhancement>
+                    <Button
+                      appearance="subtle"
+                      size="small"
+                      icon={<Timer24Regular style={{ color: config.overviewAutoRefresh ? "var(--colorBrandForeground1)" : undefined }} />}
+                      title="自动刷新设置"
+                      className={styles.refreshIntervalButton}
+                      style={{
+                        color: config.overviewAutoRefresh ? "var(--colorBrandForeground1)" : undefined,
+                        backgroundColor: config.overviewAutoRefresh ? "var(--colorBrandBackground2)" : undefined,
+                      }}
+                    >
+                      {config.overviewAutoRefresh ? `自动刷新 ${(config.overviewRefreshInterval || 5000) / 1000}s` : "自动刷新关"}
+                      <ChevronDown16Regular style={{ fontSize: "12px", marginLeft: "2px" }} />
+                    </Button>
+                  </MenuTrigger>
+                  <MenuPopover>
+                    <MenuList>
+                      <div style={{ padding: "8px 12px 4px 12px", fontWeight: 600, fontSize: "12px", color: "var(--colorNeutralForeground2)" }}>
+                        卡片数据自动刷新
+                      </div>
+                      <MenuItem
+                        icon={config.overviewAutoRefresh ? <Checkmark24Regular style={{ color: "var(--colorBrandForeground1)" }} /> : <Dismiss24Regular />}
+                        onClick={() => updateConfig({ overviewAutoRefresh: !config.overviewAutoRefresh })}
+                      >
+                        {config.overviewAutoRefresh ? "自动刷新：已开启" : "自动刷新：已关闭"}
+                      </MenuItem>
+                      <div style={{ height: "1px", backgroundColor: "var(--colorNeutralStroke2)", margin: "4px 0" }} />
+                      <div style={{ padding: "4px 12px", fontSize: "11px", color: "var(--colorNeutralForeground3)" }}>
+                        刷新频率
+                      </div>
+                      {[
+                        { label: "2 秒", value: 2000 },
+                        { label: "3 秒", value: 3000 },
+                        { label: "5 秒 (默认)", value: 5000 },
+                        { label: "10 秒", value: 10000 },
+                        { label: "30 秒", value: 30000 },
+                      ].map((item) => (
+                        <MenuItem
+                          key={item.value}
+                          icon={config.overviewRefreshInterval === item.value ? <Checkmark24Regular style={{ color: "var(--colorBrandForeground1)" }} /> : <span style={{ width: "16px", display: "inline-block" }} />}
+                          onClick={() => updateConfig({ overviewAutoRefresh: true, overviewRefreshInterval: item.value })}
+                        >
+                          {item.label}
+                        </MenuItem>
+                      ))}
+                    </MenuList>
+                  </MenuPopover>
+                </Menu>
+              </div>
             </div>
           </div>
 
@@ -751,17 +865,21 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <Text size={200} style={{ color: "var(--colorNeutralForeground3)", display: "block" }}>电池电量</Text>
-                  <Text size={500} weight="bold">{memoryStorageInfo?.battery?.battery_level ?? device.properties?.batteryLevel ?? 0}%</Text>
+                  <Text size={500} weight="bold">{batteryLevel}%</Text>
                 </div>
               </div>
               <ProgressBar
-                value={((memoryStorageInfo?.battery?.battery_level ?? device.properties?.batteryLevel ?? 0)) / 100}
-                color="brand"
+                value={batteryLevel / 100}
+                color={batteryProgressColor}
                 style={{ height: "6px", borderRadius: "var(--admt-radius-pill)" }}
               />
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--colorNeutralForeground3)" }}>
-                <span>{memoryStorageInfo?.battery?.battery_health_status || (device.properties?.batteryLevel ? "供电正常" : "待检测")}</span>
-                <span>{memoryStorageInfo?.battery?.battery_health_percent ? `健康度 ${memoryStorageInfo.battery.battery_health_percent}%` : "标准供电"}</span>
+                <span>{batteryHealthLabel}</span>
+                <span>
+                  {batteryHealthPercent !== null && batteryHealthPercent !== undefined
+                    ? t("device_overview.health_percent", { percent: batteryHealthPercent })
+                    : t("device_overview.health_unknown", "健康度未知")}
+                </span>
               </div>
             </div>
 
@@ -774,20 +892,20 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <Text size={200} style={{ color: "var(--colorNeutralForeground3)", display: "block" }}>设备温度</Text>
                   <Text size={500} weight="bold">
-                    {getTemperatureInfo(memoryStorageInfo).temperature !== null ?
-                      `${getTemperatureInfo(memoryStorageInfo).temperature?.toFixed(1)}°C` :
-                      getTemperatureInfo(memoryStorageInfo).status}
+                    {temperatureInfo.temperature !== null
+                      ? `${temperatureInfo.temperature.toFixed(1)}°C`
+                      : temperatureInfo.status}
                   </Text>
                 </div>
               </div>
               <ProgressBar
-                value={(getTemperatureInfo(memoryStorageInfo).temperaturePercent || 0) / 100}
-                color="brand"
+                value={(temperatureInfo.temperaturePercent || 0) / 100}
+                color={temperatureProgressColor}
                 style={{ height: "6px", borderRadius: "var(--admt-radius-pill)" }}
               />
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--colorNeutralForeground3)" }}>
                 <span>传感器状态</span>
-                <span>{getTemperatureInfo(memoryStorageInfo).status}</span>
+                <span>{temperatureInfo.status}</span>
               </div>
             </div>
 
@@ -799,17 +917,17 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <Text size={200} style={{ color: "var(--colorNeutralForeground3)", display: "block" }}>内部存储 (ROM)</Text>
-                  <Text size={500} weight="bold">{getStorageInfo(memoryStorageInfo).used}%</Text>
+                  <Text size={500} weight="bold">{storageInfo.used}%</Text>
                 </div>
               </div>
               <ProgressBar
-                value={getStorageInfo(memoryStorageInfo).used / 100}
-                color="brand"
+                value={storageInfo.used / 100}
+                color={storageProgressColor}
                 style={{ height: "6px", borderRadius: "var(--admt-radius-pill)" }}
               />
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--colorNeutralForeground3)" }}>
                 <span>已用空间</span>
-                <span>{getStorageInfo(memoryStorageInfo).text}</span>
+                <span>{storageInfo.text}</span>
               </div>
             </div>
 
@@ -821,12 +939,12 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <Text size={200} style={{ color: "var(--colorNeutralForeground3)", display: "block" }}>运行内存 (RAM)</Text>
-                  <Text size={500} weight="bold">{getMemoryUsage(memoryStorageInfo).used}%</Text>
+                  <Text size={500} weight="bold">{memoryUsage.used}%</Text>
                 </div>
               </div>
               <ProgressBar
-                value={getMemoryUsage(memoryStorageInfo).used / 100}
-                color="brand"
+                value={memoryUsage.used / 100}
+                color={memoryProgressColor}
                 style={{ height: "6px", borderRadius: "var(--admt-radius-pill)" }}
               />
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "var(--colorNeutralForeground3)" }}>
@@ -868,7 +986,7 @@ const DeviceOverviewCard: React.FC<DeviceOverviewCardProps> = ({ device }) => {
                       <Button
                         appearance="subtle"
                         size="small"
-                        icon={isLoadingMemoryStorage ? <Spinner size="tiny" /> : <ArrowClockwise24Regular />}
+                        icon={isLoadingMemoryStorage ? <Spinner size="extra-tiny" /> : <ArrowClockwise24Regular />}
                         onClick={fetchMemoryStorageInfo}
                         disabled={isLoadingMemoryStorage}
                         title="刷新内存和存储信息"
@@ -1003,7 +1121,7 @@ interface DeviceInfoItemWithCustomValueProps {
 const DeviceInfoItemWithCustomValue: React.FC<DeviceInfoItemWithCustomValueProps> = ({
   label, copyLabel, onCopyValue, styles, children
 }) => (
-  <div className={styles.infoItem}>
+  <div className={mergeClasses(styles.infoItem, "admt-info-item")}>
     <Text className={styles.infoLabel}>{label}</Text>
     <div
       className={styles.infoValue}
@@ -1039,7 +1157,7 @@ const BooleanValueItem: React.FC<BooleanValueItemProps> = ({
     String(value) === "true" ? trueText : "未知";
 
   return (
-    <div className={styles.infoItem}>
+    <div className={mergeClasses(styles.infoItem, "admt-info-item")}>
       <Text className={styles.infoLabel}>{label}</Text>
       <div
         className={styles.infoValue}

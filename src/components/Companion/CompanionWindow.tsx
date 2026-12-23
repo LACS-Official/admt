@@ -35,6 +35,7 @@ import { useTranslation } from "react-i18next";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow, currentMonitor, primaryMonitor } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { LogicalSize, PhysicalPosition } from "@tauri-apps/api/dpi";
 import {
   COMPANION_SERVICES,
@@ -47,7 +48,18 @@ import {
   bindWithPin,
   clearAllTokens,
   loadToken,
-} from "../../services/companionService";import { useAppStore } from "../../stores/appStore";
+  getClipboardText,
+  setClipboardText,
+} from "../../services/companionService";
+import {
+  getLastPhoneText,
+  getLastPushedText,
+  isClipboardAutoSyncEnabled,
+  resetClipboardSyncState,
+  setLastPhoneText,
+  setLastPushedText,
+} from "../../services/companionClipboardSync";
+import { useAppStore } from "../../stores/appStore";
 import { useCompanionTransfer } from "../../stores/companionTransferStore";
 import { logService } from "../../services/logService";
 import ClipboardSyncTab from "./ClipboardSyncTab";
@@ -456,6 +468,7 @@ export const CompanionWindow: React.FC = () => {
   const [hotkey, setHotkey] = useState("");
   const [hotkeyRecording, setHotkeyRecording] = useState(false);
   const [hotkeyMsg, setHotkeyMsg] = useState("");
+  const [hotkeyMsgOk, setHotkeyMsgOk] = useState(true);
 
   // 尺寸变化 → 应用并落盘，随后重新贴角
   useEffect(() => {
@@ -491,6 +504,7 @@ export const CompanionWindow: React.FC = () => {
 
   // 拖入文件 → 快传到手机
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     getCurrentWebviewWindow()
       .onDragDropEvent((event) => {
@@ -508,7 +522,7 @@ export const CompanionWindow: React.FC = () => {
           if (!dragEnabled) return;
           const paths = payload.paths || [];
           if (paths.length === 0) return;
-          if (!(bound && services.files)) {
+          if (!(bound && services.files && loadToken(getCompanionHost(), "files"))) {
             setStatusBarMessage({ type: "info", message: "请先在文件快传绑定手机并开启服务，再拖入文件" });
             return;
           }
@@ -522,10 +536,14 @@ export const CompanionWindow: React.FC = () => {
         }
       })
       .then((fn) => {
+        if (disposed) { fn(); return; }
         unlisten = fn;
       })
       .catch((e) => logService.debug("注册拖拽事件失败", "CompanionWindow", e));
-    return () => unlisten?.();
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, [dragEnabled, bound, services.files, setStatusBarMessage]);
 
   const refreshStatus = useCallback(
@@ -575,6 +593,7 @@ export const CompanionWindow: React.FC = () => {
   }, [selectedIp, refreshStatus]);
 
   const handleSelectDevice = useCallback((ip: string) => {
+    resetClipboardSyncState();
     setSelectedIp(ip);
     setPin("");
   }, []);
@@ -630,9 +649,23 @@ export const CompanionWindow: React.FC = () => {
 
   const handleUnbind = useCallback(() => {
     if (selectedIp) clearAllTokens(selectedIp);
+    resetClipboardSyncState();
     setBound(false);
     setStatusBarMessage({ type: "info", message: t("companion.msg_bind_reset") });
   }, [selectedIp, setStatusBarMessage, t]);
+
+  // 手机端刷新配对码/更换 token 后旧 token 失效：自动回到待配对，重新输入配对码即可
+  useEffect(() => {
+    const onAuthExpired = () => {
+      const host = getCompanionHost();
+      if (host) clearAllTokens(host);
+      resetClipboardSyncState();
+      setBound(false);
+      setStatusBarMessage({ type: "info", message: t("companion.err_unauthorized") });
+    };
+    window.addEventListener("admt-companion-auth-expired", onAuthExpired);
+    return () => window.removeEventListener("admt-companion-auth-expired", onAuthExpired);
+  }, [setStatusBarMessage, t]);
 
   const hideWindow = useCallback(() => {
     getCurrentWebviewWindow()
@@ -658,8 +691,75 @@ export const CompanionWindow: React.FC = () => {
     },
   ];
 
-  const serviceReady = (id: CompanionServiceId) => bound && services[id];
+  // 每个服务独立判断是否已配对：手机上后开启的服务不会因为其它服务有 token 就误判为可用
+  const tokenReady = (id: CompanionServiceId) => !!selectedIp && !!loadToken(selectedIp, id);
+  const serviceReady = (id: CompanionServiceId) => bound && services[id] && tokenReady(id);
+  const anyServiceReady = (["clipboard", "files", "notify"] as CompanionServiceId[]).some((id) =>
+    serviceReady(id)
+  );
+  const pendingBind = bound && (["clipboard", "files", "notify"] as CompanionServiceId[]).some(
+    (id) => services[id] && !tokenReady(id)
+  );
+  const clipboardReady = serviceReady("clipboard");
   const selectedDeviceName = devices.find((d) => d.ip === selectedIp)?.name || "";
+
+  // 剪贴板自动同步挂在窗口层：即使离开剪贴板子页或悬浮窗隐藏也持续工作
+  useEffect(() => {
+    if (!clipboardReady) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+
+    const pushPcToPhone = async (text: string) => {
+      if (disposed || !text || !text.trim()) return;
+      if (!isClipboardAutoSyncEnabled()) return;
+      if (text === getLastPushedText() || text === getLastPhoneText()) return;
+      try {
+        await setClipboardText(text);
+        setLastPushedText(text);
+      } catch (error) {
+        logService.debug("自动同步电脑剪贴板失败", "CompanionWindow", error);
+      }
+    };
+
+    const pullPhoneToPc = async () => {
+      if (disposed || !isClipboardAutoSyncEnabled()) return;
+      try {
+        const text = await getClipboardText();
+        if (text === getLastPhoneText()) return;
+        setLastPhoneText(text);
+        if (!text || text === getLastPushedText()) return;
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          /* 窗口无焦点/权限时忽略 */
+        }
+      } catch (error) {
+        logService.debug("自动拉取手机剪贴板失败", "CompanionWindow", error);
+      }
+    };
+
+    listen<string>("companion://pc-clipboard-changed", (event) => {
+      void pushPcToPhone(event.payload);
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {
+        /* 事件不可用时自动同步降级为手动 */
+      });
+
+    const timer = window.setInterval(() => {
+      void pullPhoneToPc();
+    }, 3000);
+    void pullPhoneToPc();
+
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      unlisten?.();
+    };
+  }, [clipboardReady]);
 
   const renderHome = () => (
     <>
@@ -668,7 +768,7 @@ export const CompanionWindow: React.FC = () => {
         <div className={styles.cardHeader}>
           <Text className={styles.cardTitle}>{t("companion.brand_title")}</Text>
           <Text className={styles.cardStatus}>
-            {bound && selectedIp
+            {anyServiceReady && selectedIp
               ? t("companion.status_connected", { ip: selectedIp })
               : selectedIp
                 ? t("companion.status_connecting")
@@ -719,21 +819,30 @@ export const CompanionWindow: React.FC = () => {
               </Menu>
             </div>
 
-            {bound ? (
+            {bound && (
               <div className={styles.chipRow}>
-                {(["clipboard", "files", "notify"] as CompanionServiceId[]).map((id) => (
-                  <Badge
-                    key={id}
-                    appearance="filled"
-                    color={services[id] ? "success" : "informative"}
-                    size="small"
-                  >
-                    {t(`companion.services.${id}`)}
-                    {services[id] ? "" : ` · ${t("companion.service_off")}`}
-                  </Badge>
-                ))}
+                {(["clipboard", "files", "notify"] as CompanionServiceId[]).map((id) => {
+                  const on = services[id];
+                  const paired = tokenReady(id);
+                  return (
+                    <Badge
+                      key={id}
+                      appearance="filled"
+                      color={on && paired ? "success" : on ? "warning" : "informative"}
+                      size="small"
+                    >
+                      {t(`companion.services.${id}`)}
+                      {on
+                        ? paired
+                          ? ""
+                          : ` · ${t("companion.service_unbound")}`
+                        : ` · ${t("companion.service_off")}`}
+                    </Badge>
+                  );
+                })}
               </div>
-            ) : (
+            )}
+            {(!bound || pendingBind) && (
               <>
                 <div className={styles.row}>
                   <Input
@@ -883,9 +992,11 @@ export const CompanionWindow: React.FC = () => {
     try {
       const eff = await invoke<string>("set_companion_hotkey", { hotkey: combo });
       setHotkey(eff ?? "");
+      setHotkeyMsgOk(true);
       setHotkeyMsg(eff ? `已设置：${eff}` : "已禁用快捷键");
     } catch (err) {
       logService.debug("设置全局快捷键失败", "CompanionWindow", err);
+      setHotkeyMsgOk(false);
       setHotkeyMsg(typeof err === "string" ? err : "设置失败，请换一个组合键");
     }
   };
@@ -1004,7 +1115,15 @@ export const CompanionWindow: React.FC = () => {
                   : "修改后立即生效并持久化；若与系统/其它程序冲突会提示并保持原键。"}
               </Text>
               {hotkeyMsg ? (
-                <Text className={styles.hint} style={{ marginTop: 4, color: "#d13438" }}>
+                <Text
+                  className={styles.hint}
+                  style={{
+                    marginTop: 4,
+                    color: hotkeyMsgOk
+                      ? "var(--colorPaletteGreenForeground1)"
+                      : "var(--colorPaletteRedForeground1)",
+                  }}
+                >
                   {hotkeyMsg}
                 </Text>
               ) : null}
@@ -1016,8 +1135,8 @@ export const CompanionWindow: React.FC = () => {
   );
 
   return (
-    <div className={styles.container}>
-      <div className={styles.titleBar} data-tauri-drag-region>
+    <div className={mergeClasses(styles.container, "admt-window-shell")}>
+      <div className={mergeClasses(styles.titleBar, "admt-window-titlebar")} data-tauri-drag-region>
         <Text className={styles.title} data-tauri-drag-region>
           {t("companion.window_title")}
         </Text>

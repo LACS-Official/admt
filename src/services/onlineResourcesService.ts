@@ -425,6 +425,27 @@ class OnlineResourcesService {
       throw new NetdiskRedirectError(netdisk);
     }
 
+    // 监听器句柄提升到 try 外，保证任何失败/取消/成功路径都能幂等回收，不泄漏订阅
+    let progressUnlisten: (() => void) | null = null;
+    let cancelUnlisten: (() => void) | null = null;
+    let listenersCleaned = false;
+    const cleanupDownloadListeners = () => {
+      if (listenersCleaned) return;
+      listenersCleaned = true;
+      try {
+        progressUnlisten?.();
+      } catch {
+        /* 忽略重复注销 */
+      }
+      try {
+        cancelUnlisten?.();
+      } catch {
+        /* 忽略重复注销 */
+      }
+      progressUnlisten = null;
+      cancelUnlisten = null;
+    };
+
     try {
       const { invoke } = await import('@tauri-apps/api/core');
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
@@ -452,7 +473,7 @@ class OnlineResourcesService {
       let lastUpdateTime = Date.now();
 
       // 监听下载进度事件
-      const progressUnlisten = await listen('download-progress', (event: any) => {
+      progressUnlisten = await listen('download-progress', (event: any) => {
         const { taskId, progress, downloadedSize, totalSize } = event.payload;
         if (taskId === task.id) {
           const now = Date.now();
@@ -491,14 +512,13 @@ class OnlineResourcesService {
       });
 
       // 监听下载取消事件
-      const cancelUnlisten = await listen('download-cancelled', (event: any) => {
+      cancelUnlisten = await listen('download-cancelled', (event: any) => {
         const { taskId } = event.payload;
         if (taskId === task.id) {
           task.status = 'cancelled';
           task.endTime = new Date();
           this.downloadTasks.set(task.id, task);
-          progressUnlisten();
-          cancelUnlisten();
+          cleanupDownloadListeners();
           useAppStore.getState().setGlobalDownload(null);
         }
       });
@@ -542,8 +562,7 @@ class OnlineResourcesService {
       }, 3500);
 
       // 清理事件监听器
-      progressUnlisten();
-      cancelUnlisten();
+      cleanupDownloadListeners();
 
       logService.info(` 下载完成: ${task.fileName}`, '在线资源服务');
 
@@ -594,6 +613,9 @@ class OnlineResourcesService {
 
       logService.error(` 下载失败: ${task.fileName}`, '在线资源服务', { error: task.error });
       throw error;
+    } finally {
+      // 无论成功、失败、取消还是网盘重定向，统一回收事件监听，避免订阅泄漏
+      cleanupDownloadListeners();
     }
   }
 

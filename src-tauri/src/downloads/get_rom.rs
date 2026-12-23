@@ -3,6 +3,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{AdmtError, Result};
 
+/// ROM 在线源配置。
+/// 原第三方在线源已按要求移除；接入新源时把下面两个常量替换为对应 API 前缀即可。
+/// 常量为基础 URL（不含 `?` 查询串），接入新源时填入即可。
+const ROM_LIST_API_PREFIX: Option<&str> = None;
+const ROM_DOWNLOAD_API_PREFIX: Option<&str> = None;
+
+/// 未配置在线源时统一返回的错误，保留工具框架但不再指向任何外部源。
+fn rom_source_error() -> AdmtError {
+    AdmtError::ConfigError {
+        message: "未配置 ROM 在线源（原第三方源已移除），请在接入新的 ROM 源后重试；也可直接使用本地 ROM 包走提取 / 刷入流程。"
+            .to_string(),
+    }
+}
+
 // 获取应用程序下载目录
 fn get_app_downloads_dir() -> Result<std::path::PathBuf> {
     // 尝试获取应用程序可执行文件所在目录
@@ -38,10 +52,13 @@ pub struct RomListResponse {
 pub async fn fetch_rom_list(device_code: String, token: Option<String>) -> Result<RomListResponse> {
     log::info!("正在获取设备 {} 的ROM列表", device_code);
 
+    // 在线源已移除：未配置 API 前缀时直接报错，不再访问任何外部源
+    let api_prefix = ROM_LIST_API_PREFIX.ok_or_else(rom_source_error)?;
+
     let client = Client::new();
 
     // 构建请求URL
-    let mut api_url = format!("https://Rom.jilin9527.top/api/v1/ls/?code={}", device_code);
+    let mut api_url = format!("{}?code={}", api_prefix, device_code);
 
     // 如果有token，添加到URL
     if let Some(token_str) = &token {
@@ -152,12 +169,15 @@ pub async fn get_rom_download_url(
         file_type
     );
 
+    // 在线源已移除：未配置 API 前缀时直接报错，不再访问任何外部源
+    let api_prefix = ROM_DOWNLOAD_API_PREFIX.ok_or_else(rom_source_error)?;
+
     let client = Client::new();
 
     // 构建请求URL
     let mut api_url = format!(
-        "https://rom.jilin9527.top/api/v1/download/?code={}&version={}&type={}",
-        device_code, version, file_type
+        "{}?code={}&version={}&type={}",
+        api_prefix, device_code, version, file_type
     );
 
     // 如果有token，添加到URL

@@ -6,13 +6,12 @@ import VersionChecker from "../Common/VersionChecker";
 import ChangelogDialog from "../Common/ChangelogDialog";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion as getTauriAppVersion } from "@tauri-apps/api/app";
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { useThemeStore } from "../../stores/themeStore";
 import { useAppStore } from "../../stores/appStore";
 import { runEnvironmentDoctor, type DoctorReport } from "../../services/environmentDoctorService";
 
 import {makeStyles, Text, Card, Button, Dialog, DialogSurface, DialogTitle, DialogBody, DialogContent, DialogActions, Spinner, shorthands, Badge} from "@fluentui/react-components";
-import {Heart24Regular, Code24Regular, Globe24Regular, Person24Regular, ArrowUpload24Regular, BookOpen24Regular, Chat24Regular, Map24Regular, Open20Regular, CheckmarkCircle20Regular, Desktop24Regular, Shield24Regular, People24Regular, Warning24Regular, Copy20Regular, CheckmarkCircle24Regular} from "@fluentui/react-icons";
+import {Heart24Regular, Code24Regular, Globe24Regular, Person24Regular, ArrowUpload24Regular, BookOpen24Regular, Chat24Regular, Map24Regular, Open20Regular, CheckmarkCircle20Regular, Desktop24Regular, Shield24Regular, Warning24Regular, Copy20Regular, CheckmarkCircle24Regular} from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import DonationPanel from "./DonationPanel";
 import { logService } from '../../services/logService';
@@ -20,7 +19,7 @@ import { logService } from '../../services/logService';
 
 const useStyles = makeStyles({
   container: {
-    padding: "4px 8px 24px 8px",
+    padding: "4px 8px 20px 8px",
     height: "100%",
     overflow: "auto",
     backgroundColor: "transparent",
@@ -28,14 +27,14 @@ const useStyles = makeStyles({
   content: {
     display: "flex",
     flexDirection: "column",
-    gap: "18px",
+    gap: "12px",
     maxWidth: "1000px",
     margin: "0 auto",
   },
   topGrid: {
     display: "grid",
     gridTemplateColumns: "1.3fr 0.9fr",
-    gap: "16px",
+    gap: "12px",
     "@media (max-width: 860px)": {
       gridTemplateColumns: "1fr",
     },
@@ -44,14 +43,14 @@ const useStyles = makeStyles({
   heroCard: {
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    boxShadow: "0 4px 20px -2px rgba(0, 0, 0, 0.03), 0 2px 6px -1px rgba(0, 0, 0, 0.02)",
+    boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
     backgroundColor: "var(--colorNeutralBackground1)",
-    padding: "20px 22px",
+    padding: "14px 16px",
   },
   heroContent: {
     display: "flex",
     flexDirection: "row",
-    gap: "20px",
+    gap: "16px",
     alignItems: "center",
     "@media (max-width: 600px)": {
       flexDirection: "column",
@@ -59,8 +58,8 @@ const useStyles = makeStyles({
     },
   },
   appLogo: {
-    width: "72px",
-    height: "72px",
+    width: "56px",
+    height: "56px",
     borderRadius: "var(--admt-radius-card)",
     boxShadow: "0 6px 20px -4px rgba(0, 0, 0, 0.12)",
     flexShrink: 0,
@@ -87,7 +86,7 @@ const useStyles = makeStyles({
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
     gap: "8px",
-    marginTop: "12px",
+    marginTop: "10px",
   },
   pillButton: {
     borderRadius: "var(--admt-radius-pill)",
@@ -104,13 +103,13 @@ const useStyles = makeStyles({
   teamCard: {
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    boxShadow: "0 4px 20px -2px rgba(0, 0, 0, 0.03), 0 2px 6px -1px rgba(0, 0, 0, 0.02)",
+    boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
     backgroundColor: "var(--colorNeutralBackground1)",
-    padding: "18px 20px",
+    padding: "14px 16px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
-    gap: "12px",
+    gap: "10px",
     position: "relative",
     overflow: "hidden",
   },
@@ -158,23 +157,23 @@ const useStyles = makeStyles({
   specsCard: {
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    boxShadow: "0 4px 20px -2px rgba(0, 0, 0, 0.03), 0 2px 6px -1px rgba(0, 0, 0, 0.02)",
+    boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
     backgroundColor: "var(--colorNeutralBackground1)",
-    padding: "18px 20px",
+    padding: "14px 16px",
   },
   specsHeader: {
     display: "flex",
     alignItems: "center",
     gap: "8px",
-    marginBottom: "14px",
+    marginBottom: "10px",
   },
   specsGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-    gap: "12px",
+    gap: "10px",
   },
   specItem: {
-    padding: "10px 14px",
+    padding: "8px 12px",
     backgroundColor: "var(--colorNeutralBackground2)",
     borderRadius: "var(--admt-radius-panel)",
     border: "1px solid var(--colorNeutralStroke2)",
@@ -204,27 +203,27 @@ const useStyles = makeStyles({
   duoGrid: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr",
-    gap: "16px",
+    gap: "12px",
     "@media (max-width: 860px)": {
       gridTemplateColumns: "1fr",
     },
   },
-  // 中卡片区：运行环境 / 环境体检 / 贡献者墙 一排摘要卡
+  // 中卡片区：运行环境 / 环境体检 一排摘要卡
   miniGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
-    gap: "16px",
+    gap: "12px",
   },
   miniCard: {
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    boxShadow: "0 4px 20px -2px rgba(0, 0, 0, 0.03), 0 2px 6px -1px rgba(0, 0, 0, 0.02)",
+    boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
     backgroundColor: "var(--colorNeutralBackground1)",
-    padding: "16px 18px",
+    padding: "12px 14px",
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
-    minHeight: "128px",
+    gap: "8px",
+    minHeight: "112px",
   },
   miniCardClickable: {
     cursor: "pointer",
@@ -303,34 +302,11 @@ const useStyles = makeStyles({
     backgroundColor: "var(--colorNeutralBackground2)",
     border: "1px solid var(--colorNeutralStroke2)",
   },
-  contributorRow: {
-    display: "flex",
-    flexWrap: "wrap",
-    gap: "8px",
-    marginTop: "2px",
-  },
-  contributorAvatar: {
-    width: "34px",
-    height: "34px",
-    borderRadius: "50%",
-    border: "1px solid var(--colorNeutralStroke2)",
-    cursor: "pointer",
-    objectFit: "cover",
-    backgroundColor: "var(--colorNeutralBackground2)",
-    transition: "transform 0.15s ease, box-shadow 0.15s ease",
-    selectors: {
-      "&:hover": {
-        transform: "translateY(-2px)",
-        boxShadow: "0 4px 10px -2px rgba(0, 0, 0, 0.18)",
-      },
-    },
-  },
-
   // Social/Community section
   communitySection: {
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
+    gap: "8px",
   },
   sectionHeader: {
     display: "flex",
@@ -346,10 +322,10 @@ const useStyles = makeStyles({
   socialGrid: {
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-    gap: "10px",
+    gap: "8px",
   },
   socialTile: {
-    height: "44px",
+    height: "40px",
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
@@ -487,15 +463,6 @@ const openUrl = (url: string) => {
   });
 };
 
-interface ContributorInfo {
-  login: string;
-  avatarUrl: string;
-  htmlUrl: string;
-  contributions: number;
-}
-
-const GITHUB_CONTRIBUTORS_API = "https://api.github.com/repos/LACS-Official/admt/contributors?per_page=24";
-
 const AboutPanel: React.FC = () => {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -512,7 +479,6 @@ const AboutPanel: React.FC = () => {
   const [triggerVersionCheck, setTriggerVersionCheck] = useState(false);
   const [diag, setDiag] = useState<Record<string, string> | null>(null);
   const [doctor, setDoctor] = useState<DoctorReport | null>(null);
-  const [contributors, setContributors] = useState<ContributorInfo[]>([]);
 
   useEffect(() => {
     const loadVersionString = async () => {
@@ -545,30 +511,6 @@ const AboutPanel: React.FC = () => {
     runEnvironmentDoctor()
       .then((report) => { if (!cancelled) setDoctor(report); })
       .catch((error) => logService.debug("环境体检失败", "AboutPanel", error));
-    return () => { cancelled = true; };
-  }, []);
-
-  // GitHub 贡献者墙（失败则隐藏卡片，不打扰）
-  useEffect(() => {
-    let cancelled = false;
-    tauriFetch(GITHUB_CONTRIBUTORS_API, { headers: { Accept: "application/vnd.github+json" } })
-      .then(async (res) => {
-        if (!res.ok) return [];
-        const arr = await res.json();
-        return Array.isArray(arr) ? arr : [];
-      })
-      .then((list) => {
-        if (cancelled) return;
-        setContributors(
-          (list as Array<Record<string, unknown>>).map((c) => ({
-            login: String(c.login ?? ""),
-            avatarUrl: String(c.avatar_url ?? ""),
-            htmlUrl: String(c.html_url ?? ""),
-            contributions: Number(c.contributions ?? 0),
-          })).filter((c) => c.login)
-        );
-      })
-      .catch((error) => logService.debug("加载贡献者失败", "AboutPanel", error));
     return () => { cancelled = true; };
   }, []);
 
@@ -623,7 +565,7 @@ const AboutPanel: React.FC = () => {
         {/* --- Top Row: App Hero + Team Info --- */}
         <div className={styles.topGrid}>
           {/* Hero Card */}
-          <Card className={styles.heroCard}>
+          <Card className={styles.heroCard} data-settings-section="hero" data-setting-id="about.app">
             <div className={styles.heroContent}>
               <img src={admtLogo128} alt="appIcon" className={styles.appLogo} />
 
@@ -699,7 +641,7 @@ const AboutPanel: React.FC = () => {
           </Card>
 
           {/* Team Side Card —— 领创工作室 logo 铺为卡片背景水印 */}
-          <Card className={styles.teamCard}>
+          <Card className={styles.teamCard} data-settings-section="team" data-setting-id="about.team">
             <div
               className={`${styles.teamWatermark}${isDarkMode ? ` ${styles.teamWatermarkDark}` : ""}`}
               aria-hidden="true"
@@ -761,6 +703,8 @@ const AboutPanel: React.FC = () => {
         <div className={styles.duoGrid}>
           <Card
             className={`${styles.miniCard} ${styles.miniCardClickable}`}
+            data-settings-section="env"
+            data-setting-id="about.env"
             onClick={() => setIsEnvDialogOpen(true)}
             title={t('settings.card_click_hint')}
           >
@@ -818,7 +762,7 @@ const AboutPanel: React.FC = () => {
             </div>
           </Card>
 
-          <Card className={styles.miniCard}>
+          <Card className={styles.miniCard} data-settings-section="policy" data-setting-id="about.policy">
             <div className={styles.miniHead}>
               <Shield24Regular style={{ color: "var(--colorBrandForeground1)" }} />
               <Text size={300} weight="bold">{t('settings.policy_card_title')}</Text>
@@ -844,36 +788,11 @@ const AboutPanel: React.FC = () => {
           </Card>
         </div>
 
-        {contributors.length > 0 && (
-          <Card className={styles.miniCard}>
-            <div className={styles.miniHead}>
-              <People24Regular style={{ color: "var(--colorBrandForeground1)" }} />
-              <Text size={300} weight="bold">{t('settings.contributors_title')}</Text>
-              <Text size={200} style={{ color: "var(--colorNeutralForeground3)", marginLeft: "4px" }}>
-                {contributors.length}+
-              </Text>
-            </div>
-            <div className={styles.contributorRow}>
-              {contributors.map((c) => (
-                <img
-                  key={c.login}
-                  className={styles.contributorAvatar}
-                  src={c.avatarUrl}
-                  alt={c.login}
-                  title={`${c.login} · ${c.contributions} commits`}
-                  onClick={() => openUrl(c.htmlUrl)}
-                  loading="lazy"
-                />
-              ))}
-            </div>
-          </Card>
-        )}
-
         {/* --- Community & Social Bento Chips --- */}
-        <div className={styles.communitySection}>
+        <div className={styles.communitySection} data-settings-section="community" data-setting-id="about.community">
           <div className={styles.sectionHeader}>
             <Text size={300} weight="semibold" style={{ color: "var(--colorNeutralForeground3)" }}>
-              社区交流与支持
+              {t("settings.community_support_title", "社区交流与支持")}
             </Text>
             <div className={styles.headerLine} />
           </div>

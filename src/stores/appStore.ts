@@ -88,7 +88,6 @@ const defaultConfig: AppConfig = {
   autoStartEnabled: false,
   minimizeToTrayOnClose: true,
   closeConfirmEnabled: true,
-  autoCheckUpdate: true,
   updateCheckInterval: 'startup',
   startMinimizedToTray: false,
   soundEnabled: true,
@@ -272,7 +271,7 @@ export const useAppStore = create<AppStoreState>()(
               theme: state.config.theme,
               autoStart: state.config.autoStartEnabled,
               autoScreenMirror: state.config.autoScreenMirror,
-              checkUpdates: state.config.autoCheckUpdate,
+              checkUpdates: true,
               enableTelemetry: true,
               ai: {
                 enabled: state.config.ai.enabled,
@@ -281,6 +280,9 @@ export const useAppStore = create<AppStoreState>()(
                 apiKey: state.config.ai.apiKey,
                 endpoint: state.config.ai.endpoint,
                 temperature: state.config.ai.temperature,
+                ...(state.config.ai.yuanbaoSearch
+                  ? { yuanbaoSearch: state.config.ai.yuanbaoSearch }
+                  : {}),
               }
             },
             version: "1.0.0",
@@ -316,7 +318,6 @@ export const useAppStore = create<AppStoreState>()(
                   language: userConfig.language || state.config.language,
                   theme: userConfig.theme || state.config.theme,
                   autoStartEnabled: userConfig.autoStart ?? state.config.autoStartEnabled,
-                  autoCheckUpdate: userConfig.checkUpdates ?? state.config.autoCheckUpdate,
                   autoScreenMirror: userConfig.autoScreenMirror ?? state.config.autoScreenMirror,
                   ai: aiConfig
                 }
@@ -387,9 +388,14 @@ export const useAppStore = create<AppStoreState>()(
           aiConfig.model = "";
         }
 
-        const mergedConfig = {
+        // 自动检查更新不再提供关闭开关：丢弃旧配置里的 autoCheckUpdate，manual 迁移为启动时检查
+        const { autoCheckUpdate: _legacyAutoCheckUpdate, ...persistedConfig } =
+          (persistedState?.config || {}) as Partial<AppConfig> & { autoCheckUpdate?: boolean };
+        const mergedConfig: AppConfig = {
           ...currentState.config,
-          ...(persistedState?.config || {}),
+          ...persistedConfig,
+          updateCheckInterval:
+            persistedConfig.updateCheckInterval === "daily" ? "daily" : "startup",
           ai: aiConfig,
         };
         

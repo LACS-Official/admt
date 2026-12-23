@@ -49,34 +49,41 @@ const useStyles = makeStyles({
     },
     mainLayout: {
         display: "grid",
-        gridTemplateColumns: "minmax(0, 310px) minmax(0, 1fr)",
+        gridTemplateColumns: "minmax(0, 300px) minmax(0, 1fr)",
         gap: "16px",
         height: "100%",
         minHeight: 0,
+        alignItems: "start",
         overflow: "hidden",
+        "@media (max-width: 860px)": {
+            gridTemplateColumns: "minmax(0, 1fr)",
+            overflowY: "auto",
+        },
     },
     leftPane: {
         padding: "16px",
         borderRadius: "var(--admt-radius-card)",
         border: "1px solid var(--colorNeutralStroke2)",
+        backgroundColor: "var(--colorNeutralBackground2)",
         overflowY: "auto",
         display: "flex",
         flexDirection: "column",
         gap: "14px",
-        backgroundColor: "var(--colorNeutralBackground2)",
+        maxHeight: "100%",
+        boxSizing: "border-box",
+        alignSelf: "start",
         transition: "all 0.2s ease",
     },
     rightPane: {
-        padding: "20px",
+        padding: "0 4px 24px 0",
         overflowY: "auto",
         display: "flex",
         flexDirection: "column",
-        gap: "18px",
-        backgroundColor: "var(--colorNeutralBackground1)",
-        borderRadius: "var(--admt-radius-card)",
-        border: "1px solid var(--colorNeutralStroke2)",
-        height: "100%",
+        gap: "16px",
+        maxHeight: "100%",
+        minWidth: 0,
         boxSizing: "border-box",
+        alignSelf: "start",
     },
     sectionHeader: {
         display: "flex",
@@ -760,14 +767,13 @@ const MirrorControlCard: React.FC<MirrorControlCardProps> = ({
                                             </>
                                         ) : (
                                             <Button
-                                                appearance={isSelected ? "primary" : "subtle"}
+                                                appearance={isSelected || devices.length === 1 ? "primary" : "secondary"}
                                                 size="small"
-                                                shape="circular"
                                                 icon={<Play24Regular />}
                                                 onClick={() => onDeviceAction(device)}
                                                 title={t('mirror.start_mirror', '开始投屏')}
                                             >
-                                                {t('mirror.start_mirror', '投屏')}
+                                                {t('mirror.start_mirror', '开始投屏')}
                                             </Button>
                                         )}
                                     </div>
@@ -1107,19 +1113,13 @@ const ScreenMirrorPanel: React.FC<ScreenMirrorPanelProps> = ({ device, onAdbRequ
                 <TabList
                     selectedValue={activeTab}
                     onTabSelect={(_, d) => setActiveTab(d.value as 'mirror' | 'keymapping')}
-                    style={{
-                        backgroundColor: "var(--colorNeutralBackground3)",
-                        padding: "3px",
-                        borderRadius: "var(--admt-radius-pill)",
-                        display: "inline-flex",
-                    }}
                 >
                     <Tab value="mirror" icon={<Settings24Regular />}>
                         {t('mirror.tab_settings', '投屏与画质设置')}
                     </Tab>
                     <Tab value="keymapping" icon={<Keyboard24Regular />}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                            <span>{t('mirror.tab_keymapping', '按键映射 (Beta)')}</span>
+                            <span>{t('mirror.tab_keymapping', '按键映射')}</span>
                             <Badge appearance="tint" color="informative" size="small">
                                 Beta
                             </Badge>
@@ -1139,7 +1139,7 @@ const ScreenMirrorPanel: React.FC<ScreenMirrorPanelProps> = ({ device, onAdbRequ
                     <Text style={{ color: "var(--colorPaletteRedForeground1)", fontSize: "13px" }}>{error}</Text>
                 </div>
             )}
-            <div style={{ flex: 1, minHeight: 0 }}>
+            <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
                 {activeTab === 'mirror' ? (
                     <MirrorControlCard
                         devices={supportedDevices}

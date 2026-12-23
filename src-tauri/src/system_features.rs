@@ -23,20 +23,24 @@ pub struct TrayMenuItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AutoStartConfig {
-    pub app_name: String,
-    pub app_path: String,
-    pub args: Option<Vec<String>>,
+#[serde(rename_all = "camelCase")]
+pub struct AutoStartState {
     pub enabled: bool,
+    /// 生效方式；未启用时为默认推荐方式
+    pub method: String,
+    /// 当前平台可选的方式列表
+    pub supported_methods: Vec<String>,
+    /// 生效项对应的路径或命令
+    pub path: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AutoStartStatus {
-    pub is_enabled: bool,
-    pub method: String,
-    pub path: Option<String>,
-    pub error: Option<String>,
-}
+/// 自启动方式标识（前后端共用）
+pub const AUTOSTART_METHOD_REGISTRY: &str = "registry";
+pub const AUTOSTART_METHOD_TASK_SCHEDULER: &str = "taskScheduler";
+pub const AUTOSTART_METHOD_STARTUP_FOLDER: &str = "startupFolder";
+/// macOS / Linux 沿用 autostart 插件的系统默认方式
+#[cfg(not(target_os = "windows"))]
+pub const AUTOSTART_METHOD_SYSTEM: &str = "system";
 
 // ============ 系统托盘功能 ============
 
@@ -291,213 +295,359 @@ pub async fn get_current_app_path() -> Result<String, String> {
         .pipe(Ok)
 }
 
-/// 检查开机自启动状态
+/// 查询开机自启动状态（Windows 识别注册表 / 任务计划 / 启动文件夹三种方式）
 #[tauri::command]
-pub async fn get_auto_start_status(app_name: String) -> Result<AutoStartStatus, String> {
+pub async fn get_autostart_state(app: tauri::AppHandle) -> Result<AutoStartState, String> {
     #[cfg(target_os = "windows")]
     {
-        get_windows_auto_start_status(app_name).await
+        let _ = &app;
+        Ok(detect_windows_autostart().await)
     }
-
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "windows"))]
     {
-        get_linux_auto_start_status(app_name).await
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    {
-        Ok(AutoStartStatus {
-            is_enabled: false,
-            method: "none".to_string(),
-            path: None,
-            error: Some("Auto-start only supported on Windows and Linux currently".to_string()),
-        })
+        system_autostart_state(&app).await
     }
 }
 
-/// 启用开机自启动
+/// 设置开机自启动；Windows 下可指定方式，并清理其余方式的旧项避免重复启动
 #[tauri::command]
-pub async fn enable_auto_start(config: AutoStartConfig) -> Result<bool, String> {
+pub async fn apply_autostart(
+    app: tauri::AppHandle,
+    enabled: bool,
+    method: Option<String>,
+) -> Result<AutoStartState, String> {
     #[cfg(target_os = "windows")]
     {
-        enable_windows_auto_start(config).await
+        let _ = &app;
+        apply_windows_autostart(enabled, method).await
     }
-
-    #[cfg(target_os = "linux")]
+    #[cfg(not(target_os = "windows"))]
     {
-        enable_linux_auto_start(config).await
+        let _ = method;
+        apply_system_autostart(&app, enabled).await
     }
-
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    {
-        let _ = config;
-        Err("Auto-start only supported on Windows and Linux currently".to_string())
-    }
-}
-
-/// 禁用开机自启动
-#[tauri::command]
-pub async fn disable_auto_start(app_name: String) -> Result<bool, String> {
-    #[cfg(target_os = "windows")]
-    {
-        disable_windows_auto_start(app_name).await
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        disable_linux_auto_start(app_name).await
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    {
-        let _ = app_name;
-        Err("Auto-start only supported on Windows and Linux currently".to_string())
-    }
-}
-
-/// 检查是否支持自启动功能
-#[tauri::command]
-pub async fn is_auto_start_supported() -> Result<bool, String> {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    {
-        Ok(true)
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-    {
-        Ok(false)
-    }
-}
-
-/// 获取自启动配置
-#[tauri::command]
-pub async fn get_auto_start_config(app_name: String) -> Result<Option<AutoStartConfig>, String> {
-    let status = get_auto_start_status(app_name.clone()).await?;
-
-    if !status.is_enabled {
-        return Ok(None);
-    }
-
-    Ok(Some(AutoStartConfig {
-        app_name,
-        app_path: status.path.unwrap_or_default(),
-        args: None,
-        enabled: true,
-    }))
-}
-
-/// 验证自启动设置
-#[tauri::command]
-pub async fn validate_auto_start(app_name: String) -> Result<ValidationResult, String> {
-    let status = get_auto_start_status(app_name.clone()).await?;
-    let mut issues = Vec::new();
-
-    if status.is_enabled {
-        if let Some(path) = &status.path {
-            if !std::path::Path::new(path).exists() {
-                issues.push(format!("应用路径不存在: {}", path));
-            }
-        } else {
-            issues.push("未找到应用路径".to_string());
-        }
-    }
-
-    Ok(ValidationResult {
-        is_valid: issues.is_empty(),
-        issues,
-    })
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ValidationResult {
-    pub is_valid: bool,
-    pub issues: Vec<String>,
 }
 
 // ============ Windows 特定实现 ============
 
 #[cfg(target_os = "windows")]
-async fn get_windows_auto_start_status(app_name: String) -> Result<AutoStartStatus, String> {
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let run_key = hkcu.open_subkey("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run");
-
-    match run_key {
-        Ok(key) => match key.get_value::<String, _>(&app_name) {
-            Ok(path) => Ok(AutoStartStatus {
-                is_enabled: true,
-                method: "registry".to_string(),
-                path: Some(path),
-                error: None,
-            }),
-            Err(_) => Ok(AutoStartStatus {
-                is_enabled: false,
-                method: "none".to_string(),
-                path: None,
-                error: None,
-            }),
-        },
-        Err(e) => Ok(AutoStartStatus {
-            is_enabled: false,
-            method: "none".to_string(),
-            path: None,
-            error: Some(format!("Failed to open registry key: {}", e)),
-        }),
-    }
+fn windows_autostart_methods() -> Vec<String> {
+    vec![
+        AUTOSTART_METHOD_TASK_SCHEDULER.to_string(),
+        AUTOSTART_METHOD_REGISTRY.to_string(),
+        AUTOSTART_METHOD_STARTUP_FOLDER.to_string(),
+    ]
 }
 
+/// 读取 Run 键下的规范项与历史遗留项（含值）
 #[cfg(target_os = "windows")]
-async fn enable_windows_auto_start(config: AutoStartConfig) -> Result<bool, String> {
+fn run_key_entries() -> Vec<(String, String)> {
+    let mut entries = Vec::new();
     let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let run_key = hkcu
-        .open_subkey_with_flags(
-            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
-            KEY_WRITE,
-        )
-        .map_err(|e| format!("Failed to open registry key: {}", e))?;
-
-    let app_path = if config.app_path.is_empty() {
-        get_current_app_path().await?
-    } else {
-        config.app_path
-    };
-
-    let command = if let Some(args) = config.args {
-        format!("\"{}\" {}", app_path, args.join(" "))
-    } else {
-        format!("\"{}\"", app_path)
-    };
-
-    run_key
-        .set_value(&config.app_name, &command)
-        .map_err(|e| format!("Failed to set registry value: {}", e))?;
-
-    println!(" Windows 自启动已启用: {}", command);
-    Ok(true)
-}
-
-#[cfg(target_os = "windows")]
-async fn disable_windows_auto_start(app_name: String) -> Result<bool, String> {
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-    let run_key = hkcu
-        .open_subkey_with_flags(
-            "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
-            KEY_WRITE,
-        )
-        .map_err(|e| format!("Failed to open registry key: {}", e))?;
-
-    match run_key.delete_value(&app_name) {
-        Ok(_) => {
-            println!(" Windows 自启动已禁用");
-            Ok(true)
-        }
-        Err(e) => {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                Ok(true)
-            } else {
-                Err(format!("Failed to delete registry value: {}", e))
+    if let Ok(key) = hkcu.open_subkey(RUN_KEY_PATH) {
+        for name in std::iter::once(AUTOSTART_ENTRY_NAME).chain(LEGACY_AUTOSTART_NAMES.iter().copied()) {
+            if let Ok(value) = key.get_value::<String, _>(name) {
+                entries.push((name.to_string(), value));
             }
         }
     }
+    entries
+}
+
+#[cfg(target_os = "windows")]
+fn startup_folder_link_path() -> Option<std::path::PathBuf> {
+    std::env::var("APPDATA").ok().map(|appdata| {
+        std::path::PathBuf::from(appdata)
+            .join("Microsoft")
+            .join("Windows")
+            .join("Start Menu")
+            .join("Programs")
+            .join("Startup")
+            .join("ADMT.lnk")
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn system_exe_path(relative: &str) -> std::path::PathBuf {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
+    std::path::PathBuf::from(root).join("System32").join(relative)
+}
+
+#[cfg(target_os = "windows")]
+async fn task_scheduler_task_exists() -> bool {
+    let program = system_exe_path("schtasks.exe");
+    match crate::utils::execute_command(&program, &["/Query", "/TN", "ADMT"], Some(15)).await {
+        Ok(res) => res.success,
+        Err(e) => {
+            log::warn!("[autostart] 查询任务计划失败: {}", e);
+            false
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn enable_registry_autostart() -> Result<String, String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("获取程序路径失败: {}", e))?
+        .to_string_lossy()
+        .to_string();
+    let value = format!("\"{}\"", exe);
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let key = hkcu
+        .open_subkey_with_flags(RUN_KEY_PATH, KEY_READ | KEY_SET_VALUE)
+        .map_err(|e| format!("打开启动项注册表失败: {}", e))?;
+    key.set_value(AUTOSTART_ENTRY_NAME, &value)
+        .map_err(|e| format!("写入启动项注册表失败: {}", e))?;
+    for legacy in LEGACY_AUTOSTART_NAMES {
+        let _ = key.delete_value(legacy);
+    }
+    Ok(value)
+}
+
+#[cfg(target_os = "windows")]
+fn disable_registry_autostart() -> Result<(), String> {
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let key = match hkcu.open_subkey_with_flags(RUN_KEY_PATH, KEY_SET_VALUE) {
+        Ok(k) => k,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("打开启动项注册表失败: {}", e)),
+    };
+    for name in std::iter::once(AUTOSTART_ENTRY_NAME).chain(LEGACY_AUTOSTART_NAMES.iter().copied()) {
+        match key.delete_value(name) {
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("删除启动项 {} 失败: {}", name, e)),
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+async fn enable_task_scheduler_autostart() -> Result<String, String> {
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("获取程序路径失败: {}", e))?
+        .to_string_lossy()
+        .to_string();
+    let tr = format!("\"{}\"", exe);
+    let program = system_exe_path("schtasks.exe");
+    let res = crate::utils::execute_command(
+        &program,
+        &[
+            "/Create",
+            "/TN",
+            "ADMT",
+            "/TR",
+            &tr,
+            "/SC",
+            "ONLOGON",
+            "/RL",
+            "HIGHEST",
+            "/F",
+        ],
+        Some(30),
+    )
+    .await
+    .map_err(|e| format!("创建任务计划失败: {}", e))?;
+    if res.success {
+        Ok(format!("任务计划 [ADMT] -> {}", exe))
+    } else {
+        Err(format!("创建任务计划失败: {}", res.error.unwrap_or(res.output)))
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn disable_task_scheduler_autostart() -> Result<(), String> {
+    if !task_scheduler_task_exists().await {
+        return Ok(());
+    }
+    let program = system_exe_path("schtasks.exe");
+    let res = crate::utils::execute_command(
+        &program,
+        &["/Delete", "/TN", "ADMT", "/F"],
+        Some(20),
+    )
+    .await
+    .map_err(|e| format!("删除任务计划失败: {}", e))?;
+    if res.success {
+        Ok(())
+    } else {
+        Err(format!("删除任务计划失败: {}", res.error.unwrap_or(res.output)))
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn enable_startup_folder_autostart() -> Result<String, String> {
+    let link = startup_folder_link_path().ok_or_else(|| "无法定位启动文件夹".to_string())?;
+    if let Some(parent) = link.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("创建启动文件夹失败: {}", e))?;
+    }
+    let exe = std::env::current_exe()
+        .map_err(|e| format!("获取程序路径失败: {}", e))?
+        .to_string_lossy()
+        .to_string();
+    let esc = |s: &str| s.replace('\'', "''");
+    let script = format!(
+        "$ws = New-Object -ComObject WScript.Shell; $sc = $ws.CreateShortcut('{}'); $sc.TargetPath = '{}'; $sc.WorkingDirectory = Split-Path -Parent '{}'; $sc.Save()",
+        esc(&link.to_string_lossy()),
+        esc(&exe),
+        esc(&exe)
+    );
+    let program = system_exe_path("WindowsPowerShell\\v1.0\\powershell.exe");
+    let res = crate::utils::execute_command(
+        &program,
+        &[
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ],
+        Some(30),
+    )
+    .await
+    .map_err(|e| format!("创建启动快捷方式失败: {}", e))?;
+    if res.success && link.exists() {
+        Ok(link.to_string_lossy().to_string())
+    } else {
+        Err(format!("创建启动快捷方式失败: {}", res.error.unwrap_or(res.output)))
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn disable_startup_folder_autostart() -> Result<(), String> {
+    if let Some(link) = startup_folder_link_path() {
+        if link.exists() {
+            std::fs::remove_file(&link).map_err(|e| format!("删除启动快捷方式失败: {}", e))?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+async fn detect_windows_autostart() -> AutoStartState {
+    let supported_methods = windows_autostart_methods();
+
+    // 1) 任务计划（推荐方式，最高权限静默启动）
+    if task_scheduler_task_exists().await {
+        return AutoStartState {
+            enabled: true,
+            method: AUTOSTART_METHOD_TASK_SCHEDULER.to_string(),
+            supported_methods,
+            path: None,
+        };
+    }
+
+    // 2) 注册表 Run 项（含历史遗留键名）
+    if let Some((_, value)) = run_key_entries().first() {
+        return AutoStartState {
+            enabled: true,
+            method: AUTOSTART_METHOD_REGISTRY.to_string(),
+            supported_methods,
+            path: Some(value.clone()),
+        };
+    }
+
+    // 3) 启动文件夹快捷方式
+    if let Some(link) = startup_folder_link_path() {
+        if link.exists() {
+            return AutoStartState {
+                enabled: true,
+                method: AUTOSTART_METHOD_STARTUP_FOLDER.to_string(),
+                supported_methods,
+                path: Some(link.to_string_lossy().to_string()),
+            };
+        }
+    }
+
+    AutoStartState {
+        enabled: false,
+        method: AUTOSTART_METHOD_TASK_SCHEDULER.to_string(),
+        supported_methods,
+        path: None,
+    }
+}
+
+#[cfg(target_os = "windows")]
+async fn apply_windows_autostart(
+    enabled: bool,
+    method: Option<String>,
+) -> Result<AutoStartState, String> {
+    let requested = method.unwrap_or_else(|| AUTOSTART_METHOD_TASK_SCHEDULER.to_string());
+    if requested != AUTOSTART_METHOD_REGISTRY
+        && requested != AUTOSTART_METHOD_TASK_SCHEDULER
+        && requested != AUTOSTART_METHOD_STARTUP_FOLDER
+    {
+        return Err(format!("不支持的自启动方式: {}", requested));
+    }
+
+    log::info!("[autostart] 应用自启动设置: enabled={}, method={}", enabled, requested);
+
+    if !enabled {
+        let mut errors = Vec::new();
+        if let Err(e) = disable_registry_autostart() {
+            errors.push(e);
+        }
+        if let Err(e) = disable_task_scheduler_autostart().await {
+            errors.push(e);
+        }
+        if let Err(e) = disable_startup_folder_autostart() {
+            errors.push(e);
+        }
+        if !errors.is_empty() {
+            log::error!("[autostart] 关闭自启动存在失败项: {}", errors.join("; "));
+            return Err(errors.join("; "));
+        }
+        log::info!("[autostart] 已关闭所有自启动项");
+        let mut state = detect_windows_autostart().await;
+        state.enabled = false;
+        state.method = requested;
+        state.path = None;
+        return Ok(state);
+    }
+
+    let enabled_path = match requested.as_str() {
+        AUTOSTART_METHOD_REGISTRY => {
+            let p = enable_registry_autostart()?;
+            if let Err(e) = disable_task_scheduler_autostart().await {
+                log::warn!("[autostart] 清理任务计划失败: {}", e);
+            }
+            if let Err(e) = disable_startup_folder_autostart() {
+                log::warn!("[autostart] 清理启动文件夹失败: {}", e);
+            }
+            p
+        }
+        AUTOSTART_METHOD_TASK_SCHEDULER => {
+            let p = enable_task_scheduler_autostart().await?;
+            if let Err(e) = disable_registry_autostart() {
+                log::warn!("[autostart] 清理注册表启动项失败: {}", e);
+            }
+            if let Err(e) = disable_startup_folder_autostart() {
+                log::warn!("[autostart] 清理启动文件夹失败: {}", e);
+            }
+            p
+        }
+        AUTOSTART_METHOD_STARTUP_FOLDER => {
+            let p = enable_startup_folder_autostart().await?;
+            if let Err(e) = disable_registry_autostart() {
+                log::warn!("[autostart] 清理注册表启动项失败: {}", e);
+            }
+            if let Err(e) = disable_task_scheduler_autostart().await {
+                log::warn!("[autostart] 清理任务计划失败: {}", e);
+            }
+            p
+        }
+        _ => unreachable!(),
+    };
+
+    log::info!("[autostart] 已启用自启动: method={}, path={}", requested, enabled_path);
+    let mut state = detect_windows_autostart().await;
+    if !state.enabled {
+        state.enabled = true;
+        state.method = requested;
+        state.path = Some(enabled_path);
+    }
+    Ok(state)
 }
 
 // ============ Windows 自启动项迁移（productName 改名兼容） ============
@@ -609,78 +759,48 @@ pub fn migrate_legacy_autostart_entry() {
 #[cfg(not(target_os = "windows"))]
 pub fn migrate_legacy_autostart_entry() {}
 
-// ============ Linux 特定实现 ============
+// ============ macOS / Linux 特定实现（沿用 autostart 插件：LaunchAgent / .desktop） ============
 
-#[cfg(target_os = "linux")]
-fn get_linux_autostart_path(app_name: &str) -> Result<std::path::PathBuf, String> {
-    let home = std::env::var("HOME").map_err(|e| format!("Failed to get HOME env: {}", e))?;
-    let path = std::path::PathBuf::from(home)
-        .join(".config")
-        .join("autostart")
-        .join(format!("{}.desktop", app_name));
-    Ok(path)
+#[cfg(not(target_os = "windows"))]
+fn system_autostart_methods() -> Vec<String> {
+    vec![AUTOSTART_METHOD_SYSTEM.to_string()]
 }
 
-#[cfg(target_os = "linux")]
-async fn get_linux_auto_start_status(app_name: String) -> Result<AutoStartStatus, String> {
-    let path = get_linux_autostart_path(&app_name)?;
-    if path.exists() {
-        Ok(AutoStartStatus {
-            is_enabled: true,
-            method: "desktop_file".to_string(),
-            path: Some(path.to_string_lossy().to_string()),
-            error: None,
-        })
-    } else {
-        Ok(AutoStartStatus {
-            is_enabled: false,
-            method: "none".to_string(),
-            path: None,
-            error: None,
-        })
-    }
+#[cfg(not(target_os = "windows"))]
+async fn system_autostart_state(app: &tauri::AppHandle) -> Result<AutoStartState, String> {
+    use tauri_plugin_autostart::ManagerExt;
+
+    let enabled = app
+        .autolaunch()
+        .is_enabled()
+        .map_err(|e| format!("读取自启动状态失败: {}", e))?;
+    Ok(AutoStartState {
+        enabled,
+        method: AUTOSTART_METHOD_SYSTEM.to_string(),
+        supported_methods: system_autostart_methods(),
+        path: None,
+    })
 }
 
-#[cfg(target_os = "linux")]
-async fn enable_linux_auto_start(config: AutoStartConfig) -> Result<bool, String> {
-    let path = get_linux_autostart_path(&config.app_name)?;
+#[cfg(not(target_os = "windows"))]
+async fn apply_system_autostart(
+    app: &tauri::AppHandle,
+    enabled: bool,
+) -> Result<AutoStartState, String> {
+    use tauri_plugin_autostart::ManagerExt;
 
-    // Ensure dir exists
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Failed to create autostart dir: {}", e))?;
-    }
-
-    let app_path = if config.app_path.is_empty() {
-        get_current_app_path().await?
+    log::info!("[autostart] 应用自启动设置: enabled={}", enabled);
+    let manager = app.autolaunch();
+    let result = if enabled {
+        manager.enable()
     } else {
-        config.app_path
+        manager.disable()
     };
-
-    let content = format!(
-        "[Desktop Entry]\n\
-        Type=Application\n\
-        Name={}\n\
-        Exec=\"{}\"\n\
-        Terminal=false\n\
-        X-GNOME-Autostart-enabled=true\n",
-        config.app_name, app_path
-    );
-
-    std::fs::write(&path, content).map_err(|e| format!("Failed to write desktop file: {}", e))?;
-
-    println!(" Linux 自启已启用: {}", path.display());
-    Ok(true)
-}
-
-#[cfg(target_os = "linux")]
-async fn disable_linux_auto_start(app_name: String) -> Result<bool, String> {
-    let path = get_linux_autostart_path(&app_name)?;
-    if path.exists() {
-        std::fs::remove_file(&path).map_err(|e| format!("Failed to remove desktop file: {}", e))?;
-        println!(" Linux 自启已禁用");
-    }
-    Ok(true)
+    result.map_err(|e| {
+        log::error!("[autostart] 写入系统自启动失败: {}", e);
+        format!("设置自启动失败: {}", e)
+    })?;
+    system_autostart_state(app).await
 }
 
 // 辅助 trait

@@ -18,6 +18,7 @@ import MiscellaneousCard from "./MiscellaneousCard";
 import DeviceMonitorCard from "./DeviceMonitorCard";
 import NoDevicePrompt from "./NoDevicePrompt";
 import UnreadAnnouncementPrompt from "./UnreadAnnouncementPrompt";
+import { HOME_TAB_EVENT, type HomeTabId } from "../../utils/tourEvents";
 
 const useStyles = makeStyles({
   container: {
@@ -42,48 +43,9 @@ const useStyles = makeStyles({
   },
   tabArea: {
     alignSelf: "flex-start",
-    backgroundColor: "var(--colorNeutralBackground3)",
-    borderRadius: "var(--admt-radius-tab)",
-    padding: "4px",
     display: "inline-flex",
     alignItems: "center",
-    minHeight: "36px",
-    border: "1px solid var(--colorNeutralStroke2)",
-    boxShadow: "0 1px 4px rgba(0, 0, 0, 0.04)",
-    "& .fui-TabList": {
-      minHeight: "30px",
-      backgroundColor: "transparent",
-    },
-    "& .fui-Tab": {
-      fontSize: "13px",
-      padding: "6px 16px",
-      minHeight: "30px",
-      borderRadius: "calc(var(--admt-radius-tab) - 4px)",
-      transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
-      border: "none",
-      fontWeight: 500,
-      color: "var(--colorNeutralForeground2)",
-      margin: "0 2px",
-
-      "&:hover": {
-        backgroundColor: "var(--colorNeutralBackground1Hover)",
-        color: "var(--colorNeutralForeground1)",
-      },
-
-      "&[aria-selected='true']": {
-        backgroundColor: "var(--colorNeutralBackground1)",
-        color: "var(--colorBrandForeground1)",
-        boxShadow: "0 2px 8px -2px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04)",
-        fontWeight: 600,
-      },
-    },
-
-    "@media (max-width: 768px)": {
-      "& .fui-Tab": {
-        fontSize: "12px",
-        padding: "4px 10px",
-      },
-    },
+    maxWidth: "100%",
   },
   mainContent: {
     flex: 1,
@@ -118,17 +80,15 @@ const useStyles = makeStyles({
     display: "grid",
     gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))",
     gap: "16px",
-    alignItems: "stretch",
+    alignItems: "start",
   },
   rebootCard: {
     width: "100%",
-    height: "100%",
     display: "flex",
     flexDirection: "column",
   },
   miscCard: {
     width: "100%",
-    height: "100%",
     display: "flex",
     flexDirection: "column",
   },
@@ -188,6 +148,18 @@ const HomePage: React.FC = () => {
 
   // 标签页状态：info | monitor | actions | connect
   const [activeTab, setActiveTab] = useState<string>("connect");
+
+  // 新手引导切换主页页签（引导在切换步骤前派发，避免元素尚未渲染）
+  useEffect(() => {
+    const handleRequestedTab = (event: Event) => {
+      const tab = (event as CustomEvent<HomeTabId>).detail;
+      if (tab === "connect" || tab === "info" || tab === "monitor" || tab === "actions") {
+        setActiveTab(tab);
+      }
+    };
+    window.addEventListener(HOME_TAB_EVENT, handleRequestedTab);
+    return () => window.removeEventListener(HOME_TAB_EVENT, handleRequestedTab);
+  }, []);
 
   // 演示模式提示联动状态栏：仅在开关开启且未连接真实设备时提示
   useEffect(() => {
@@ -286,7 +258,7 @@ const HomePage: React.FC = () => {
 
     return (
       <div className={styles.tabPanel}>
-        <div className="card-enter" style={{ height: "100%" }} id="tour-home-monitor">
+        <div className="card-enter" id="tour-home-monitor">
           <DeviceMonitorCard device={displayDevice} />
         </div>
       </div>
@@ -333,9 +305,9 @@ const HomePage: React.FC = () => {
       <div className={styles.tabContainer}>
         <div className={styles.tabArea}>
           <TabList
+            id="tour-home-tabs"
             selectedValue={activeTab}
             onTabSelect={onTabSelect}
-            appearance="subtle"
           >
             <Tab value="connect" icon={<Link24Regular />}>
               {t("home.tab_connect")}

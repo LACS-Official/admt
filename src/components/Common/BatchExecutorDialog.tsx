@@ -175,6 +175,10 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
   const outputRef = useRef<HTMLDivElement>(null);
   const logFileName = useRef<string>('');
   const unlistenRef = useRef<(() => void) | null>(null);
+  // 跟踪对话框打开状态与本次执行令牌：关闭/重开后，在途异步流程不得继续启动脚本
+  const openRef = useRef(open);
+  openRef.current = open;
+  const runIdRef = useRef(0);
 
   // ANSI 颜色代码映射表
   const ansiColorMap: { [key: string]: string } = {
@@ -384,6 +388,10 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
       updateConfig({ autoDetectDevices: false });
     }
 
+    // 本次执行令牌：对话框关闭或重开后 isActive() 变为 false，阻止继续启动脚本
+    const runId = ++runIdRef.current;
+    const isActive = () => openRef.current && runIdRef.current === runId;
+
     const executeBatchFile = async () => {
       try {
         // 生成日志文件名（以时间戳命名）
@@ -403,14 +411,19 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
         const initialOutput = `${commandString}\n${t('flash.directory')}: ${workingDirectory}\n${'='.repeat(80)}\n\n`;
         setOutput(initialOutput);
 
+        // 对话框在异步准备阶段被关闭则不再继续执行脚本
+        if (!isActive()) return;
+
         await logService.info(`启动批处理脚本: ${batchFileName}`, '脚本执行服务', { workingDirectory });
-        
+        if (!isActive()) return;
+
         // 写入初始日志
         try {
           await writeTextFile(logFileName.current, initialOutput, { baseDir: BaseDirectory.AppData });
         } catch (e) {
           logService.error('Failed to write initial log:', 'BatchExecutorDialog', e);
         }
+        if (!isActive()) return;
 
         // 如果是刷机相关的批处理文件，添加提示信息
         if (batchFileName.toLowerCase().includes('flash')) {
@@ -431,10 +444,16 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
             const payload = event.payload as StreamOutput;
             appendOutput(payload.data, payload.type);
           });
+          // 监听注册完成时若对话框已关闭，立即注销，不启动脚本
+          if (!isActive()) {
+            unlisten();
+            return;
+          }
           unlistenRef.current = unlisten;
         } catch (e) {
           logService.warn('Failed to setup real-time output listener:', 'BatchExecutorDialog', e);
         }
+        if (!isActive()) return;
         
         // 调用后端命令执行批处理文件（支持实时流输出）
         const result = await invoke<CommandResult>('execute_batch_file_stream', {
@@ -489,6 +508,11 @@ const BatchExecutorDialog: React.FC<BatchExecutorDialogProps> = ({
     };
 
     executeBatchFile();
+
+    return () => {
+      // 关闭/重开时使本次执行令牌失效，阻止尚未完成的异步流程继续启动脚本
+      runIdRef.current += 1;
+    };
   }, [open, batchFileName, workingDirectory, setStatusBarMessage, appendOutput]);
 
   // 自动滚动到底部

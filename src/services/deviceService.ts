@@ -648,6 +648,8 @@ export class DeviceService {
     try {
       const currentSerials = new Set(currentDevices.map(d => d.serial));
       const previousSerials = new Set(this.connectedDevices.keys());
+      // 同步断开设备的“已上报”记录，避免集合只增不减、重连后不再上报
+      deviceConnectionTrackingService.syncActiveSerials(Array.from(currentSerials));
 
       // 检测新连接的设备
       for (const device of currentDevices) {

@@ -5,9 +5,25 @@ use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 // 定义Result类型，使用自定义的AdmtError类型
 type Result<T> = std::result::Result<T, AdmtError>;
+
+/// 当前日志保留天数（0 = 永久保留）。由前端启动时/修改设置时通过
+/// `cleanup_logs_by_retention` 同步进来，后台定时清理任务据此周期清理，
+/// 使应用常驻运行时也能自动删除过期日志，而不只是在启动时清理一次。
+static LOG_RETENTION_DAYS: AtomicU32 = AtomicU32::new(7);
+
+/// 更新全局日志保留天数（0 表示永久保留）。
+pub fn set_log_retention_days(days: u32) {
+    LOG_RETENTION_DAYS.store(days, Ordering::SeqCst);
+}
+
+/// 读取当前全局日志保留天数。
+pub fn get_log_retention_days() -> u32 {
+    LOG_RETENTION_DAYS.load(Ordering::SeqCst)
+}
 
 /// 结构化日志条目
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -383,6 +399,9 @@ pub fn cleanup_expired_logs(
 pub fn cleanup_logs_by_retention(app: tauri::AppHandle, days: u32) -> Result<i64> {
     use tauri::Manager;
 
+    // 同步全局保留天数：后台定时清理任务依赖此值在应用常驻期间自动清理
+    set_log_retention_days(days);
+
     let mut removed: u32 = 0;
 
     if let Ok(dir) = app.path().app_log_dir() {
@@ -395,6 +414,41 @@ pub fn cleanup_logs_by_retention(app: tauri::AppHandle, days: u32) -> Result<i64
 
     log::info!("[log-retention] 按保留天数清理完成 days={} removed={}", days, removed);
     Ok(removed as i64)
+}
+
+/// 后台日志保留清理任务。
+///
+/// 应用常驻期间每 10 分钟按当前配置的保留天数自动清理一次历史日志；
+/// 保留天数来自全局 `LOG_RETENTION_DAYS`（由前端启动/改设置时同步），
+/// `days == 0` 表示永久保留，此时跳过清理。
+/// 首次立即执行一次，随后按固定间隔运行。
+pub async fn log_retention_cleanup_task(app: tauri::AppHandle) {
+    use tauri::Manager;
+
+    let mut interval = tokio::time::interval(std::time::Duration::from_secs(10 * 60));
+    interval.tick().await; // 首次 tick 立即返回
+
+    loop {
+        interval.tick().await;
+        let days = get_log_retention_days();
+        if days == 0 {
+            continue; // 永久保留
+        }
+        let mut removed: u32 = 0;
+        if let Ok(dir) = app.path().app_log_dir() {
+            removed += cleanup_dir_by_age(&dir, days);
+        }
+        if let Ok(dir) = initialize_log_directory() {
+            removed += cleanup_dir_by_age(&dir, days);
+        }
+        if removed > 0 {
+            log::info!(
+                "[log-retention] 定时清理完成 days={} removed={}",
+                days,
+                removed
+            );
+        }
+    }
 }
 
 /// 删除目录下早于 `now - days` 天的日志文件（按文件修改时间判断），返回删除数量。

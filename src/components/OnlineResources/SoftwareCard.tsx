@@ -16,7 +16,13 @@ import {
   ChevronRight20Regular,
   CheckmarkCircle20Regular,
   ArrowDownload20Regular,
+  Code20Regular,
+  Wrench20Regular,
+  Settings20Regular,
+  ShieldCheckmark20Regular,
+  LockClosed20Regular,
 } from '@fluentui/react-icons';
+import { useTranslation } from 'react-i18next';
 import { OnlineSoftware, DownloadTask } from '../../types/app';
 import { onlineResourcesService } from '../../services/onlineResourcesService';
 
@@ -132,10 +138,19 @@ const useStyles = makeStyles({
   actionHint: {
     display: 'inline-flex',
     alignItems: 'center',
-    gap: '2px',
+    justifyContent: 'center',
+    width: '24px',
+    height: '24px',
     flexShrink: 0,
-    fontSize: '12px',
+    borderRadius: 'var(--admt-radius-pill)',
+    backgroundColor: 'var(--colorNeutralBackground3)',
     color: 'var(--colorNeutralForeground3)',
+    transition: 'background-color 0.16s ease, color 0.16s ease',
+  },
+  updatedText: {
+    fontSize: '11px',
+    color: 'var(--colorNeutralForeground3)',
+    whiteSpace: 'nowrap',
   },
   progressBar: {
     position: 'absolute',
@@ -160,6 +175,7 @@ const formatSize = (bytes?: number) => {
 
 export const SoftwareCard: React.FC<SoftwareCardProps> = ({ software, onClick, className }) => {
   const styles = useStyles();
+  const { t } = useTranslation();
   const [isDownloaded, setIsDownloaded] = useState(false);
   const [activeTask, setActiveTask] = useState<DownloadTask | null>(null);
   const [iconBroken, setIconBroken] = useState(false);
@@ -202,6 +218,16 @@ export const SoftwareCard: React.FC<SoftwareCardProps> = ({ software, onClick, c
     return () => clearInterval(timer);
   }, [software.id]);
 
+  const categoryKey = `${software.category || ''} ${(software.tags || []).join(' ')}`.toLowerCase();
+  const renderFallbackIcon = () => {
+    if (/脚本|script/.test(categoryKey)) return <Code20Regular />;
+    if (/驱动|driver/.test(categoryKey)) return <Wrench20Regular />;
+    if (/设置|setting|config/.test(categoryKey)) return <Settings20Regular />;
+    if (/root|magisk|xposed/.test(categoryKey)) return <ShieldCheckmark20Regular />;
+    if (/解锁|unlock|xiaomi/.test(categoryKey)) return <LockClosed20Regular />;
+    return <Apps20Regular />;
+  };
+
   const isBusy = !!activeTask;
   const statusLabel = isBusy
     ? activeTask?.status === 'extracting'
@@ -235,7 +261,7 @@ export const SoftwareCard: React.FC<SoftwareCardProps> = ({ software, onClick, c
               onError={() => setIconBroken(true)}
             />
           ) : (
-            <Apps20Regular />
+            renderFallbackIcon()
           )}
         </div>
         <div className={styles.titleBlock}>
@@ -275,13 +301,13 @@ export const SoftwareCard: React.FC<SoftwareCardProps> = ({ software, onClick, c
             </Badge>
           )}
           {software.updatedAt && (
-            <Caption1 style={{ color: 'var(--colorNeutralForeground4)' }}>
-              {new Date(software.updatedAt).toLocaleDateString('zh-CN')}
+            <Caption1 className={styles.updatedText}>
+              {t('online_resources.updated_prefix', '更新于')} {new Date(software.updatedAt).toLocaleDateString('zh-CN')}
             </Caption1>
           )}
         </div>
-        <span className={styles.actionHint}>
-          查看详情 <ChevronRight20Regular />
+        <span className={styles.actionHint} title="查看详情" aria-hidden="true">
+          <ChevronRight20Regular />
         </span>
       </div>
 

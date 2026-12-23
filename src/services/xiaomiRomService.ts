@@ -1086,3 +1086,75 @@ export function getRomMirrors(originalUrl: string): RomMirrorItem[] {
   ];
 }
 
+export interface RomMirrorLatencyResult {
+  ok: boolean;
+  latencyMs: number | null;
+  error?: string;
+}
+
+function nowMs(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
+/**
+ * 测试单个 ROM 服务商/镜像线路的连通性与响应延迟。
+ * 使用 Range 只请求首字节，拿到响应头即中止，避免测速时真的把整包固件拉下来。
+ */
+export async function testRomMirrorLatency(
+  url: string,
+  timeoutMs = 8000
+): Promise<RomMirrorLatencyResult> {
+  if (!/^https?:\/\//i.test(url)) {
+    return { ok: false, latencyMs: null, error: "无效的下载地址" };
+  }
+
+  const controller = new AbortController();
+  const startedAt = nowMs();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error(`连接超时 (${Math.round(timeoutMs / 100) / 10}s)`));
+    }, timeoutMs);
+  });
+
+  try {
+    const response = await Promise.race([
+      tauriFetch(url, {
+        method: "GET",
+        headers: {
+          Range: "bytes=0-0",
+          "Cache-Control": "no-cache",
+        },
+        signal: controller.signal,
+      }),
+      timeoutPromise,
+    ]);
+    const latencyMs = Math.max(1, Math.round(nowMs() - startedAt));
+
+    // 只需响应头耗时：立刻中止剩余包体传输
+    controller.abort();
+    try {
+      void response.body?.cancel().catch(() => undefined);
+    } catch {
+      // 响应体已不可取消时忽略
+    }
+
+    if (response.status >= 400) {
+      return { ok: false, latencyMs: null, error: `HTTP ${response.status}` };
+    }
+    return { ok: true, latencyMs };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      ok: false,
+      latencyMs: null,
+      error: message.includes("超时") ? message : `连接失败: ${message}`,
+    };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+

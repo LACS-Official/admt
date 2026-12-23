@@ -29,7 +29,7 @@ const KEY_MIRROR = "hout-screen-mirror-storage";
 const ROLLBACK_KEY = "admt-settings-rollback";
 
 /** 导出时剔除的敏感字段（只记录路径，不记录值） */
-const REDACTED_APP_PATHS = ["ai.apiKey", "mcpServer.authToken"] as const;
+const REDACTED_APP_PATHS = ["ai.apiKey", "ai.yuanbaoSearch.apiKey", "mcpServer.authToken"] as const;
 
 export interface SettingsSnapshotSettings {
   app?: Partial<AppConfig>;
@@ -253,7 +253,24 @@ export function applyBundle(bundle: SettingsBundle, opts?: { reload?: boolean })
 
   if (settings.app) {
     const cur = readWrapper(KEY_APP);
-    const nextConfig = { ...(cur?.state?.config ?? {}), ...clone(settings.app) };
+    const currentConfig = (cur?.state?.config ?? {}) as Record<string, any>;
+    const incoming = clone(settings.app) as Record<string, any>;
+    const currentAi = currentConfig.ai ?? {};
+    const incomingAi = incoming.ai ?? {};
+    const nextConfig: Record<string, any> = { ...currentConfig, ...incoming };
+    if (currentConfig.ai !== undefined || incoming.ai !== undefined) {
+      const nextAi: Record<string, any> = { ...currentAi, ...incomingAi };
+      // 快照中的敏感字段已被脱敏剔除，导入时保留本机原有凭据，避免覆盖成空值
+      if (currentAi.apiKey && !incomingAi.apiKey) nextAi.apiKey = currentAi.apiKey;
+      const currentYb = currentAi.yuanbaoSearch;
+      const incomingYb = incomingAi.yuanbaoSearch;
+      if (currentYb || incomingYb) {
+        const nextYb = { ...(currentYb ?? {}), ...(incomingYb ?? {}) };
+        if (currentYb?.apiKey && !incomingYb?.apiKey) nextYb.apiKey = currentYb.apiKey;
+        nextAi.yuanbaoSearch = nextYb;
+      }
+      nextConfig.ai = nextAi;
+    }
     writeWrapper(KEY_APP, {
       state: { ...(cur?.state ?? {}), config: nextConfig },
       version: cur?.version,
@@ -412,8 +429,16 @@ export async function restoreFromRemote(name: string): Promise<{ applied: boolea
 // 自动备份调度
 // ---------------------------------------------------------------------------
 
-let schedulerStarted = false;
+/** 调度器内部状态：定时器一旦挂上便常驻，配置就绪与否交给每次触发时动态判断 */
+let schedulerTimer: number | null = null;
 let running = false;
+/** 用于处理"启动备份"与"定时器触发"并发时的排队：真正执行串行化由 running 保证 */
+const POLL_INTERVAL_MS = 30 * 60 * 1000;
+
+/** 配置是否具备自动备份条件 */
+function isBackupReady(cfg: WebDavConfigView): boolean {
+  return Boolean(cfg.enabled && cfg.hasPassword && cfg.baseUrl.trim());
+}
 
 async function runAutoBackup(reason: "startup" | "interval"): Promise<void> {
   if (running) return;
@@ -439,34 +464,63 @@ async function runAutoBackup(reason: "startup" | "interval"): Promise<void> {
   }
 }
 
-/** 启动后调用一次：按配置判断是否需要备份，并挂上定时器 */
+/** 按当前配置判断定时备份是否到期（intervalHours<=0 表示手动模式，永不自动触发） */
+function isDue(cfg: WebDavConfigView): boolean {
+  const intervalMs = Math.max(0, cfg.intervalHours) * 3600_000;
+  if (intervalMs === 0) return false;
+  const last = cfg.lastBackupAt ? cfg.lastBackupAt * 1000 : 0;
+  if (last === 0) return true;
+  return Date.now() - last >= intervalMs;
+}
+
+/**
+ * 挂上常驻轮询定时器（幂等）。
+ * 关键修复：定时器不再依赖"启动那一刻配置就绪"——即使首次启动时未配置 WebDAV，
+ * 定时器也会每 30 分钟读取一次最新配置；用户之后在设置里启用即可自动生效。
+ */
+function ensureSchedulerTimer(): void {
+  if (schedulerTimer !== null) return;
+  schedulerTimer = window.setInterval(() => {
+    void (async () => {
+      try {
+        const cfg = await getWebDavConfig();
+        if (!isBackupReady(cfg)) return;
+        if (isDue(cfg)) await runAutoBackup("interval");
+      } catch (error) {
+        logService.warn(`自动备份轮询异常：${String(error)}`, "settingsBackup");
+      }
+    })();
+  }, POLL_INTERVAL_MS);
+}
+
+/**
+ * 启动后调用一次：挂上常驻定时器，并按当时的配置决定是否立即做一次启动备份。
+ * 幂等——重复调用不会重复挂定时器。
+ */
 export async function startAutoBackupScheduler(): Promise<void> {
-  if (schedulerStarted) return;
-  schedulerStarted = true;
+  ensureSchedulerTimer();
 
   const cfg = await getWebDavConfig();
-  if (!cfg.enabled || !cfg.hasPassword || !cfg.baseUrl) {
-    return;
-  }
+  if (!isBackupReady(cfg)) return;
 
-  const intervalMs = Math.max(0, cfg.intervalHours) * 3600_000;
   const last = cfg.lastBackupAt ? cfg.lastBackupAt * 1000 : 0;
-  const due = intervalMs === 0 ? false : Date.now() - last >= intervalMs;
-
-  if (cfg.backupOnStart && (due || last === 0)) {
+  if (cfg.backupOnStart && (isDue(cfg) || last === 0)) {
     await runAutoBackup("startup");
   }
+}
 
-  if (intervalMs > 0) {
-    window.setInterval(() => {
-      void (async () => {
-        const latest = await getWebDavConfig();
-        if (!latest.enabled || !latest.hasPassword) return;
-        const lastAt = latest.lastBackupAt ? latest.lastBackupAt * 1000 : 0;
-        if (Date.now() - lastAt >= Math.max(1, latest.intervalHours) * 3600_000) {
-          await runAutoBackup("interval");
-        }
-      })();
-    }, 30 * 60 * 1000);
+/**
+ * 配置保存后调用：立即用新配置评估一次"启动备份"，并兜底挂上定时器。
+ * 修复原 bug：原先配置在启动后变更时，调度器因一次性启动标志早退而永不生效。
+ */
+export async function reconfigureAutoBackupScheduler(): Promise<void> {
+  ensureSchedulerTimer();
+
+  const cfg = await getWebDavConfig();
+  if (!isBackupReady(cfg)) return;
+
+  const last = cfg.lastBackupAt ? cfg.lastBackupAt * 1000 : 0;
+  if (cfg.backupOnStart && (isDue(cfg) || last === 0)) {
+    await runAutoBackup("startup");
   }
 }

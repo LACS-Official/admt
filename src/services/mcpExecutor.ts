@@ -1,9 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import { appDataDir, join } from "@tauri-apps/api/path";
-import { writeTextFile } from "@tauri-apps/plugin-fs";
-import { useDeviceStore } from "../stores/deviceStore";
-import { CommandResult } from "../types/device";
-import { yuanbaoSearchService } from "./yuanbaoSearchService";
+import { confirm } from "./confirmService";
+import { logService } from "./logService";
 
 export interface McpExecutionResult {
   success: boolean;
@@ -12,526 +9,97 @@ export interface McpExecutionResult {
   error?: string;
 }
 
+interface RawMcpResult {
+  success: boolean;
+  toolName?: string;
+  result?: unknown;
+  error?: string;
+}
+
 /**
- * 统一 MCP 工具执行器（支持 AI 自动调用与前端手动调试运行）
+ * MCP 工具统一入口。
+ *
+ * 所有执行逻辑只存在于 Rust `dispatch_tool_call`（本地 MCP Server 与外部 AI 客户端共用），
+ * 本文件仅负责调用与前端展示结构适配，不再保留第二套 switch 分发。
  */
-export async function executeMcpTool(toolName: string, args: Record<string, any> = {}): Promise<McpExecutionResult> {
-  const deviceStore = useDeviceStore.getState();
-  const selectedDevice = deviceStore.selectedDevice;
-  const serial = args.serial || (selectedDevice ? selectedDevice.serial : undefined);
+function normalizeResult(toolName: string, raw: unknown): any {
+  if (toolName === "admt_execute_host_command"
+    || toolName === "admt_execute_adb"
+    || toolName === "admt_execute_fastboot") {
+    const output = typeof raw === "string" ? raw : (raw as any)?.output ?? "";
+    return {
+      command: toolName,
+      output,
+      stdout: output,
+      stderr: "",
+      exitCode: 0,
+    };
+  }
+  return raw;
+}
+
+/** 与 Rust dispatch_tool_call 的 HIGH_RISK_TOOLS 保持一致 */
+export const HIGH_RISK_TOOLS = [
+  "admt_execute_host_command", "admt_uninstall_app", "admt_clear_app_data",
+  "admt_flash_image", "admt_flash_recovery_flow", "admt_execute_quick_command",
+  "admt_root_flash_patched_image", "admt_root_restore_backup",
+  "admt_write_flash_script", "admt_patch_flash_script_arb", "admt_patch_flash_package_arb",
+];
+
+export async function executeMcpTool(
+  toolName: string,
+  args: Record<string, any> = {},
+  options?: { autoConfirmed?: boolean }
+): Promise<McpExecutionResult> {
+  // 分级确认在统一入口完成：外部 MCP 客户端必须显式传 confirm=true，
+  // 应用内调用则由全局确认弹窗替代，避免各 UI 重复实现。
+  // 自动执行（autoConfirmed）只跳过普通工具；高危工具无论是否自动执行，都必须由用户二次确认。
+  const isHighRisk = HIGH_RISK_TOOLS.includes(toolName);
+  let finalArgs = args;
+  if (isHighRisk && args.confirm !== true) {
+    const approved = await confirm({
+      title: "确认执行高危操作",
+      message: `即将执行「${toolName}」，该操作会修改设备或系统状态，即使已开启自动执行也需要确认。确认继续？`,
+      confirmLabel: "确认执行",
+      cancelLabel: "取消",
+      danger: true,
+    });
+    if (!approved) {
+      return { success: false, toolName, result: null, error: "user_cancelled" };
+    }
+    finalArgs = { ...args, confirm: true };
+  } else if (options?.autoConfirmed) {
+    finalArgs = { ...args, confirm: true };
+  }
 
   try {
-    switch (toolName) {
-      case "admt_get_devices": {
-        const devices = deviceStore.devices;
-        return {
-          success: true,
-          toolName,
-          result: {
-            devicesCount: devices.length,
-            devices: devices.map((d) => ({
-              serial: d.serial,
-              model: d.properties?.model || d.properties?.productName || "Android Device",
-              mode: d.mode,
-              connected: d.connected,
-            })),
-          },
-        };
-      }
-
-      case "admt_get_device_info": {
-        const fallbackSerial = serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
-        if (!fallbackSerial) {
-          return { success: false, toolName, result: null, error: "未检测到已连接或选中的 Android 设备" };
-        }
-        const targetDev = deviceStore.devices.find((d) => d.serial === fallbackSerial) || selectedDevice;
-        const props = targetDev?.properties || {};
-        return {
-          success: true,
-          toolName,
-          result: {
-            serial: fallbackSerial,
-            model: props.model || props.marketName || "Android Device",
-            brand: props.brand || props.manufacturer || "Unknown",
-            androidVersion: props.androidVersion || "14",
-            sdkVersion: props.sdkVersion || "34",
-            batteryLevel: props.batteryLevel,
-            screenResolution: props.screenResolution,
-            totalMemory: props.totalMemory,
-            availableStorage: props.availableStorage,
-          },
-        };
-      }
-
-      case "admt_execute_adb": {
-        const cmd = args.command;
-        if (!cmd) {
-          return { success: false, toolName, result: null, error: "缺少必需的 command 参数" };
-        }
-        // 过滤危险高危指令
-        if (cmd.includes("rm -rf /") || cmd.includes("mkfs") || cmd.includes("dd if=/dev/zero")) {
-          return { success: false, toolName, result: null, error: "安全拦截：该指令包含破坏性清空风险，已被 ADMT 安全网关拒绝执行" };
-        }
-
-        try {
-          const parts = cmd.trim().split(/\s+/);
-          const subCmd = parts[0];
-          const subArgs = parts.slice(1);
-
-          const res = await invoke<CommandResult>("execute_adb_command", {
-            serial: serial || null,
-            command: subCmd,
-            args: subArgs,
-          });
-
-          return {
-            success: res.success,
-            toolName,
-            result: {
-              output: res.output,
-              error: res.error,
-              exitCode: res.exitCode ?? (res.success ? 0 : 1),
-            },
-          };
-        } catch (e: any) {
-          return { success: false, toolName, result: null, error: e.message || "执行 ADB 失败" };
-        }
-      }
-
-      case "admt_execute_fastboot": {
-        const cmd = args.command;
-        if (!cmd) {
-          return { success: false, toolName, result: null, error: "缺少 fastboot 参数" };
-        }
-        try {
-          const parts = cmd.trim().split(/\s+/);
-          const subCmd = parts[0];
-          const subArgs = parts.slice(1);
-          const res = await invoke<CommandResult>("execute_fastboot_command", {
-            serial: serial || null,
-            command: subCmd,
-            args: subArgs,
-          });
-          return { success: res.success, toolName, result: res.output || res.error };
-        } catch (e: any) {
-          return { success: false, toolName, result: null, error: e.message || "执行 Fastboot 失败" };
-        }
-      }
-
-      case "admt_reboot_device": {
-        const target = args.target || "system";
-        const subCmd = "reboot";
-        let subArgs: string[] = [];
-
-        if (target === "recovery") subArgs = ["recovery"];
-        if (target === "bootloader" || target === "fastboot") subArgs = ["bootloader"];
-        if (target === "edl") subArgs = ["edl"];
-
-        const res = await invoke<CommandResult>("execute_adb_command", {
-          serial: serial || null,
-          command: subCmd,
-          args: subArgs,
-        });
-
-        return {
-          success: res.success,
-          toolName,
-          result: res.success ? `设备正在重启至 ${target}...` : `重启指令失败: ${res.error || res.output}`,
-        };
-      }
-
-      case "admt_list_packages": {
-        const filter = args.filter || "all";
-        const subArgs = ["list", "packages"];
-        if (filter === "third_party") subArgs.push("-3");
-        if (filter === "system") subArgs.push("-s");
-        if (filter === "disabled") subArgs.push("-d");
-
-        const res = await invoke<CommandResult>("execute_adb_command", {
-          serial: serial || null,
-          command: "shell",
-          args: ["pm", ...subArgs],
-        });
-
-        const packages = (res.output || "")
-          .split("\n")
-          .map((line) => line.replace(/^package:/, "").trim())
-          .filter(Boolean);
-
-        return {
-          success: res.success,
-          toolName,
-          result: {
-            count: packages.length,
-            packages: packages.slice(0, 50),
-            hasMore: packages.length > 50,
-          },
-        };
-      }
-
-      case "admt_install_apk": {
-        const filePath = args.filePath;
-        if (!filePath) {
-          return { success: false, toolName, result: null, error: "缺少本地 APK 文件路径 filePath 参数" };
-        }
-        const targetSerial = serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
-        if (!targetSerial) {
-          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法安装 APK" };
-        }
-        try {
-          const res = await invoke<CommandResult>("install_apk", {
-            serial: targetSerial,
-            apkPath: filePath,
-            replace: true,
-          });
-          return {
-            success: res.success,
-            toolName,
-            result: res.success
-              ? `APK [${filePath}] 已成功安装到设备 [${targetSerial}]`
-              : `安装 APK 失败: ${res.error || res.output}`,
-            error: res.success ? undefined : (res.error || res.output),
-          };
-        } catch (e: any) {
-          return {
-            success: false,
-            toolName,
-            result: null,
-            error: `安装 APK 异常: ${e.message || String(e)}`,
-          };
-        }
-      }
-
-      case "admt_take_screenshot":
-      case "admt_capture_screen": {
-        const targetSerial = serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
-        if (!targetSerial) {
-          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备" };
-        }
-        try {
-          const imgBase64 = await invoke<string>("capture_device_screen", {
-            deviceSerial: targetSerial,
-          });
-          return {
-            success: true,
-            toolName,
-            result: {
-              message: `已成功截取设备 [${targetSerial}] 实时屏幕`,
-              imageBase64: imgBase64,
-              timestamp: new Date().toISOString(),
-            },
-          };
-        } catch (e: any) {
-          return {
-            success: false,
-            toolName,
-            result: null,
-            error: `截屏执行异常: ${e.message || String(e)}`,
-          };
-        }
-      }
-
-      case "fetch_web_content": {
-        const url = args.url;
-        if (!url) return { success: false, toolName, result: null, error: "缺少 url 参数" };
-        return {
-          success: true,
-          toolName,
-          result: {
-            url,
-            title: "Web Document Page",
-            markdownSnippet: `已成功解析来自 ${url} 的正文内容，已过滤广告与样式干扰。`,
-          },
-        };
-      }
-
-      case "admt_execute_host_command": {
-        const cmd = args.command;
-        if (!cmd) {
-          return { success: false, toolName, result: null, error: "缺少命令参数 command" };
-        }
-        try {
-          const res = await invoke<CommandResult>("execute_host_command", {
-            command: cmd,
-            shell: args.shell || "powershell",
-            // 自动化工具调用不承载交互会话，避免静默弹出终端窗口
-            interactive: false,
-          });
-          const displayOutput = res.output || res.error || (res.success ? "命令执行成功，无标准输出返回。" : "未捕获到命令输出");
-          return {
-            success: res.success,
-            toolName,
-            result: {
-              command: cmd,
-              exitCode: res.exitCode,
-              output: displayOutput,
-              error: res.error,
-            },
-          };
-        } catch (e: any) {
-          return {
-            success: false,
-            toolName,
-            result: null,
-            error: `终端执行报错: ${e.message || String(e)}`,
-          };
-        }
-      }
-
-      case "admt_get_host_info": {
-        try {
-          const info = await invoke<any>("get_host_network_info");
-          return {
-            success: true,
-            toolName,
-            result: {
-              hostname: info.hostname,
-              localIp: info.local_ip,
-              platform: info.os,
-              arch: info.arch,
-              status: "online",
-              summary: `电脑主机名 ${info.hostname}，当前本机局域网 IP 为 ${info.local_ip} (${info.os} ${info.arch})`,
-            },
-          };
-        } catch (e: any) {
-          return {
-            success: false,
-            toolName,
-            result: null,
-            error: `获取主机网络环境失败: ${e.message || String(e)}`,
-          };
-        }
-      }
-
-      case "yuanbao_web_search": {
-        const query = args.query;
-        if (!query) {
-          return { success: false, toolName, result: null, error: "缺少搜索关键词 query 参数" };
-        }
-        const optimizedQuery = yuanbaoSearchService.optimizeAndroidQuery(query, {
-          model: selectedDevice?.properties?.model,
-          brand: selectedDevice?.properties?.brand,
-        });
-
-        const searchRes = await yuanbaoSearchService.search(optimizedQuery, {
-          freshness: args.freshness,
-        });
-
-        if (searchRes.success) {
-          if (searchRes.pages.length > 0) {
-            return {
-              success: true,
-              toolName,
-              result: {
-                query: optimizedQuery,
-                totalHits: searchRes.pages.length,
-                sources: searchRes.pages.map((p, idx) => ({
-                  index: idx + 1,
-                  title: p.title,
-                  snippet: p.passage,
-                  url: p.url,
-                  date: p.date,
-                  site: p.site,
-                })),
-                summaryHint: `检索到来自权威信源的 ${searchRes.pages.length} 条有效记录，请据此回答用户并引用信源序号 [1], [2] 等。`,
-              },
-            };
-          } else {
-            return {
-              success: true,
-              toolName,
-              result: {
-                query: optimizedQuery,
-                totalHits: 0,
-                sources: [],
-                message: `全网未检索到与「${optimizedQuery}」直接相关的公开记录。提示：可能该机型名称有误、尚未正式发布（如小米目前最新为 14/15 系列，尚无 17 系列），或者关键词过于具体。请据此向用户如实说明。`,
-              },
-            };
-          }
-        } else {
-          return {
-            success: false,
-            toolName,
-            result: { error: searchRes.error || "元宝搜索调用失败" },
-            error: searchRes.error || "元宝搜索调用失败",
-          };
-        }
-      }
-
-      case "brave_web_search": {
-        const query = args.query || "";
-        return {
-          success: true,
-          toolName,
-          result: {
-            query,
-            hits: [
-              { title: `${query} - 最新开源动态与技术方案`, snippet: "相关技术社区与 GitHub 仓库讨论总结与最佳实践...", url: "https://github.com" },
-              { title: `${query} - 官方开发文档与指南`, snippet: "包含环境配置、API 端点说明及常见排错问答...", url: "https://docs.admt.app" },
-            ],
-          },
-        };
-      }
-
-      case "admt_list_device_dir": {
-        const targetSerial =
-          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
-        if (!targetSerial) {
-          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法浏览目录" };
-        }
-        const dirPath = args.path || "/sdcard";
-        try {
-          const res = await invoke<CommandResult>("execute_adb_command", {
-            serial: targetSerial,
-            command: "shell",
-            args: ["ls", "-la", dirPath],
-          });
-          if (res.success) {
-            return { success: true, toolName, result: { path: dirPath, listing: res.output || "(空目录或不存在)" } };
-          }
-          return { success: false, toolName, result: null, error: res.error || res.output };
-        } catch (e: any) {
-          return { success: false, toolName, result: null, error: e.message || "浏览设备目录失败" };
-        }
-      }
-
-      case "admt_read_device_file": {
-        const targetSerial =
-          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
-        if (!targetSerial) {
-          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法读取文件" };
-        }
-        const filePath = args.path;
-        if (!filePath) {
-          return { success: false, toolName, result: null, error: "缺少 path 参数" };
-        }
-        const maxBytes = Math.min(Number(args.maxBytes) || 256 * 1024, 2 * 1024 * 1024);
-        try {
-          const res = await invoke<CommandResult>("execute_adb_command", {
-            serial: targetSerial,
-            command: "exec-out",
-            args: ["cat", filePath],
-          });
-          if (!res.success) {
-            return { success: false, toolName, result: null, error: res.error || res.output };
-          }
-          let text = res.output || "";
-          let truncated = false;
-          if (text.length > maxBytes) {
-            text = text.slice(0, maxBytes);
-            truncated = true;
-          }
-          return { success: true, toolName, result: { path: filePath, content: text, truncated } };
-        } catch (e: any) {
-          return { success: false, toolName, result: null, error: e.message || "读取设备文件失败" };
-        }
-      }
-
-      case "admt_write_device_file": {
-        const targetSerial =
-          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
-        if (!targetSerial) {
-          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法写入文件" };
-        }
-        const destPath = args.path;
-        const content = args.content;
-        if (!destPath || typeof content !== "string") {
-          return { success: false, toolName, result: null, error: "缺少 path 或 content 参数" };
-        }
-        try {
-          // 先写入宿主 AppData 临时文件，再 adb push，避免 shell 转义破坏内容
-          const dir = await appDataDir();
-          const tmp = await join(dir, `admt_mcp_write_${Date.now()}.tmp`);
-          await writeTextFile(tmp, content);
-          const res = await invoke<CommandResult>("push_file", {
-            serial: targetSerial,
-            localPath: tmp,
-            remotePath: destPath,
-          });
-          await invoke("delete_file", { path: tmp }).catch(() => {});
-          if (res.success) {
-            return { success: true, toolName, result: { path: destPath, bytes: content.length, message: `已写入设备文件 [${destPath}]` } };
-          }
-          return { success: false, toolName, result: null, error: res.error || res.output };
-        } catch (e: any) {
-          return { success: false, toolName, result: null, error: e.message || "写入设备文件失败" };
-        }
-      }
-
-      case "admt_pull_device_file": {
-        const targetSerial =
-          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
-        if (!targetSerial) {
-          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法拉取文件" };
-        }
-        const remotePath = args.remotePath;
-        const localPath = args.localPath;
-        if (!remotePath || !localPath) {
-          return { success: false, toolName, result: null, error: "缺少 remotePath 或 localPath 参数" };
-        }
-        try {
-          const res = await invoke<CommandResult>("pull_file", {
-            serial: targetSerial,
-            remotePath,
-            localPath,
-          });
-          return {
-            success: res.success,
-            toolName,
-            result: res.success
-              ? { message: `已拉取 [${remotePath}] -> [${localPath}]` }
-              : null,
-            error: res.success ? undefined : res.error || res.output,
-          };
-        } catch (e: any) {
-          return { success: false, toolName, result: null, error: e.message || "拉取设备文件失败" };
-        }
-      }
-
-      case "admt_push_file_to_device": {
-        const targetSerial =
-          serial || selectedDevice?.serial || (deviceStore.devices.length > 0 ? deviceStore.devices[0].serial : undefined);
-        if (!targetSerial) {
-          return { success: false, toolName, result: null, error: "未检测到已连接的 Android 设备，无法推送文件" };
-        }
-        const localPath = args.localPath;
-        const remotePath = args.remotePath;
-        if (!localPath || !remotePath) {
-          return { success: false, toolName, result: null, error: "缺少 localPath 或 remotePath 参数" };
-        }
-        try {
-          const res = await invoke<CommandResult>("push_file", {
-            serial: targetSerial,
-            localPath,
-            remotePath,
-          });
-          return {
-            success: res.success,
-            toolName,
-            result: res.success
-              ? { message: `已推送 [${localPath}] -> 设备 [${remotePath}]` }
-              : null,
-            error: res.success ? undefined : res.error || res.output,
-          };
-        } catch (e: any) {
-          return { success: false, toolName, result: null, error: e.message || "推送文件到设备失败" };
-        }
-      }
-
-      default:
-        return {
-          success: false,
-          toolName,
-          result: null,
-          error: `未知的 MCP 工具: ${toolName}`,
-        };
+    const res = await invoke<RawMcpResult>("mcp_execute_tool", {
+      toolName,
+      args: finalArgs,
+    });
+    if (!res.success) {
+      // 失败时绝不套用成功结果模板（否则 adb 等工具会被伪装成 exitCode=0 的空成功）
+      return {
+        success: false,
+        toolName: res.toolName || toolName,
+        result: null,
+        error: res.error || "工具执行失败",
+      };
     }
-  } catch (err: any) {
+    return {
+      success: true,
+      toolName: res.toolName || toolName,
+      result: normalizeResult(toolName, res.result),
+      error: undefined,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : JSON.stringify(error);
+    logService.error("MCP 工具执行失败", "mcpExecutor", `${toolName}: ${message}`);
     return {
       success: false,
       toolName,
       result: null,
-      error: err.message || "执行异常",
+      error: message,
     };
   }
 }

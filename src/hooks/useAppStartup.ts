@@ -51,6 +51,7 @@ export const useAppStartup = () => {
   const adbInitRef = useRef(false);
   const completionRef = useRef(false); // 保护完成回调只执行一次
   const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startupCompleteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 供过渡动画读取最新值，又不想让这些值成为 effect 依赖（否则过渡计时会被反复重置而卡住）
   const currentPhaseRef = useRef(currentPhase);
@@ -60,13 +61,20 @@ export const useAppStartup = () => {
 
   /** 版本检查统一加超时兜底：任何网络异常都不允许把用户扣在启动页 */
   const checkVersionWithTimeout = useCallback(
-    async (timeoutMs = 5000) =>
-      Promise.race([
-        unifiedVersionService.checkForUpdates(),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('版本检查超时')), timeoutMs),
-        ),
-      ]),
+    async (timeoutMs = 5000) => {
+      let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+      try {
+        return await Promise.race([
+          unifiedVersionService.checkForUpdates(),
+          new Promise<never>((_, reject) => {
+            timeoutHandle = setTimeout(() => reject(new Error('版本检查超时')), timeoutMs);
+          }),
+        ]);
+      } finally {
+        // 检查快速成功时取消超时定时器，避免短暂累积无效定时器
+        if (timeoutHandle) clearTimeout(timeoutHandle);
+      }
+    },
     [],
   );
 
@@ -76,6 +84,10 @@ export const useAppStartup = () => {
       if (countdownIntervalRef.current !== null) {
         clearInterval(countdownIntervalRef.current);
         countdownIntervalRef.current = null;
+      }
+      if (startupCompleteTimerRef.current !== null) {
+        clearTimeout(startupCompleteTimerRef.current);
+        startupCompleteTimerRef.current = null;
       }
     };
   }, []);
@@ -106,12 +118,18 @@ export const useAppStartup = () => {
   // 监听过渡动画状态（压缩固定等待：原先 100+1000+500ms，启动体感拖沓）
   useEffect(() => {
     if (showTransition) {
-      const timer = setTimeout(() => {
+      // 登记全部嵌套定时器，卸载/依赖变化时统一清理，避免外层被清内层仍在跑
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      const pushTimer = (fn: () => void, ms: number) => {
+        const t = setTimeout(fn, ms);
+        timers.push(t);
+      };
+      pushTimer(() => {
         setTransitionStage('progress');
 
-        setTimeout(() => {
+        pushTimer(() => {
           setTransitionStage('complete');
-          setTimeout(() => {
+          pushTimer(() => {
             setShowTransition(false);
             useDeviceStore.getState().clearDevices();
             deviceService.resetConnectionState();
@@ -128,7 +146,10 @@ export const useAppStartup = () => {
         }, 200);
       }, 50);
 
-      return () => clearTimeout(timer);
+      return () => {
+        timers.forEach((t) => clearTimeout(t));
+        timers.length = 0;
+      };
     }
   }, [showTransition, completeStartup]);
 
@@ -283,7 +304,8 @@ export const useAppStartup = () => {
     logService.info('启动流程性能指标', 'App', metrics);
 
     // 追踪进入主页面
-    setTimeout(() => {
+    startupCompleteTimerRef.current = setTimeout(() => {
+      startupCompleteTimerRef.current = null;
       usageTrackingService.trackMainPageEntry().catch(err => {
         logService.error('主页面进入追踪失败', 'App', err);
       });

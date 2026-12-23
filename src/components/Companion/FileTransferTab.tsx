@@ -146,7 +146,11 @@ const statusLabel = (it: TransferItem): string =>
 
 const queuePct = (it: TransferItem): string => {
   if (it.status === "done") return "100%";
-  if (it.total > 0) return `${Math.min(100, Math.round((it.sent / it.total) * 100))}%`;
+  if (it.total > 0) {
+    const pct = Math.min(100, Math.round((it.sent / it.total) * 100));
+    // 上传刚开始回调 sent=0 时保留 6% 起步值，避免进度条从 6% 回退到 0%
+    return `${it.status === "uploading" ? Math.max(6, pct) : pct}%`;
+  }
   if (it.status === "zipping" || it.status === "uploading") return "6%";
   return "0%";
 };

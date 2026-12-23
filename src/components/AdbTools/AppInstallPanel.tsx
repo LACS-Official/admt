@@ -35,27 +35,41 @@ const useStyles = makeStyles({
   splitLayout: {
     display: "grid",
     gridTemplateColumns: "minmax(0, 320px) minmax(0, 1fr)",
-    gap: "16px",
+    gap: "12px",
     height: "100%",
     minHeight: 0,
+    alignItems: "start",
   },
   leftPanel: {
     display: "flex",
     flexDirection: "column",
-    gap: "16px",
+    gap: "12px",
     backgroundColor: "var(--colorNeutralBackground2)",
-    padding: "20px",
+    padding: "16px",
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
+    maxHeight: "100%",
     overflowY: "auto",
     boxSizing: "border-box",
   },
   rightPanel: {
-    display: "grid",
-    gridTemplateRows: "1fr 1fr",
-    gap: "16px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "12px",
     minWidth: 0,
     height: "100%",
+    minHeight: 0,
+  },
+  queueCard: {
+    flex: "0 0 auto",
+    maxHeight: "46%",
+    "& > div:last-child": {
+      flex: "0 1 auto",
+      minHeight: 0,
+    },
+  },
+  listCard: {
+    flex: "1 1 0",
     minHeight: 0,
   },
   sectionHeader: {
@@ -112,7 +126,8 @@ const useStyles = makeStyles({
     boxShadow: "0 2px 8px rgba(0, 0, 0, 0.03)",
   },
   cardHeader: {
-    padding: "14px 18px",
+    padding: "10px 14px",
+    flexShrink: 0,
     borderBottom: "1px solid var(--colorNeutralStroke2)",
     display: "flex",
     justifyContent: "space-between",
@@ -122,10 +137,11 @@ const useStyles = makeStyles({
   scrollArea: {
     flex: 1,
     overflowY: "auto",
-    padding: "12px",
+    padding: "8px 12px",
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: "6px",
+    minHeight: 0,
   },
   dropzoneCard: {
     padding: "20px 16px",
@@ -148,15 +164,16 @@ const useStyles = makeStyles({
   historyItem: {
     display: "flex",
     alignItems: "center",
-    gap: "12px",
-    padding: "12px 14px",
-    border: "1px solid var(--colorNeutralStroke2)",
-    borderRadius: "var(--admt-radius-control)",
-    backgroundColor: "var(--colorNeutralBackground2)",
-    transition: "all 0.18s ease",
+    gap: "10px",
+    padding: "8px 6px",
+    border: "none",
+    borderBottom: "1px solid var(--colorNeutralStroke2)",
+    borderRadius: 0,
+    backgroundColor: "transparent",
+    transition: "background-color 0.15s ease",
     "&:hover": {
-      backgroundColor: "var(--colorNeutralBackground2Hover)",
-    }
+      backgroundColor: "var(--colorNeutralBackground1Hover)",
+    },
   },
   historyItemContent: {
     flex: 1,
@@ -179,21 +196,21 @@ const useStyles = makeStyles({
   apkList: {
     display: "flex",
     flexDirection: "column",
-    gap: "8px",
+    gap: 0,
   },
   apkListItem: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    padding: "10px 14px",
-    border: "1px solid var(--colorNeutralStroke2)",
-    borderRadius: "var(--admt-radius-control)",
-    backgroundColor: "var(--colorNeutralBackground1)",
-    transition: "all 0.18s cubic-bezier(0.4, 0, 0.2, 1)",
+    gap: "8px",
+    padding: "8px 6px",
+    border: "none",
+    borderBottom: "1px solid var(--colorNeutralStroke2)",
+    borderRadius: 0,
+    backgroundColor: "transparent",
+    transition: "background-color 0.15s ease",
     "&:hover": {
       backgroundColor: "var(--colorNeutralBackground1Hover)",
-      ...shorthands.borderColor("var(--colorNeutralStroke1Hover)"),
-      transform: "translateY(-1px)",
     },
   },
   apkListItemInfo: {
@@ -224,15 +241,34 @@ const useStyles = makeStyles({
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
-    padding: "32px 20px",
+    padding: "20px 16px",
     textAlign: "center",
     color: "var(--colorNeutralForeground3)",
-    gap: "8px",
+    gap: "6px",
     backgroundColor: "var(--colorNeutralBackground2)",
     borderRadius: "var(--admt-radius-control)",
     border: "1px dashed var(--colorNeutralStroke2)",
+    minHeight: "84px",
     height: "100%",
     boxSizing: "border-box",
+  },
+  addActionsRow: {
+    display: "grid",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    gap: "8px",
+  },
+  addActionButton: {
+    width: "100%",
+    minWidth: 0,
+    height: "32px",
+    padding: "0 8px",
+    fontSize: "12px",
+  },
+  actionArea: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "10px",
+    marginTop: "4px",
   },
 });
 
@@ -606,20 +642,24 @@ const AppInstallPanel: React.FC<AppInstallPanelProps> = ({ device, onAdbRequired
 
           {/* 批量安装模式 */}
           {installMode === 'batch' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <Button 
-                appearance="secondary" 
+            <div className={styles.addActionsRow}>
+              <Button
+                appearance="secondary"
                 shape="circular"
-                icon={<DocumentAdd24Regular />} 
+                size="small"
+                className={styles.addActionButton}
+                icon={<DocumentAdd24Regular />}
                 onClick={handleFileSelect}
                 disabled={isInstalling}
               >
                 {t('app_install.add_files')}
               </Button>
-              <Button 
-                appearance="secondary" 
+              <Button
+                appearance="secondary"
                 shape="circular"
-                icon={<FolderOpen24Regular />} 
+                size="small"
+                className={styles.addActionButton}
+                icon={<FolderOpen24Regular />}
                 onClick={handleFolderSelect}
                 disabled={isInstalling}
               >
@@ -628,7 +668,7 @@ const AppInstallPanel: React.FC<AppInstallPanelProps> = ({ device, onAdbRequired
             </div>
           )}
 
-          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div className={styles.actionArea}>
             <Checkbox
               label={t('app_install.replace_existing')}
               checked={replaceExisting}
@@ -638,8 +678,9 @@ const AppInstallPanel: React.FC<AppInstallPanelProps> = ({ device, onAdbRequired
 
             <Button
               appearance="primary"
-              size="large"
-              shape="circular"
+              size="medium"
+              shape="rounded"
+              style={{ height: "36px" }}
               icon={isInstalling ? <Spinner size="small" /> : (installMode === 'single' ? <Apps24Regular /> : <Play24Regular />)}
               onClick={installMode === 'single' ? handleSingleInstallClick : handleBatchInstallClick}
               disabled={!device || isInstalling || (installMode === 'single' && !apkPath) || (installMode === 'batch' && batchFiles.length === 0)}
@@ -652,7 +693,7 @@ const AppInstallPanel: React.FC<AppInstallPanelProps> = ({ device, onAdbRequired
         {/* 右侧列表区域 */}
         <div className={styles.rightPanel}>
           {/* 上半区：当前任务/历史 */}
-          <div className={styles.card}>
+          <div className={mergeClasses(styles.card, styles.queueCard)}>
             <div className={styles.cardHeader}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <History24Regular />
@@ -712,7 +753,7 @@ const AppInstallPanel: React.FC<AppInstallPanelProps> = ({ device, onAdbRequired
           </div>
 
           {/* 下半区：本地预置与快速提取 APK */}
-          <div className={styles.card}>
+          <div className={mergeClasses(styles.card, styles.listCard)}>
             <div className={styles.cardHeader}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Folder24Regular />
@@ -738,6 +779,7 @@ const AppInstallPanel: React.FC<AppInstallPanelProps> = ({ device, onAdbRequired
                         appearance="secondary"
                         size="small"
                         shape="circular"
+                        style={{ minWidth: "auto", height: "26px", padding: "0 10px" }}
                         onClick={() => handleInstallLocalApk(apk.path)}
                         disabled={isInstalling}
                       >

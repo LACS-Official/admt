@@ -288,14 +288,18 @@ fn parse_propfind(xml: &str, dir_url: &str) -> Vec<WebDavEntry> {
         .or_else(|| rest.find("<response"))
     {
         let chunk_start = &rest[start..];
-        let end = chunk_start
-            .find("</d:response>")
-            .or_else(|| chunk_start.find("</D:response>"))
-            .or_else(|| chunk_start.find("</response>"))
-            .map(|i| i + 13)
-            .unwrap_or(chunk_start.len().min(4096));
+        let end = if let Some(i) = chunk_start.find("</d:response>") {
+            i + "</d:response>".len()
+        } else if let Some(i) = chunk_start.find("</D:response>") {
+            i + "</D:response>".len()
+        } else if let Some(i) = chunk_start.find("</response>") {
+            i + "</response>".len()
+        } else {
+            chunk_start.len().min(4096)
+        }
+        .min(chunk_start.len());
         let chunk = &chunk_start[..end];
-        rest = &chunk_start[end.min(chunk_start.len())..];
+        rest = &chunk_start[end..];
 
         let Some(href) = tag_text(chunk, "href") else {
             continue;
@@ -455,7 +459,7 @@ pub async fn webdav_upload_backup(
     file_name: String,
     content: String,
 ) -> Result<WebDavEntry, String> {
-    if !is_valid_backup_name(&file_name) {
+    if !is_valid_backup_name(&file_name) || file_name == INDEX_FILE {
         return Err("备份文件名不合规".to_string());
     }
     if content.len() > 8 * 1024 * 1024 {
@@ -486,7 +490,7 @@ pub async fn webdav_upload_backup(
     };
 
     // 维护索引 + 按保留份数裁剪旧版本
-    let mut entries = list_remote(&stored.config, &password).await.unwrap_or_default();
+    let mut entries = list_remote(&stored.config, &password).await?;
     entries.retain(|e| e.name != file_name);
     entries.push(entry.clone());
     entries.sort_by(|a, b| b.name.cmp(&a.name));
@@ -495,7 +499,7 @@ pub async fn webdav_upload_backup(
     while entries.len() > keep {
         let old = entries.pop().unwrap();
         let old_url = join_url(&target_dir(&stored.config)?, &old.name);
-        let _ = request(
+        let deleted = match request(
             &stored.config,
             &password,
             reqwest::Method::DELETE,
@@ -503,7 +507,17 @@ pub async fn webdav_upload_backup(
             None,
             vec![],
         )
-        .await;
+        .await
+        {
+            Ok(resp) => resp.status().is_success() || resp.status().as_u16() == 404,
+            Err(_) => false,
+        };
+        if !deleted {
+            // 删除失败时保留索引条目，避免远端文件仍在但索引丢失
+            entries.push(old);
+            entries.sort_by(|a, b| b.name.cmp(&a.name));
+            break;
+        }
     }
 
     write_index(&stored.config, &password, &entries).await?;
@@ -562,9 +576,9 @@ pub async fn webdav_delete_backup(app: tauri::AppHandle, file_name: String) -> R
     if !resp.status().is_success() && resp.status().as_u16() != 404 {
         return Err(format!("删除失败: HTTP {}", resp.status().as_u16()));
     }
-    let mut entries = list_remote(&stored.config, &password).await.unwrap_or_default();
+    let mut entries = list_remote(&stored.config, &password).await?;
     entries.retain(|e| e.name != file_name);
-    let _ = write_index(&stored.config, &password, &entries).await;
+    write_index(&stored.config, &password, &entries).await?;
     Ok(())
 }
 

@@ -196,6 +196,22 @@ function serviceUrl(id: CompanionServiceId, path: string): string {
 
 // ---------- HTTP 基础（plugin-http 绕过 WebView CORS） ----------
 
+let lastAuthExpiredAt = 0;
+
+/** 手机端刷新配对码/更换 token 后本机旧 token 失效：通知互联窗口清 token 并回到重新配对 */
+function notifyAuthExpired(): void {
+  const now = Date.now();
+  if (now - lastAuthExpiredAt < 1500) return;
+  lastAuthExpiredAt = now;
+  try {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("admt-companion-auth-expired"));
+    }
+  } catch {
+    /* 忽略事件派发失败 */
+  }
+}
+
 async function requestWithAuth(
   id: CompanionServiceId,
   method: string,
@@ -214,11 +230,13 @@ async function requestWithAuth(
     headers["X-Admt-Sig"] = sig;
     headers["Cookie"] = `admt_auth_token=${token}`;
   }
-  return fetch(serviceUrl(id, path), {
+  const res = await fetch(serviceUrl(id, path), {
     method,
     headers,
     body: options.body,
   } as RequestInit);
+  if (res.status === 401) notifyAuthExpired();
+  return res;
 }
 
 // ---------- 发现 / 探测 / 配对 ----------
@@ -335,6 +353,45 @@ export async function getClipboardHistory(
 
 // ---------- 文件快传（8888） ----------
 
+/** 清理手机端传来的文件名：剥离路径与 Windows 非法字符，防止目录穿越或写入失败 */
+export function sanitizeCompanionFileName(name: string): string {
+  const base = (name || "").split(/[\\/]/).pop() || "";
+  let safe = Array.from(base)
+    .map((ch) => (ch.charCodeAt(0) < 0x20 || '<>:"\\/|?*'.includes(ch) ? "_" : ch))
+    .join("")
+    .trim()
+    .replace(/[. ]+$/g, "");
+  if (!safe || safe === "." || safe === "..") safe = "companion_file";
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(safe)) safe = `_${safe}`;
+  return safe;
+}
+
+/** 目标目录内重名时追加 (1)/(2)…，避免静默覆盖已有文件 */
+async function uniqueDestination(targetDir: string, fileName: string): Promise<string> {
+  const safe = sanitizeCompanionFileName(fileName);
+  let dest = await join(targetDir, safe);
+  if (!(await exists(dest))) return dest;
+  const dot = safe.lastIndexOf(".");
+  const stem = dot > 0 ? safe.slice(0, dot) : safe;
+  const ext = dot > 0 ? safe.slice(dot) : "";
+  for (let i = 1; i < 1000; i += 1) {
+    dest = await join(targetDir, `${stem} (${i})${ext}`);
+    if (!(await exists(dest))) return dest;
+  }
+  return await join(targetDir, `${stem}_${Date.now()}${ext}`);
+}
+
+async function saveIncomingCompanionFile(buffer: ArrayBuffer, fileName: string): Promise<string> {
+  const docDir = await documentDir();
+  const targetDir = await join(docDir, "ADMT", "companion");
+  if (!(await exists(targetDir))) {
+    await mkdir(targetDir, { recursive: true });
+  }
+  const dest = await uniqueDestination(targetDir, fileName);
+  await writeFile(dest, new Uint8Array(buffer));
+  return dest;
+}
+
 export async function listSharedFiles(id: CompanionServiceId = "files"): Promise<CompanionSharedFile[]> {
   const res = await requestWithAuth(id, "GET", "/api/files");
   if (res.status === 401) throw new Error("unauthorized");
@@ -350,14 +407,7 @@ export async function downloadSharedFile(
   if (res.status === 401) throw new Error("unauthorized");
   if (!res.ok) throw new Error(`download_failed_${res.status}`);
   const buffer = await res.arrayBuffer();
-  const docDir = await documentDir();
-  const targetDir = await join(docDir, "ADMT", "companion");
-  if (!(await exists(targetDir))) {
-    await mkdir(targetDir, { recursive: true });
-  }
-  const dest = await join(targetDir, fileName);
-  await writeFile(dest, new Uint8Array(buffer));
-  return dest;
+  return saveIncomingCompanionFile(buffer, fileName);
 }
 
 export async function uploadFileWithProgress(
@@ -419,13 +469,7 @@ export async function acceptPushFile(
   if (res.status === 401) throw new Error("unauthorized");
   if (!res.ok) throw new Error(`push_download_failed_${res.status}`);
   const buffer = await res.arrayBuffer();
-  const docDir = await documentDir();
-  const targetDir = await join(docDir, "ADMT", "companion");
-  if (!(await exists(targetDir))) {
-    await mkdir(targetDir, { recursive: true });
-  }
-  const dest = await join(targetDir, fileName);
-  await writeFile(dest, new Uint8Array(buffer));
+  const dest = await saveIncomingCompanionFile(buffer, fileName);
   await pushAck(offerId, "accept", id);
   return dest;
 }

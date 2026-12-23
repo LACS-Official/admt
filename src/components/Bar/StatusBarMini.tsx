@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { invoke } from '@tauri-apps/api/core';
 import {makeStyles, mergeClasses, Text, Spinner} from "@fluentui/react-components";
 import {
@@ -215,8 +215,13 @@ const StatusBar: React.FC = () => {
           URL.revokeObjectURL(blobUrl); // 清理资源
         });
         
-        // 尝试播放
-        await audio.play();
+        // 尝试播放；被自动播放策略拒绝等情况需立即释放 Blob URL
+        try {
+          await audio.play();
+        } catch (playError) {
+          URL.revokeObjectURL(blobUrl);
+          throw playError;
+        }
       } catch (error) {
         logService.error(`读取或播放${type}音效失败:`, 'StatusBarMini', error);
         
@@ -240,8 +245,11 @@ const StatusBar: React.FC = () => {
   const [currentNotification, setCurrentNotification] = useState<NotificationMessage | null>(null);
   const [isNotificationVisible, setIsNotificationVisible] = useState(false);
   const [progressWidth, setProgressWidth] = useState(100);
-  const [notificationTimer, setNotificationTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
-  const [progressTimer, setProgressTimer] = useState<ReturnType<typeof setInterval> | null>(null);
+  // 用 ref 镜像“当前通知”与定时器句柄：effect 内 setCurrentNotification 会触发重渲染，
+  // 若把 currentNotification 放进依赖，cleanup 会立刻清掉刚创建的定时器导致通知卡死。
+  const currentNotificationRef = useRef<NotificationMessage | null>(null);
+  const notificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const progressTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [copiedNotificationId, setCopiedNotificationId] = useState<string | null>(null);
   const [isStatusBarMessageCopied, setIsStatusBarMessageCopied] = useState(false);
 
@@ -289,18 +297,19 @@ const StatusBar: React.FC = () => {
   const handleCloseNotification = () => {
     if (currentNotification) {
       // 清理定时器
-      if (notificationTimer) {
-        clearTimeout(notificationTimer);
-        setNotificationTimer(null);
+      if (notificationTimerRef.current) {
+        clearTimeout(notificationTimerRef.current);
+        notificationTimerRef.current = null;
       }
-      if (progressTimer) {
-        clearInterval(progressTimer);
-        setProgressTimer(null);
+      if (progressTimerRef.current) {
+        clearInterval(progressTimerRef.current);
+        progressTimerRef.current = null;
       }
 
       // 隐藏通知
       setIsNotificationVisible(false);
       setTimeout(() => {
+        currentNotificationRef.current = null;
         setCurrentNotification(null);
         removeNotification(currentNotification.id);
         setProgressWidth(100);
@@ -309,12 +318,15 @@ const StatusBar: React.FC = () => {
   };
 
   // 处理通知显示逻辑
+  // 门禁用 currentNotificationRef 而非 state：effect 内会 setCurrentNotification，
+  // 若依赖 state 本身，重渲染触发 cleanup 会把刚创建的定时器清掉，通知将永远不显示/卡住。
   useEffect(() => {
-    if (notifications.length > 0 && !currentNotification) {
+    if (notifications.length > 0 && !currentNotificationRef.current) {
       const latestNotification = notifications[notifications.length - 1];
+      currentNotificationRef.current = latestNotification;
       setCurrentNotification(latestNotification);
       setProgressWidth(100);
-      
+
       // 播放通知音效
       playSound(latestNotification.type);
 
@@ -328,14 +340,15 @@ const StatusBar: React.FC = () => {
         setIsNotificationVisible(false);
         // 等待动画完成后清理状态
         setTimeout(() => {
+          currentNotificationRef.current = null;
           setCurrentNotification(null);
           removeNotification(latestNotification.id);
           setProgressWidth(100);
-          setNotificationTimer(null);
-          setProgressTimer(null);
+          notificationTimerRef.current = null;
+          progressTimerRef.current = null;
         }, 300);
       }, 3000);
-      setNotificationTimer(hideTimer);
+      notificationTimerRef.current = hideTimer;
 
       // 进度条动画 - 每100ms更新一次
       const progressInterval = setInterval(() => {
@@ -344,36 +357,37 @@ const StatusBar: React.FC = () => {
           return newWidth <= 0 ? 0 : newWidth;
         });
       }, 100);
-      setProgressTimer(progressInterval);
+      progressTimerRef.current = progressInterval;
 
       return () => {
         clearTimeout(showTimer);
         clearTimeout(hideTimer);
         clearInterval(progressInterval);
-        setNotificationTimer(null);
-        setProgressTimer(null);
+        notificationTimerRef.current = null;
+        progressTimerRef.current = null;
       };
     }
-  }, [notifications, currentNotification, removeNotification]);
+  }, [notifications, removeNotification]);
 
   // 清理已经不存在的通知
   useEffect(() => {
-    if (currentNotification && !notifications.find(n => n.id === currentNotification.id)) {
+    if (currentNotificationRef.current && !notifications.find(n => n.id === currentNotificationRef.current?.id)) {
       // 清理定时器
-      if (notificationTimer) {
-        clearTimeout(notificationTimer);
-        setNotificationTimer(null);
+      if (notificationTimerRef.current) {
+        clearTimeout(notificationTimerRef.current);
+        notificationTimerRef.current = null;
       }
-      if (progressTimer) {
-        clearInterval(progressTimer);
-        setProgressTimer(null);
+      if (progressTimerRef.current) {
+        clearInterval(progressTimerRef.current);
+        progressTimerRef.current = null;
       }
 
+      currentNotificationRef.current = null;
       setCurrentNotification(null);
       setIsNotificationVisible(false);
       setProgressWidth(100);
     }
-  }, [notifications, currentNotification]);
+  }, [notifications]);
 
   // 获取通知图标
   const getNotificationIcon = (type: NotificationMessage['type']) => {

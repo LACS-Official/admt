@@ -217,16 +217,18 @@ export class SystemTrayService {
       const { listen } = await import('@tauri-apps/api/event');
 
       this.clearTrayEventListeners();
-      this.trayEventUnlistens.push(
-        await listen('tray-menu-click', (event) => {
-          this.handleTrayMenuClick(event.payload as string);
-        }),
-        await listen('tray-icon-click', () => {
-          this.handleTrayIconClick();
-        }),
-      );
+      // 每注册成功一个就立即保存 unlisten：第二个注册失败时第一个也能被回收
+      const unlistenMenu = await listen('tray-menu-click', (event) => {
+        this.handleTrayMenuClick(event.payload as string);
+      });
+      this.trayEventUnlistens.push(unlistenMenu);
+      const unlistenIcon = await listen('tray-icon-click', () => {
+        this.handleTrayIconClick();
+      });
+      this.trayEventUnlistens.push(unlistenIcon);
 
     } catch (error) {
+      this.clearTrayEventListeners();
       logService.error(' 设置托盘事件监听器失败:', 'systemTrayService', error);
       throw error;
     }

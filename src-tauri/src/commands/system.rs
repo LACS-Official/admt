@@ -1083,42 +1083,6 @@ pub async fn restart_as_admin(app: tauri::AppHandle) -> Result<bool> {
     }
 }
 
-/// 获取自启动配置信息
-#[tauri::command]
-pub async fn get_autostart_config(_app: tauri::AppHandle) -> Result<serde_json::Value> {
-    let current_exe = std::env::current_exe().map_err(|e| AdmtError::Io(e.to_string()))?;
-    let path = current_exe.to_string_lossy().to_string();
-
-    #[cfg(windows)]
-    {
-        use winreg::enums::*;
-        use winreg::RegKey;
-        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let run_key = hkcu.open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-        let enabled = if let Ok(key) = run_key {
-            // ADMT 为 v1.5.8 起的规范键名；保留旧键名查询以兼容尚未启动迁移的历史安装
-            key.get_raw_value("ADMT").is_ok()
-                || key.get_raw_value("com.lacs.admt").is_ok()
-                || key.get_raw_value("玩机管家").is_ok()
-        } else {
-            false
-        };
-        Ok(serde_json::json!({
-            "enabled": enabled,
-            "path": path,
-            "registry_path": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"
-        }))
-    }
-    #[cfg(not(windows))]
-    {
-        Ok(serde_json::json!({
-            "enabled": false,
-            "path": path,
-            "registry_path": ""
-        }))
-    }
-}
-
 /// 获取主机电脑网络及系统环境信息（供 AI 助手及网络诊断模块调用）
 #[tauri::command]
 pub async fn get_host_network_info() -> Result<serde_json::Value> {

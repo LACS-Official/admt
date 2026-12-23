@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import {makeStyles, Text, Card, CardHeader, Switch, Field, Input, Select, Slider, Button, Spinner, Divider, Badge, Dialog, DialogSurface, DialogBody, DialogTitle, DialogContent, DialogActions} from "@fluentui/react-components";
+import {makeStyles, Text, Switch, Field, Input, Select, Slider, Button, Spinner, Divider, Badge, Dialog, DialogSurface, DialogBody, DialogTitle, DialogContent, DialogActions} from "@fluentui/react-components";
 import {Wand24Regular, Save24Regular, ArrowUpload24Regular, ArrowDownload24Regular, Delete24Regular, Add24Regular, Eye24Regular, EyeOff24Regular, Server24Regular, Copy24Regular, Checkmark24Regular, Dismiss24Regular, Settings24Regular} from "@fluentui/react-icons";
 import { fetch } from "@tauri-apps/plugin-http";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -9,20 +9,21 @@ import { useAIChatStore } from "../../stores/aiChatStore";
 import { useMcpStore } from "../../stores/mcpStore";
 import { useTranslation } from "react-i18next";
 import logService from "../../services/logService";
+import AIModelListDialog from "./AIModelListDialog";
 
 const useStyles = makeStyles({
   container: {
-    padding: "16px 20px 24px 20px",
-    height: "100%",
-    overflow: "auto",
+    padding: "0",
+    height: "auto",
+    overflow: "visible",
     backgroundColor: "transparent",
     boxSizing: "border-box",
   },
   content: {
     display: "flex",
     flexDirection: "column",
-    gap: "14px",
-    maxWidth: "1120px",
+    gap: "22px",
+    width: "100%",
     margin: "0 auto",
   },
   headerSection: {
@@ -48,7 +49,7 @@ const useStyles = makeStyles({
   mainGrid: {
     display: "grid",
     gridTemplateColumns: "1.3fr 1fr",
-    gap: "16px",
+    gap: "12px",
     alignItems: "stretch",
     "@media (max-width: 900px)": {
       gridTemplateColumns: "1fr",
@@ -63,26 +64,33 @@ const useStyles = makeStyles({
   primaryCard: {
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    boxShadow: "0 4px 20px -2px rgba(0, 0, 0, 0.03), 0 2px 6px -1px rgba(0, 0, 0, 0.02)",
+    boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
     backgroundColor: "var(--colorNeutralBackground1)",
     display: "flex",
     flexDirection: "column",
   },
   cardHeader: {
-    padding: "16px 20px 8px 20px",
+    padding: "12px 16px 4px 16px",
+    "& .fui-CardHeader__image": {
+      paddingRight: "10px",
+    },
+    "& .fui-CardHeader__image svg": {
+      width: "20px",
+      height: "20px",
+    },
   },
   cardContent: {
-    padding: "8px 20px 20px 20px",
+    padding: "4px 16px 12px 16px",
     display: "flex",
     flexDirection: "column",
-    gap: "14px",
+    gap: "10px",
     flex: 1,
     justifyContent: "space-between",
   },
   gridTwoCols: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr",
-    gap: "16px",
+    gap: "12px",
     "@media (max-width: 640px)": {
       gridTemplateColumns: "1fr",
     },
@@ -91,11 +99,11 @@ const useStyles = makeStyles({
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
     backgroundColor: "var(--colorNeutralBackground1)",
-    padding: "14px 16px",
+    padding: "12px 14px",
     display: "flex",
     flexDirection: "column",
     justifyContent: "space-between",
-    gap: "10px",
+    gap: "8px",
     flex: 1,
     boxSizing: "border-box",
     transition: "all 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
@@ -167,12 +175,12 @@ const AISettingsPanel: React.FC = () => {
   const [isAdvancedModalOpen, setIsAdvancedModalOpen] = useState(false);
   const [isPresetModalOpen, setIsPresetModalOpen] = useState(false);
   const [isMcpModalOpen, setIsMcpModalOpen] = useState(false);
+  const [isModelsModalOpen, setIsModelsModalOpen] = useState(false);
 
   // 核心输入与临时状态
   const [newPresetName, setNewPresetName] = useState("");
   const [showApiKey, setShowApiKey] = useState(false);
-  const [availableModels, setAvailableModels] = useState<string[]>([]);
-  const [isFetchingModels, setIsFetchingModels] = useState(false);
+  const [modelCatalogCount, setModelCatalogCount] = useState(0);
   const [selectedMcpClient, setSelectedMcpClient] = useState<"cursor" | "claudeDesktop" | "antigravity" | "windsurf">("cursor");
   const [isCopiedMcp, setIsCopiedMcp] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -207,7 +215,8 @@ const AISettingsPanel: React.FC = () => {
   const getMcpClientSnippet = () => {
     const port = mcpConfig.port || 39860;
     const host = mcpConfig.host || "127.0.0.1";
-    const sseUrl = `http://${host}:${port}/sse`;
+    const token = (mcpConfig.authToken || "").trim();
+    const sseUrl = `http://${host}:${port}/sse${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 
     switch (selectedMcpClient) {
       case "cursor":
@@ -278,8 +287,8 @@ const AISettingsPanel: React.FC = () => {
     }
   };
 
-  const fetchAvailableModels = async () => {
-    const { provider, apiKey, endpoint } = config.ai || {};
+  const handleOpenModelList = () => {
+    const { provider, apiKey } = config.ai || {};
     if (!apiKey && provider !== "local") {
       setStatusBarMessage({
         type: "error",
@@ -287,101 +296,7 @@ const AISettingsPanel: React.FC = () => {
       });
       return;
     }
-
-    setIsFetchingModels(true);
-    try {
-      let url = "";
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      const baseEndpoint = endpoint?.endsWith("/") ? endpoint.slice(0, -1) : endpoint;
-
-      if (provider === "google") {
-        url = `${endpoint}/v1beta/models?key=${apiKey}`;
-      } else if (provider === "anthropic") {
-        const staticAnthropic = [
-          "claude-3-5-sonnet-20240620",
-          "claude-3-haiku-20240307",
-          "claude-3-opus-20240229"
-        ];
-        setAvailableModels(staticAnthropic);
-        setStatusBarMessage({
-          type: "success",
-          message: "已加载 Anthropic 推荐模型列表",
-        });
-        return;
-      } else {
-        url = `${baseEndpoint}/models`;
-        headers["Authorization"] = `Bearer ${apiKey}`;
-      }
-
-      let response: Response;
-      const requestOptions = {
-        method: "GET",
-        headers,
-      };
-
-      try {
-        response = await fetch(url, requestOptions);
-      } catch (httpErr: any) {
-        if (
-          typeof window !== "undefined" &&
-          window.fetch &&
-          (httpErr?.message?.includes("not allowed on the configured scope") ||
-            httpErr?.message?.includes("scope"))
-        ) {
-          logService.warn("Tauri http 插件权限拦截，已回退至原生 fetch 获取模型", "AISettings", {
-            error: httpErr.message,
-            url,
-          });
-          response = await window.fetch(url, requestOptions);
-        } else {
-          throw httpErr;
-        }
-      }
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: 获取失败`);
-      }
-
-      const resData = await response.json();
-      let modelIds: string[] = [];
-
-      if (provider === "google") {
-        if (resData && Array.isArray(resData.models)) {
-          modelIds = resData.models
-            .map((m: any) => (m.name ? m.name.replace(/^models\//, "") : ""))
-            .filter((name: string) => name && name.includes("gemini"));
-        }
-      } else {
-        if (resData && Array.isArray(resData.data)) {
-          modelIds = resData.data.map((m: any) => m.id).filter(Boolean);
-        }
-      }
-
-      if (modelIds.length > 0) {
-        const uniqueModels = Array.from(new Set(modelIds)).sort();
-        setAvailableModels(uniqueModels);
-        setStatusBarMessage({
-          type: "success",
-          message: `成功获取并加载了 ${uniqueModels.length} 个可用模型`,
-        });
-        logService.info(`成功获取模型列表: ${provider}`, "AISettings", { count: uniqueModels.length, models: uniqueModels, category: "network" });
-      } else {
-        throw new Error("接口返回的模型数据为空");
-      }
-    } catch (err: any) {
-      logService.error(`获取模型列表失败: ${provider}`, "AISettings", {
-        error: err.message,
-        category: "network"
-      });
-      setStatusBarMessage({
-        type: "warning",
-        message: `获取模型列表失败: ${err.message}。您可以继续手动输入。`,
-      });
-    } finally {
-      setIsFetchingModels(false);
-    }
+    setIsModelsModalOpen(true);
   };
 
   const handleExportPresets = async () => {
@@ -474,6 +389,9 @@ const AISettingsPanel: React.FC = () => {
   };
 
   const handleAIUpdate = (updates: Partial<typeof config.ai>) => {
+    if (updates.provider !== undefined || updates.endpoint !== undefined) {
+      setModelCatalogCount(0);
+    }
     updateConfig({
       ai: {
         ...config.ai,
@@ -522,10 +440,18 @@ const AISettingsPanel: React.FC = () => {
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
       };
-      const baseEndpoint = endpoint?.endsWith("/") ? endpoint.slice(0, -1) : endpoint;
+      const baseEndpoint = (endpoint || "").trim().replace(/\/+$/, "");
+      if (!baseEndpoint) {
+        throw new Error("请先填写接口地址");
+      }
+      if (!/^https?:\/\//i.test(baseEndpoint)) {
+        throw new Error("接口地址需以 http:// 或 https:// 开头");
+      }
       const isOpenAICompatiblePost = ["zhipu", "deepseek", "groq", "qwen", "siliconflow"].includes(provider);
 
-      if (provider === "openai" || provider === "local") {
+      // NVIDIA 的 /models 可直接校验 Key 与端点；不要用固定模型发 chat 请求，
+      // 平台会下线旧模型并返回 HTTP 410，导致连接测试误报失败。
+      if (provider === "openai" || provider === "local" || provider === "nvidia") {
         url = `${baseEndpoint}/models`;
         headers["Authorization"] = `Bearer ${apiKey}`;
       } else if (provider === "anthropic") {
@@ -534,10 +460,13 @@ const AISettingsPanel: React.FC = () => {
         headers["anthropic-version"] = "2023-06-01";
         headers["anthropic-dangerous-direct-browser-access"] = "true";
       } else if (provider === "google") {
-        url = `${endpoint}/v1beta/models?key=${apiKey}`;
+        url = `${baseEndpoint}/v1beta/models?key=${apiKey}`;
       } else if (isOpenAICompatiblePost) {
         url = `${baseEndpoint}/chat/completions`;
         headers["Authorization"] = `Bearer ${apiKey}`;
+      }
+      if (!url) {
+        throw new Error(`暂不支持测试该服务商: ${provider}`);
       }
 
       let response: Response;
@@ -585,15 +514,18 @@ const AISettingsPanel: React.FC = () => {
           message: t("settings.ai_test_success"),
         });
         logService.info(`AI 连接测试成功: ${provider} (状态码: ${response.status})`, "AISettings", { category: "network" });
-        setTimeout(() => fetchAvailableModels(), 300);
+        setTimeout(() => setIsModelsModalOpen(true), 300);
       } else {
         const errorData = await response.text();
         let errorMsg = `HTTP ${response.status} (${response.statusText || "Error"})`;
         try {
           const json = JSON.parse(errorData);
-          errorMsg = json.error?.message || json.message || errorMsg;
+          errorMsg = json.error?.message || json.message || json.detail || json.title || errorMsg;
         } catch {
           errorMsg = `${errorMsg} (解析响应失败)`;
+        }
+        if (response.status === 410) {
+          errorMsg = `${errorMsg}（HTTP 410 通常表示该模型或接口已下线，请点击「获取可用模型」重新选择）`;
         }
         throw new Error(errorMsg);
       }
@@ -618,238 +550,209 @@ const AISettingsPanel: React.FC = () => {
   return (
     <div className={styles.container}>
       <div className={styles.content}>
+        <section className="admt-settings-section" data-settings-section="core">
+          <div className="admt-settings-section-head">
+            <h2 className="admt-settings-section-title">{t("settings.ai_core_title", "基础服务配置")}</h2>
+            <p className="admt-settings-section-desc">选择大语言模型提供商并输入对应鉴权密钥。</p>
+          </div>
 
-        {/* 双列布局：左侧核心基础服务配置，右侧三个高级扩展设置 */}
-        <div className={styles.mainGrid}>
-          {/* 1. 核心主要设置卡片 */}
-          <Card className={styles.primaryCard}>
-            <CardHeader
-              className={styles.cardHeader}
-              header={<Text weight="semibold" size={400}>基础服务配置</Text>}
-              description={
-                <Text size={200} style={{ color: "var(--colorNeutralForeground3)" }}>
-                  选择大语言模型提供商并输入对应鉴权密钥。
-                </Text>
-              }
-            />
-
-            <div className={styles.cardContent}>
-              {/* 供应商与当前生效方案 */}
-              <div>
-                <Field label={t("settings.ai_provider")}>
-                  <Select
-                    value={config.ai?.provider ?? "openai"}
-                    onChange={(_, data) =>
-                      handleAIUpdate({
-                        provider: data.value as any,
-                        endpoint:
-                          data.value === "openai"
-                            ? "https://api.openai.com/v1"
-                            : data.value === "anthropic"
-                              ? "https://api.anthropic.com/v1"
-                              : data.value === "google"
-                                ? "https://generativelanguage.googleapis.com"
-                                : data.value === "zhipu"
-                                  ? "https://open.bigmodel.cn/api/paas/v4"
-                                  : data.value === "deepseek"
-                                    ? "https://api.deepseek.com/v1"
-                                    : data.value === "groq"
-                                      ? "https://api.groq.com/openai/v1"
-                                      : data.value === "qwen"
-                                        ? "https://dashscope.aliyuncs.com/compatible-mode/v1"
-                                        : data.value === "siliconflow"
-                                          ? "https://api.siliconflow.cn/v1"
-                                          : data.value === "nvidia"
-                                            ? "https://integrate.api.nvidia.com/v1"
-                                            : config.ai?.endpoint ?? "",
-                      })
-                    }
-                  >
-                    <option value="openai">OpenAI</option>
-                    <option value="anthropic">Anthropic (Claude)</option>
-                    <option value="google">Google (Gemini)</option>
-                    <option value="deepseek">DeepSeek</option>
-                    <option value="qwen">阿里通义千问 (Qwen)</option>
-                    <option value="zhipu">智谱AI (GLM)</option>
-                    <option value="siliconflow">硅基流动 (SiliconFlow)</option>
-                    <option value="groq">Groq</option>
-                    <option value="nvidia">英伟达 (Nvidia)</option>
-                    <option value="local">Local 本地模型 (Ollama)</option>
-                  </Select>
-                </Field>
-              </div>
-
-              {/* 接口地址 */}
-              <Field
-                label={t("settings.ai_endpoint")}
-              >
-                <Input
-                  className={styles.input}
-                  value={config.ai?.endpoint ?? ""}
-                  onChange={(_, data) => handleAIUpdate({ endpoint: data.value })}
-                  placeholder="https://api.openai.com/v1"
-                />
-              </Field>
-
-              {/* 模型名称 */}
-              <Field
-                label={t("settings.ai_model")}
-                validationMessage={availableModels.length > 0 ? `已获取并加载 ${availableModels.length} 个可用模型建议` : undefined}
-                validationState={availableModels.length > 0 ? "success" : "none"}
-              >
-                <div style={{ display: "flex", gap: "10px", width: "100%" }}>
-                  <Input
-                    className={styles.input}
-                    value={config.ai?.model ?? ""}
-                    onChange={(_, data) => handleAIUpdate({ model: data.value })}
-                    placeholder="例如：deepseek-chat, gpt-4o, claude-3-5-sonnet..."
-                    list="ai-models-list-main"
-                    style={{ flex: 1 }}
-                  />
-                  <Button
-                    className={styles.pillButton}
-                    onClick={fetchAvailableModels}
-                    disabled={isFetchingModels}
-                    icon={isFetchingModels ? <Spinner size="tiny" /> : undefined}
-                  >
-                    {isFetchingModels ? "正在获取..." : "获取可用模型"}
-                  </Button>
-                </div>
-                <datalist id="ai-models-list-main">
-                  {availableModels.map(m => (
-                    <option key={m} value={m} />
-                  ))}
-                </datalist>
-              </Field>
-
-              {/* API Key */}
-              <Field label={t("settings.ai_api_key")}>
-                <Input
-                  type={showApiKey ? "text" : "password"}
-                  className={styles.input}
-                  value={config.ai?.apiKey ?? ""}
-                  onChange={(_, data) => handleAIUpdate({ apiKey: data.value })}
-                  placeholder="sk-..."
-                  contentAfter={
-                    <Button
-                      appearance="subtle"
-                      icon={showApiKey ? <EyeOff24Regular /> : <Eye24Regular />}
-                      onClick={() => setShowApiKey(!showApiKey)}
-                    />
+          <div className="admt-settings-card admt-ai-form-card" style={{ padding: "18px 20px", display: "flex", flexDirection: "column", gap: "14px" }}>
+            {/* 供应商与当前生效方案 */}
+            <div data-setting-id="ai.provider">
+              <Field label={t("settings.ai_provider")}>
+                <Select
+                  value={config.ai?.provider ?? "openai"}
+                  onChange={(_, data) =>
+                    handleAIUpdate({
+                      provider: data.value as any,
+                      endpoint:
+                        data.value === "openai"
+                          ? "https://api.openai.com/v1"
+                          : data.value === "anthropic"
+                            ? "https://api.anthropic.com/v1"
+                            : data.value === "google"
+                              ? "https://generativelanguage.googleapis.com"
+                              : data.value === "zhipu"
+                                ? "https://open.bigmodel.cn/api/paas/v4"
+                                : data.value === "deepseek"
+                                  ? "https://api.deepseek.com/v1"
+                                  : data.value === "groq"
+                                    ? "https://api.groq.com/openai/v1"
+                                    : data.value === "qwen"
+                                      ? "https://dashscope.aliyuncs.com/compatible-mode/v1"
+                                      : data.value === "siliconflow"
+                                        ? "https://api.siliconflow.cn/v1"
+                                        : data.value === "nvidia"
+                                          ? "https://integrate.api.nvidia.com/v1"
+                                          : config.ai?.endpoint ?? "",
+                    })
                   }
-                />
+                >
+                  <option value="openai">OpenAI</option>
+                  <option value="anthropic">Anthropic (Claude)</option>
+                  <option value="google">Google (Gemini)</option>
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="qwen">阿里通义千问 (Qwen)</option>
+                  <option value="zhipu">智谱AI (GLM)</option>
+                  <option value="siliconflow">硅基流动 (SiliconFlow)</option>
+                  <option value="groq">Groq</option>
+                  <option value="nvidia">英伟达 (Nvidia)</option>
+                  <option value="local">Local 本地模型 (Ollama)</option>
+                </Select>
               </Field>
+            </div>
 
-              <Divider style={{ margin: "4px 0" }} />
+            {/* 接口地址 */}
+            <Field
+              data-setting-id="ai.endpoint"
+              label={t("settings.ai_endpoint")}
+            >
+              <Input
+                className={styles.input}
+                value={config.ai?.endpoint ?? ""}
+                onChange={(_, data) => handleAIUpdate({ endpoint: data.value })}
+                placeholder="https://api.openai.com/v1"
+              />
+            </Field>
 
-              {/* 主操作栏 */}
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <Button
-                  appearance="secondary"
-                  className={styles.pillButton}
-                  onClick={handleTestConnection}
-                  disabled={testStatus.type === "loading"}
-                  icon={testStatus.type === "loading" ? <Spinner size="tiny" /> : undefined}
+            {/* 模型名称 */}
+            <Field
+              data-setting-id="ai.model"
+              label={t("settings.ai_model")}
+              validationMessage={modelCatalogCount > 0 ? `已获取 ${modelCatalogCount} 个可用模型` : undefined}
+              validationState={modelCatalogCount > 0 ? "success" : "none"}
+            >
+              <div style={{ display: "flex", gap: "10px", width: "100%" }}>
+                <Input
+                  className={styles.input}
+                  value={config.ai?.model ?? ""}
+                  onChange={(_, data) => handleAIUpdate({ model: data.value })}
+                  placeholder="例如：deepseek-chat, gpt-4o, claude-3-5-sonnet..."
                   style={{ flex: 1 }}
-                >
-                  {testStatus.type === "loading" ? t("settings.ai_testing") : t("settings.ai_test_connection")}
-                </Button>
-
+                />
                 <Button
-                  appearance="primary"
                   className={styles.pillButton}
-                  onClick={handleSaveConfig}
-                  disabled={isSaving || testStatus.type === "loading"}
-                  icon={isSaving ? <Spinner size="tiny" /> : <Save24Regular />}
-                  style={{ flex: 1 }}
+                  onClick={handleOpenModelList}
                 >
-                  {isSaving ? t("settings.ai_saving") : t("settings.ai_save_config")}
+                  获取可用模型
                 </Button>
               </div>
-            </div>
-          </Card>
+            </Field>
 
-          {/* 2. 右侧三个高级扩展设置 */}
-          <div className={styles.sideColumn}>
-            {/* 卡片 1: 高级网络与模型参数 */}
-            <div className={styles.actionCard}>
-              <div className={styles.actionCardTop}>
-                <div className={styles.actionCardIcon}>
-                  <Settings24Regular />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Text weight="semibold" size={300} style={{ display: "block", marginBottom: "2px" }}>
-                    高级参数与采样
-                  </Text>
-                  <Text size={200} style={{ color: "var(--colorNeutralForeground3)", lineHeight: "1.4" }}>
-                    调节生成采样温度 (Temperature) 等核心推理参数。
-                  </Text>
-                </div>
-              </div>
+            {/* API Key */}
+            <Field label={t("settings.ai_api_key")} data-setting-id="ai.api-key">
+              <Input
+                type={showApiKey ? "text" : "password"}
+                className={styles.input}
+                value={config.ai?.apiKey ?? ""}
+                onChange={(_, data) => handleAIUpdate({ apiKey: data.value })}
+                placeholder="sk-..."
+                contentAfter={
+                  <Button
+                    appearance="subtle"
+                    icon={showApiKey ? <EyeOff24Regular /> : <Eye24Regular />}
+                    onClick={() => setShowApiKey(!showApiKey)}
+                  />
+                }
+              />
+            </Field>
+
+            {/* 主操作栏 */}
+            <div style={{ display: "flex", alignItems: "center", gap: "12px", paddingTop: "4px" }}>
               <Button
-                className={styles.pillButton}
                 appearance="secondary"
-                onClick={() => setIsAdvancedModalOpen(true)}
+                className={styles.pillButton}
+                data-setting-id="ai.test"
+                onClick={handleTestConnection}
+                disabled={testStatus.type === "loading"}
+                icon={testStatus.type === "loading" ? <Spinner size="tiny" /> : undefined}
+                style={{ flex: 1 }}
               >
-                配置参数
+                {testStatus.type === "loading" ? t("settings.ai_testing") : t("settings.ai_test_connection")}
               </Button>
-            </div>
 
-            {/* 卡片 2: AI 方案导入与管理 */}
-            <div className={styles.actionCard}>
-              <div className={styles.actionCardTop}>
-                <div className={styles.actionCardIcon} style={{ backgroundColor: "rgba(147, 51, 234, 0.1)", color: "rgb(147, 51, 234)" }}>
-                  <Wand24Regular />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
-                    <Text weight="semibold" size={300}>方案管理与备份</Text>
-                    {aiPresets.length > 0 && (
-                      <Badge size="small" appearance="tint" color="brand">{aiPresets.length} 套</Badge>
-                    )}
-                  </div>
-                  <Text size={200} style={{ color: "var(--colorNeutralForeground3)", lineHeight: "1.4" }}>
-                    多配置方案管理、另存当前配置，支持 JSON 格式导入与导出。
-                  </Text>
-                </div>
-              </div>
               <Button
+                appearance="primary"
                 className={styles.pillButton}
-                appearance="secondary"
-                onClick={() => setIsPresetModalOpen(true)}
+                data-setting-id="ai.save"
+                onClick={handleSaveConfig}
+                disabled={isSaving || testStatus.type === "loading"}
+                icon={isSaving ? <Spinner size="tiny" /> : <Save24Regular />}
+                style={{ flex: 1 }}
               >
-                管理方案
-              </Button>
-            </div>
-
-            {/* 卡片 3: 外部 MCP 本地联动 */}
-            <div className={styles.actionCard}>
-              <div className={styles.actionCardTop}>
-                <div className={styles.actionCardIcon} style={{ backgroundColor: "rgba(16, 185, 129, 0.1)", color: "rgb(16, 185, 129)" }}>
-                  <Server24Regular />
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "2px" }}>
-                    <Text weight="semibold" size={300}>外部 MCP 本地联动</Text>
-                    <Badge size="small" appearance="tint" color={mcpStatus.isRunning ? "success" : "subtle"}>
-                      {mcpStatus.isRunning ? "运行中" : "未启动"}
-                    </Badge>
-                  </div>
-                  <Text size={200} style={{ color: "var(--colorNeutralForeground3)", lineHeight: "1.4" }}>
-                    供 Cursor、Claude、Antigravity 等外部 AI 编辑器连接控制设备。
-                  </Text>
-                </div>
-              </div>
-              <Button
-                className={styles.pillButton}
-                appearance="secondary"
-                onClick={() => setIsMcpModalOpen(true)}
-              >
-                联动配置
+                {isSaving ? t("settings.ai_saving") : t("settings.ai_save_config")}
               </Button>
             </div>
           </div>
-        </div>
+        </section>
+
+        <section className="admt-settings-section">
+          <div className="admt-settings-section-head">
+            <h2 className="admt-settings-section-title">{t("settings.ai_extensions_group", "高级与扩展")}</h2>
+          </div>
+          <div className="admt-settings-card">
+            {/* 高级网络与模型参数 */}
+            <div className="admt-settings-row" data-settings-section="advanced" data-setting-id="ai.advanced">
+              <div className="admt-settings-row-info">
+                <span className="admt-settings-row-title">{t("settings.ai_advanced_title", "高级参数与采样")}</span>
+                <span className="admt-settings-row-desc">调节生成采样温度 (Temperature) 等核心推理参数。</span>
+              </div>
+              <div className="admt-settings-row-control">
+                <Button
+                  className={styles.pillButton}
+                  appearance="secondary"
+                  onClick={() => setIsAdvancedModalOpen(true)}
+                >
+                  配置参数
+                </Button>
+              </div>
+            </div>
+
+            {/* AI 方案导入与管理 */}
+            <div className="admt-settings-row" data-settings-section="presets" data-setting-id="ai.presets">
+              <div className="admt-settings-row-info">
+                <span className="admt-settings-row-title">{t("settings.ai_presets_title", "方案管理与备份")}</span>
+                <span className="admt-settings-row-desc">
+                  多配置方案管理、另存当前配置，支持 JSON 格式导入与导出。
+                </span>
+              </div>
+              <div className="admt-settings-row-control">
+                {aiPresets.length > 0 && (
+                  <Badge size="small" appearance="tint" color="brand">{aiPresets.length} 套</Badge>
+                )}
+                <Button
+                  className={styles.pillButton}
+                  appearance="secondary"
+                  onClick={() => setIsPresetModalOpen(true)}
+                >
+                  管理方案
+                </Button>
+              </div>
+            </div>
+
+            {/* 外部 MCP 本地联动 */}
+            <div className="admt-settings-row" data-settings-section="mcp" data-setting-id="ai.mcp">
+              <div className="admt-settings-row-info">
+                <span className="admt-settings-row-title">{t("settings.ai_mcp_title", "外部 MCP 本地联动")}</span>
+                <span className="admt-settings-row-desc">
+                  供 Cursor、Claude、Antigravity 等外部 AI 编辑器连接控制设备。
+                </span>
+              </div>
+              <div className="admt-settings-row-control">
+                <Badge size="small" appearance="tint" color={mcpStatus.isRunning ? "success" : "subtle"}>
+                  {mcpStatus.isRunning ? "运行中" : "未启动"}
+                </Badge>
+                <Button
+                  className={styles.pillButton}
+                  appearance="secondary"
+                  onClick={() => setIsMcpModalOpen(true)}
+                >
+                  联动配置
+                </Button>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
 
       {/* 弹窗 1: 高级网络与模型参数 */}
@@ -1113,6 +1016,36 @@ const AISettingsPanel: React.FC = () => {
                 />
               </div>
 
+              <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                <Text size={200}>访问令牌:</Text>
+                <Input
+                  size="small"
+                  type="password"
+                  value={mcpConfig.authToken || ""}
+                  onChange={(_, data) => updateMcpConfig({ authToken: data.value })}
+                  disabled={mcpStatus.isRunning}
+                  placeholder="启动时自动生成"
+                  style={{ width: "260px" }}
+                />
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  disabled={!!mcpConfig.authToken || mcpStatus.isRunning}
+                  onClick={() => {
+                    const bytes = new Uint8Array(24);
+                    crypto.getRandomValues(bytes);
+                    updateMcpConfig({
+                      authToken: Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(""),
+                    });
+                  }}
+                >
+                  生成
+                </Button>
+                <Text size={100} style={{ color: "var(--colorNeutralForeground3)" }}>
+                  外部客户端需携带此令牌，下方配置代码已自动附带
+                </Text>
+              </div>
+
               <Divider />
 
               {/* 外部客户端配置代码生成与复制 */}
@@ -1158,6 +1091,25 @@ const AISettingsPanel: React.FC = () => {
           </DialogBody>
         </DialogSurface>
       </Dialog>
+
+      {/* 弹窗 4: 可用模型列表（搜索 / 能力筛选 / 状态检测 / 显示隐藏） */}
+      <AIModelListDialog
+        open={isModelsModalOpen}
+        provider={config.ai?.provider ?? "openai"}
+        endpoint={config.ai?.endpoint ?? ""}
+        apiKey={config.ai?.apiKey ?? ""}
+        currentModel={config.ai?.model ?? ""}
+        onClose={() => setIsModelsModalOpen(false)}
+        onSelectModel={(modelId) => {
+          handleAIUpdate({ model: modelId });
+          setStatusBarMessage({
+            type: "success",
+            message: `已选择模型: ${modelId}`,
+          });
+        }}
+        onModelsLoaded={(count) => setModelCatalogCount(count)}
+        onNotify={(type, message) => setStatusBarMessage({ type, message })}
+      />
     </div>
   );
 };

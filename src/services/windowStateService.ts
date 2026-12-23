@@ -24,6 +24,8 @@ class WindowStateService {
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private unlisteners: Array<() => void> = [];
   private tracking = false;
+  /** 世代号：用于识别 startTracking 异步注册完成前是否已 stopTracking */
+  private trackingGeneration = 0;
 
   /** 启动时恢复上次窗口位置与尺寸 */
   async restoreWindowState(): Promise<void> {
@@ -94,22 +96,49 @@ class WindowStateService {
   startTracking(): void {
     if (this.tracking) return;
     this.tracking = true;
+    const generation = ++this.trackingGeneration;
 
     const win = getCurrentWindow();
     const onSave = () => this.scheduleSave();
 
-    Promise.all([win.onMoved(onSave), win.onResized(onSave)])
-      .then((unlisteners) => {
-        this.unlisteners = unlisteners;
-      })
-      .catch((e) => {
+    // 顺序注册并逐条保存：任一步失败或期间被 stopTracking，都能回收已注册的监听
+    void (async () => {
+      const registered: Array<() => void> = [];
+      try {
+        registered.push(await win.onMoved(onSave));
+        registered.push(await win.onResized(onSave));
+      } catch (e) {
+        for (const un of registered) {
+          try {
+            un();
+          } catch {
+            /* noop */
+          }
+        }
+        if (generation === this.trackingGeneration) {
+          this.tracking = false;
+        }
         logService.warn(`窗口状态监听启动失败: ${e}`, 'windowState');
-        this.tracking = false;
-      });
+        return;
+      }
+      // 期间已 stopTracking：立即注销刚注册的监听，避免竞态遗留
+      if (!this.tracking || generation !== this.trackingGeneration) {
+        for (const un of registered) {
+          try {
+            un();
+          } catch {
+            /* noop */
+          }
+        }
+        return;
+      }
+      this.unlisteners = registered;
+    })();
   }
 
   /** 停止监听（应用退出前可选调用） */
   stopTracking(): void {
+    this.trackingGeneration += 1;
     for (const un of this.unlisteners) {
       try {
         un();

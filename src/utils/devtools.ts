@@ -2,7 +2,7 @@
 import { logService } from '../services/logService';
 /**
  * 客户端环境与 Web 专用功能控制管理器
- * 禁用右键菜单、F12 开发者工具、F5 刷新等 Web 浏览器专用功能，保障桌面客户端体验
+ * 禁用 WebView2 原生右键菜单（由 AppContextMenu 自定义菜单替代）、F12 开发者工具、F5 刷新等 Web 浏览器专用功能
  */
 
 // 环境检测
@@ -22,7 +22,8 @@ export const isProduction = (): boolean => {
 };
 
 /**
- * 禁用浏览器默认右键菜单
+ * 阻止 WebView2 原生右键菜单
+ * 全局 AppContextMenu 会在同一 contextmenu 事件中渲染自定义菜单
  */
 export const disableContextMenu = (): void => {
   document.addEventListener(

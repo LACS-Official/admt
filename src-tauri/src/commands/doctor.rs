@@ -95,16 +95,21 @@ fn collect_listeners(port: u16) -> Vec<PortListener> {
     #[cfg(windows)]
     {
         if let Some(text) = run_capture("netstat", &["-ano", "-p", "tcp"]) {
-            let needle = format!(":{}", port);
             for line in text.lines() {
-                if !line.contains(&needle) {
-                    continue;
-                }
                 if !line.to_uppercase().contains("LISTENING") {
                     continue;
                 }
-                // 协议 本地地址 外部地址 状态 PID
+                // 协议 本地地址 外部地址 状态 PID：按本地地址列末尾端口精确匹配，避免 5037 误命中 50370
                 let cols: Vec<&str> = line.split_whitespace().collect();
+                let local_addr = match cols.get(1) {
+                    Some(v) => *v,
+                    None => continue,
+                };
+                if local_addr.rsplit(':').next().and_then(|p| p.parse::<u16>().ok())
+                    != Some(port)
+                {
+                    continue;
+                }
                 if let Some(pid_str) = cols.last() {
                     if let Ok(pid) = pid_str.parse::<u32>() {
                         if pid == 0 || seen.contains(&pid) {
@@ -142,9 +147,19 @@ fn collect_listeners(port: u16) -> Vec<PortListener> {
         }
         if pids.is_empty() {
             if let Some(text) = run_capture("ss", &["-ltnp"]) {
-                let needle = format!(":{}", port);
                 for line in text.lines() {
-                    if line.contains(&needle) {
+                    let matches_port = line.split_whitespace().any(|token| {
+                        token
+                            .rsplit(':')
+                            .next()
+                            .and_then(|p| {
+                                p.trim_end_matches(|c: char| !c.is_ascii_digit())
+                                    .parse::<u16>()
+                                    .ok()
+                            })
+                            == Some(port)
+                    });
+                    if matches_port {
                         // users:(("adb",pid=1234,fd=...))
                         for seg in line.split(',') {
                             if let Some(rest) = seg.strip_prefix("pid=") {

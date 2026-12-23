@@ -15,6 +15,7 @@ import {
 } from "@fluentui/react-icons";
 import { useThemeStore } from "../../stores/themeStore";
 import { useAppStore } from "../../stores/appStore";
+import { openSettingsWindow } from "../../services/windowManagerService";
 import { useAppConfigStore } from "../../stores/welcomeStore";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
@@ -110,7 +111,6 @@ const useStyles = makeStyles({
 const TitleBar: React.FC = () => {
   const styles = useStyles();
   const { isDarkMode, toggleTheme } = useThemeStore();
-  const { setCurrentView } = useAppStore();
   useAppConfigStore();
   const [isMaximized, setIsMaximized] = React.useState(false);
   const [isAlwaysOnTop, setIsAlwaysOnTop] = React.useState(false);
@@ -254,7 +254,7 @@ const TitleBar: React.FC = () => {
 
 
   const handleSettingsClick = () => {
-    setCurrentView("settings");
+    void openSettingsWindow();
   };
 
   return (

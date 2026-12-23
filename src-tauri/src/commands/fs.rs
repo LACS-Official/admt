@@ -476,3 +476,217 @@ pub fn get_config_file_path() -> Result<PathBuf> {
 
     Ok(default_path)
 }
+
+/// AI 对话侧边栏「产物」条目
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiArtifactInfo {
+    pub name: String,
+    pub path: String,
+    pub size: u64,
+    pub modified: u64,
+    pub ext: String,
+    pub source: String,
+}
+
+/// AI 对话侧边栏产物列表
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiArtifactsPayload {
+    pub workspace_dir: String,
+    pub artifacts: Vec<AiArtifactInfo>,
+}
+
+fn is_artifact_ext(ext: &str) -> bool {
+    matches!(
+        ext,
+        "img" | "bin" | "zip" | "tgz" | "tar" | "gz" | "apk" | "md" | "txt" | "html" | "htm"
+            | "json" | "log" | "png" | "jpg" | "jpeg" | "webp" | "sh" | "bat" | "ps1"
+            | "csv" | "xml" | "prop" | "lua" | "py" | "ofp" | "ops" | "kdz" | "ftf"
+    )
+}
+
+fn artifact_key(path: &std::path::Path) -> String {
+    path.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
+fn artifact_from_path(path: &std::path::Path, source: &str) -> Option<AiArtifactInfo> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let name = path.file_name()?.to_string_lossy().to_string();
+    if name.starts_with('.') || name.ends_with(".part") || name.ends_with(".tmp") {
+        return None;
+    }
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    Some(AiArtifactInfo {
+        name,
+        path: path.to_string_lossy().to_string(),
+        size: meta.len(),
+        modified,
+        ext,
+        source: source.to_string(),
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_artifacts_filtered(
+    dir: &std::path::Path,
+    depth: u8,
+    source: &str,
+    since: Option<u64>,
+    until: Option<u64>,
+    out: &mut Vec<AiArtifactInfo>,
+    seen: &mut std::collections::HashSet<String>,
+) {
+    if depth > 2 {
+        return;
+    }
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(_) => return,
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') || name.ends_with(".part") || name.ends_with(".tmp") {
+            continue;
+        }
+        let meta = match entry.metadata() {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if meta.is_dir() {
+            collect_artifacts_filtered(&path, depth + 1, source, since, until, out, seen);
+            continue;
+        }
+        if !meta.is_file() {
+            continue;
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if !is_artifact_ext(&ext) {
+            continue;
+        }
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if let Some(floor) = since {
+            if modified < floor {
+                continue;
+            }
+        }
+        if let Some(ceil) = until {
+            if modified > ceil {
+                continue;
+            }
+        }
+        let key = artifact_key(&path);
+        if !seen.insert(key) {
+            continue;
+        }
+        out.push(AiArtifactInfo {
+            name,
+            path: path.to_string_lossy().to_string(),
+            size: meta.len(),
+            modified,
+            ext,
+            source: source.to_string(),
+        });
+    }
+}
+
+/// 列出指定对话的产物文件。
+///
+/// 每个对话拥有独立产物目录（`<temp>/admt-conversations/<conversation-id>/`）。
+/// 当传入 `conversation_id` 时，只扫描该目录 + 会话消息中明确出现的真实文件路径，
+/// 不再按时间窗扫描公共下载目录，避免不同对话的产物互相混淆。
+/// - `paths`：从该对话工具结果/回复中解析出的候选产物路径（只保留真实存在的文件）
+/// - `since` / `until`：保留兼容旧调用；新逻辑下不再作为主要收集依据
+#[tauri::command]
+pub async fn list_ai_artifacts(
+    paths: Option<Vec<String>>,
+    since: Option<u64>,
+    until: Option<u64>,
+    conversation_id: Option<String>,
+) -> Result<AiArtifactsPayload> {
+    let conv_id = conversation_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+
+    let workspace_dir = match &conv_id {
+        Some(id) => crate::conversation_workspace::ensure_conversation_dir(id)
+            .map_err(|e| AdmtError::CommandFailed { command: "ensure_conversation_dir".into(), error: e })?,
+        None => dirs::document_dir()
+            .map(|d| d.join("ADMT").join("output"))
+            .unwrap_or_else(|| std::env::temp_dir().join("ADMT").join("output")),
+    };
+    let _ = std::fs::create_dir_all(&workspace_dir);
+
+    let mut artifacts: Vec<AiArtifactInfo> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+    // 1. 会话产物目录：递归收集本对话生成的全部文件（不受时间窗限制）
+    collect_artifacts_filtered(&workspace_dir, 0, "workspace", None, None, &mut artifacts, &mut seen);
+
+    // 2. 会话消息中明确出现的产物路径（兼容历史产物 / 用户手动指定的文件）
+    for raw in paths.unwrap_or_default() {
+        let trimmed = raw.trim().trim_matches('"').trim_matches('\'');
+        if trimmed.is_empty() {
+            continue;
+        }
+        let path = std::path::PathBuf::from(trimmed);
+        let key = artifact_key(&path);
+        if seen.contains(&key) {
+            continue;
+        }
+        if let Some(info) = artifact_from_path(&path, "conversation") {
+            seen.insert(key);
+            artifacts.push(info);
+        }
+    }
+
+    // 3. 无会话 id 的旧调用：保留公共目录时间窗兜底扫描，兼容旧前端调用
+    if conv_id.is_none() && (since.is_some() || until.is_some()) {
+        let since_floor = since.map(|s| s.saturating_sub(5));
+        let until_ceiling = until.map(|u| u.saturating_add(45));
+        let mut scan_dirs: Vec<(std::path::PathBuf, &str)> = Vec::new();
+        if let Some(downloads) = dirs::download_dir() {
+            scan_dirs.push((downloads.join("ADMT-IMG"), "downloads"));
+            scan_dirs.push((downloads.join("ADMT-ROM"), "downloads"));
+        }
+        if let Some(docs) = dirs::document_dir() {
+            scan_dirs.push((docs.join("ADMT").join("downloads"), "downloads"));
+        }
+        for (dir, source) in scan_dirs {
+            collect_artifacts_filtered(&dir, 0, source, since_floor, until_ceiling, &mut artifacts, &mut seen);
+        }
+    }
+
+    artifacts.sort_by(|a, b| b.modified.cmp(&a.modified));
+    artifacts.truncate(60);
+
+    Ok(AiArtifactsPayload {
+        workspace_dir: workspace_dir.to_string_lossy().to_string(),
+        artifacts,
+    })
+}

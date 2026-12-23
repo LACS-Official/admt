@@ -140,7 +140,7 @@ const ConsoleTitleBar: React.FC = () => {
   };
 
   return (
-    <div className={styles.titleBar} data-tauri-drag-region>
+    <div className={mergeClasses(styles.titleBar, "admt-window-titlebar")} data-tauri-drag-region>
       <div className={styles.leftSection} data-tauri-drag-region>
         <img src={admtLogo64} alt="Logo" className={styles.logo} data-tauri-drag-region />
         <Text className={styles.title} data-tauri-drag-region>

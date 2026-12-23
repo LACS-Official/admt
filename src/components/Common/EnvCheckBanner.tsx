@@ -26,7 +26,7 @@ export const EnvCheckBanner: React.FC = () => {
   const intent = hasUnavailable ? "error" : "warning";
 
   return (
-    <MessageBar intent={intent} style={{ margin: "12px 16px 0" }}>
+    <MessageBar intent={intent} style={{ margin: "12px 16px 0", flexShrink: 0 }}>
       <MessageBarBody>
         <MessageBarTitle>{t("env.banner_title")}</MessageBarTitle>
         {t("env.banner_desc", { tools: badTools.join("、") })}

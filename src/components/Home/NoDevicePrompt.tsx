@@ -27,8 +27,10 @@ const useStyles = makeStyles({
     alignItems: "center",
     width: "100%",
     maxWidth: "960px",
+    minHeight: "100%",
     margin: "0 auto",
     padding: "16px 16px 32px 16px",
+    justifyContent: "center",
     boxSizing: "border-box",
   },
   guideCard: {
@@ -84,7 +86,6 @@ const useStyles = makeStyles({
     padding: "16px 18px",
     borderRadius: "var(--admt-radius-panel)",
     backgroundColor: "var(--colorNeutralBackground2)",
-    border: "1px solid var(--colorNeutralStroke2)",
     gap: "10px",
     transition: "all 0.2s cubic-bezier(0.16, 1, 0.3, 1)",
     position: "relative",
@@ -146,8 +147,11 @@ const useStyles = makeStyles({
   },
   linkGrid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))",
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
     gap: "10px",
+    "@media (max-width: 640px)": {
+      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    },
   },
   linkBtn: {
     display: "flex",
@@ -267,7 +271,7 @@ const NoDevicePrompt: React.FC<NoDevicePromptProps> = ({
               onClick={() => setWirelessDebuggingDialogOpen(true)}
               style={{ borderRadius: "var(--admt-radius-pill)" }}
             >
-              {t('common.wireless_connection', '无线调试')}
+              {t('guide.wireless_pairing', '无线调试配对')}
             </Button>
           </div>
         </div>
@@ -277,7 +281,7 @@ const NoDevicePrompt: React.FC<NoDevicePromptProps> = ({
           {connectionSteps.map((step) => (
             <div key={step.num} className={styles.stepTile}>
               <div className={styles.stepHeader}>
-                <span className={styles.stepBadge}>STEP {step.num}</span>
+                <span className={styles.stepBadge}>{t('guide.step', { num: step.num })}</span>
                 <div
                   className={styles.stepIconWrap}
                   style={{

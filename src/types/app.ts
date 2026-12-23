@@ -17,6 +17,9 @@ export interface AIConfig {
 
 export type LogRecordingLevel = "error" | "warning" | "info" | "debug";
 
+/** 开机自启动方式：Windows 提供三种；macOS / Linux 使用系统默认（system） */
+export type AutoStartMethod = "registry" | "taskScheduler" | "startupFolder" | "system";
+
 export interface AppConfig {
   theme: "light" | "dark" | "auto";
   language: "zh-CN" | "zh-TW" | "en-US";
@@ -31,15 +34,15 @@ export interface AppConfig {
   fastbootPath?: string;
   systemTrayEnabled: boolean;
   autoStartEnabled: boolean;
+  /** 开机自启动方式（仅 Windows 可选，缺省为任务计划） */
+  autoStartMethod?: AutoStartMethod;
   minimizeToTrayOnClose: boolean;
   /** 关闭应用时是否弹窗询问（直接关闭 / 最小化到托盘） */
   closeConfirmEnabled?: boolean;
   startMinimizedToTray: boolean;
   soundEnabled: boolean;
-  /** 自动检查更新（启动时静默检查） */
-  autoCheckUpdate: boolean;
   /** 更新检查频率：startup=每次启动 / daily=每日一次 / manual=仅手动 */
-  updateCheckInterval: "startup" | "daily" | "manual";
+  updateCheckInterval: "startup" | "daily";
   carouselInterval: number;
   globalSearchHotkey?: string;
   monitorAutoStart: boolean;

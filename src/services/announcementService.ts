@@ -57,9 +57,13 @@ export class AnnouncementService {
 
     // 2. 检查缓存
     const cached = this.cache.get(cacheKey);
-    if (cached && (Date.now() - cached.timestamp < this.CACHE_TTL)) {
-      logService.debug('使用缓存的公告数据', 'Announcement');
-      return cached.data;
+    if (cached) {
+      if (Date.now() - cached.timestamp < this.CACHE_TTL) {
+        logService.debug('使用缓存的公告数据', 'Announcement');
+        return cached.data;
+      }
+      // 过期条目及时驱逐，避免缓存键空间只增不减
+      this.cache.delete(cacheKey);
     }
 
     // 3. 执行新请求
@@ -105,6 +109,13 @@ export class AnnouncementService {
         logService.debug('公告获取成功', 'Announcement');
         
         this.cache.set(cacheKey, { data, timestamp: Date.now() });
+        // 简单容量控制：超过 20 条时淘汰最早写入的条目
+        if (this.cache.size > 20) {
+          const oldestKey = this.cache.keys().next().value;
+          if (oldestKey !== undefined) {
+            this.cache.delete(oldestKey);
+          }
+        }
         return data;
 
       } catch (error) {

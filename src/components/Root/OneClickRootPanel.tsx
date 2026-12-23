@@ -19,6 +19,7 @@ import {
 } from "@fluentui/react-components";
 import {Play24Regular, Folder24Regular, ArrowSync24Regular, Dismiss24Regular, CheckmarkCircle24Regular, ArrowDownload24Regular, Document24Regular, ChevronDown24Regular, ChevronUp24Regular, Info24Regular} from "@fluentui/react-icons";
 import { open } from "@tauri-apps/plugin-dialog";
+import { invoke } from "@tauri-apps/api/core";
 import { DeviceInfo } from "../../types/device";
 import {
   oneClickRootService,
@@ -26,6 +27,7 @@ import {
   WorkflowProgressState,
   EngineCapability,
   RootPatchCapabilities,
+  RootVerification,
   PersistedWorkflow,
 } from "../../services/oneClickRootService";
 import {
@@ -538,6 +540,34 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
     setPersisted(null);
   };
 
+  // 手机端完成 Root 授权后重新校验（避免把等待授权的 Permission denied 当成失败）
+  const handleRecheckRoot = async () => {
+    if (!device?.serial) return;
+    try {
+      const verification = await invoke<RootVerification>("root_verify_root", {
+        serial: device.serial,
+      });
+      setIsDeviceRooted(verification.rooted);
+      setWorkflowState((prev) => ({
+        ...prev,
+        verification,
+        logs: [
+          ...prev.logs,
+          `[${new Date().toLocaleTimeString()}] 重新校验 Root: ${verification.detail}`,
+          ...(verification.hint ? [`[${new Date().toLocaleTimeString()}] ${verification.hint}`] : []),
+        ],
+      }));
+    } catch (e) {
+      setWorkflowState((prev) => ({
+        ...prev,
+        logs: [
+          ...prev.logs,
+          `[${new Date().toLocaleTimeString()}] 重新校验 Root 失败: ${msgOf(e)}`,
+        ],
+      }));
+    }
+  };
+
   const fetchOfficialXiaomiRom = async () => {
     if (!device) return;
     setIsQueryingRom(true);
@@ -752,7 +782,7 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
                 />
                 <Radio
                   value="online_url"
-                  label="自定义在线 ROM 下载直链（支持 payload.bin / Recovery 包）"
+                  label="自定义在线 ROM 下载直链（支持 tgz 线刷包 / Recovery 包 / payload.bin / img，按需仅提取目标镜像）"
                 />
                 <Radio
                   value="local_rom"
@@ -788,11 +818,14 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
               )}
 
               {sourceType === "online_url" && (
-                <Field label="ROM 下载直链 (URL)">
+                <Field
+                  label="ROM 下载直链 (URL，支持 .tgz / .zip / payload.bin / .img，不下载整包)"
+                  hint="小米线刷 .tgz 会流式读取到目标镜像即停止；卡刷 zip 通过 Range 只读取目标分区 payload 分片"
+                >
                   <Input
                     value={onlineUrl}
                     onChange={(_, d) => setOnlineUrl(d.value)}
-                    placeholder="https://..."
+                    placeholder="https://.../alioth_images_....tgz 或 miui_ALIOTH_....zip"
                   />
                 </Field>
               )}
@@ -856,12 +889,12 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
 
                 <Field label="目标刷入分区">
                   <Dropdown
-                    value={targetPartition === "auto" ? "自动判断 (推荐)" : targetPartition}
+                    value={targetPartition === "auto" ? "自动判断 (按设备分区表推荐)" : targetPartition}
                     selectedOptions={[targetPartition]}
                     onOptionSelect={(_, d) => setTargetPartition(d.optionValue as any)}
                   >
-                    <Option value="auto">自动判断 (推荐)</Option>
-                    <Option value="init_boot">init_boot (Android 13+)</Option>
+                    <Option value="auto">自动判断 (按设备分区表推荐)</Option>
+                    <Option value="init_boot">init_boot (仅设备存在该分区时)</Option>
                     <Option value="boot">boot (标准内核分区)</Option>
                   </Dropdown>
                 </Field>
@@ -1240,12 +1273,19 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
                     <Text weight="semibold" size={200}>设备预检</Text>
                     <Text size={200} className={styles.mono}>
                       型号 {workflowState.preflight.model || "-"} · SDK {workflowState.preflight.sdk ?? "-"} ·
+                      系统 {workflowState.preflight.buildIncremental || "-"} ·
                       BL {workflowState.preflight.bootloaderUnlocked === null || workflowState.preflight.bootloaderUnlocked === undefined ? "未知" : workflowState.preflight.bootloaderUnlocked ? "已解锁" : "未解锁"} ·
                       校验启动 {workflowState.preflight.verifiedBootState || "-"} ·
                       槽位 {workflowState.preflight.abSlot || "-"} ·
                       防回滚 {workflowState.preflight.antiRollback || "-"} ·
                       推荐分区 {workflowState.preflight.recommendedPartition} ·
                       请求分区 {workflowState.preflight.requestedPartition}
+                    </Text>
+                    <Text size={200} className={styles.mono}>
+                      设备分区表：
+                      {workflowState.preflight.availablePartitions?.length
+                        ? workflowState.preflight.availablePartitions.join(" / ")
+                        : "未检测到（已按 Android 版本推断推荐分区）"}
                     </Text>
                     {workflowState.preflight.blockers.length > 0 && (
                       <MessageBar intent="error">
@@ -1266,9 +1306,41 @@ export const OneClickRootPanel: React.FC<OneClickRootPanelProps> = ({ device }) 
                   <Text size={200} className={styles.mono}>产出镜像：{workflowState.outputImagePath}</Text>
                 )}
                 {workflowState.verification && (
-                  <MessageBar intent={workflowState.verification.rooted ? "success" : "warning"}>
-                    {workflowState.verification.rooted ? "Root 校验通过" : "Root 校验未通过"}：{workflowState.verification.detail}
-                  </MessageBar>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <MessageBar
+                      intent={
+                        workflowState.verification.rooted
+                          ? "success"
+                          : workflowState.verification.authorizationPending
+                          ? "info"
+                          : "warning"
+                      }
+                    >
+                      {workflowState.verification.rooted
+                        ? "Root 校验通过"
+                        : workflowState.verification.authorizationPending
+                        ? "已刷入 Root，等待手机授权"
+                        : "Root 校验未通过"}
+                      ：{workflowState.verification.detail}
+                    </MessageBar>
+                    {!workflowState.verification.rooted && (
+                      <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                        {workflowState.verification.hint && (
+                          <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>
+                            {workflowState.verification.hint}
+                          </Text>
+                        )}
+                        <Button
+                          size="small"
+                          appearance="secondary"
+                          icon={<ArrowSync24Regular />}
+                          onClick={handleRecheckRoot}
+                        >
+                          重新校验 Root
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 )}
                 {workflowState.error && (
                   <MessageBar intent="error">{workflowState.error}</MessageBar>

@@ -75,6 +75,10 @@ export interface RootPreflight {
   avbEnabled?: boolean | null;
   recommendedPartition: string;
   requestedPartition: string;
+  /** 设备 /dev/block/by-name 中与 Root 相关的分区（已归并 A/B 槽位） */
+  availablePartitions?: string[];
+  partitionTableDetected?: boolean;
+  buildIncremental?: string | null;
   blockers: string[];
   warnings: string[];
 }
@@ -91,6 +95,21 @@ export interface DevicePatchSession {
 export interface RootVerification {
   rooted: boolean;
   detail: string;
+  /** 设备上是否存在可用的 su（如已刷入 Magisk 但尚未授权） */
+  suInstalled?: boolean;
+  /** 已刷入 Root 但 su 仍在等待手机端授权弹窗确认 */
+  authorizationPending?: boolean;
+  engine?: string | null;
+  hint?: string | null;
+}
+
+export interface RootImageCheck {
+  deviceVersion?: string | null;
+  imageVersions: string[];
+  status: "match" | "mismatch" | "unknown";
+  compatible?: boolean | null;
+  detail: string;
+  warnings: string[];
 }
 
 export interface RootBackupRecord {
@@ -181,11 +200,26 @@ export class OneClickRootService {
     return OneClickRootService.instance;
   }
 
-  public detectRecommendedPartition(device: DeviceInfo): "boot" | "init_boot" {
+  /**
+   * 推荐分区：优先依据设备真实分区表（存在 init_boot 才选 init_boot，
+   * 如 Redmi K40 / alioth 仅有 boot），读不到分区表时才退回按 Android 版本推断。
+   */
+  public detectRecommendedPartition(
+    device: DeviceInfo,
+    availablePartitions?: string[]
+  ): "boot" | "init_boot" {
+    if (availablePartitions && availablePartitions.length > 0) {
+      if (availablePartitions.includes("init_boot")) return "init_boot";
+      if (availablePartitions.includes("boot")) return "boot";
+    }
     if (!device.properties) return "boot";
     const sdkVersion = parseInt(device.properties.sdkVersion || "0", 10);
     const androidVersion = parseInt(device.properties.androidVersion || "0", 10);
     return sdkVersion >= 33 || androidVersion >= 13 ? "init_boot" : "boot";
+  }
+
+  public async checkImageVersion(serial: string, imagePath: string): Promise<RootImageCheck> {
+    return invoke<RootImageCheck>("root_check_image_version", { serial, imagePath });
   }
 
   public async getCapabilities(): Promise<RootPatchCapabilities> {
@@ -309,22 +343,42 @@ export class OneClickRootService {
       if (this.abortRequested) throw new Error("任务已取消");
     };
 
-    const unlistenExtract = await listen<{ progress: number; status: string }>(
-      "rom-extract-progress",
-      (event) => {
-        state.progressPercent = Math.min(45, Math.max(10, event.payload.progress));
-        state.statusMessage = event.payload.status;
-        appendLog(`[提取进度] ${event.payload.status} (${event.payload.progress}%)`);
+    let unlistenExtract: (() => void) | null = null;
+    let unlistenPatch: (() => void) | null = null;
+    try {
+      unlistenExtract = await listen<{ progress: number; status: string }>(
+        "rom-extract-progress",
+        (event) => {
+          state.progressPercent = Math.min(45, Math.max(10, event.payload.progress));
+          state.statusMessage = event.payload.status;
+          appendLog(`[提取进度] ${event.payload.status} (${event.payload.progress}%)`);
+        }
+      );
+      unlistenPatch = await listen<{ progress: number; status: string }>(
+        "patch-progress",
+        (event) => {
+          state.progressPercent = Math.min(65, Math.max(40, event.payload.progress));
+          state.statusMessage = event.payload.status;
+          appendLog(`[修补进度] ${event.payload.status} (${event.payload.progress}%)`);
+        }
+      );
+    } catch (listenError) {
+      // 第二步注册失败时回收第一步已注册的监听，避免重复重试后累积
+      try {
+        unlistenExtract?.();
+      } catch {
+        /* ignore */
       }
-    );
-    const unlistenPatch = await listen<{ progress: number; status: string }>(
-      "patch-progress",
-      (event) => {
-        state.progressPercent = Math.min(65, Math.max(40, event.payload.progress));
-        state.statusMessage = event.payload.status;
-        appendLog(`[修补进度] ${event.payload.status} (${event.payload.progress}%)`);
+      try {
+        unlistenPatch?.();
+      } catch {
+        /* ignore */
       }
-    );
+      this.isRunning = false;
+      this.deviceResolve = null;
+      this.deviceReject = null;
+      throw listenError;
+    }
 
     let rawImagePath = "";
     let patchedImagePath = "";
@@ -334,6 +388,7 @@ export class OneClickRootService {
       : "boot";
     let flashed = false;
     let skippedEarly = false;
+    let pendingRootAuthorization = false;
 
     try {
       const serial = config.device?.serial;
@@ -376,7 +431,15 @@ export class OneClickRootService {
           throw new Error("无法确认 Bootloader 解锁状态。若确认已解锁，请勾选「已确认 BL 解锁」后重试");
         }
         targetPart = (preflight.requestedPartition as typeof targetPart) || targetPart;
-        appendLog(`设备: ${preflight.model || serial}，目标分区: ${targetPart}`);
+        const partitionInfo = preflight.availablePartitions?.length
+          ? `（设备分区：${preflight.availablePartitions.join(" / ")}）`
+          : "";
+        appendLog(
+          `设备: ${preflight.model || serial}，推荐分区: ${preflight.recommendedPartition}${partitionInfo}，目标分区: ${targetPart}`
+        );
+        if (preflight.buildIncremental) {
+          appendLog(`设备系统版本: ${preflight.buildIncremental}`);
+        }
         emit();
 
         // 2. 获取原始镜像
@@ -418,6 +481,28 @@ export class OneClickRootService {
           appendLog(`在线流式提取完成: ${rawImagePath}`);
         }
         if (!rawImagePath) throw new Error("未能获取到有效的分区镜像文件");
+
+        // 2.5 镜像版本匹配校验：旧版本 boot.img 刷入会导致无法开机
+        throwIfAborted();
+        let imageCheck: RootImageCheck | null = null;
+        try {
+          imageCheck = await this.checkImageVersion(serial, rawImagePath);
+        } catch (checkErr) {
+          appendLog(
+            `镜像版本校验未执行（${describeError(checkErr)}），请自行确认镜像与当前系统版本一致`
+          );
+        }
+        if (imageCheck) {
+          if (imageCheck.status === "match") {
+            appendLog(`镜像版本校验通过: ${imageCheck.detail}`);
+          } else if (imageCheck.status === "mismatch") {
+            appendLog(`镜像版本与设备系统不匹配：${imageCheck.detail}`);
+            throw new Error(`镜像版本与设备系统不匹配：${imageCheck.detail}`);
+          } else {
+            appendLog(`[提示] ${imageCheck.detail}`);
+            imageCheck.warnings?.forEach((w) => appendLog(`[提示] ${w}`));
+          }
+        }
 
         // 3. 备份原镜像（不依赖设备 root）
         if (config.backupImage !== false) {
@@ -555,7 +640,16 @@ export class OneClickRootService {
             state.verification = verification;
             appendLog(verification.detail);
             if (!verification.rooted) {
-              throw new Error(`刷入后未检测到 Root：${verification.detail}`);
+              if (verification.authorizationPending) {
+                // 已检测到 Magisk/KernelSU 的 su，但手机尚未点「允许」：属于等待授权，不是刷入失败，不能触发回滚
+                pendingRootAuthorization = true;
+                appendLog(
+                  verification.hint ||
+                    "请保持手机亮屏并解锁，在 Root 授权弹窗中点击「允许」后重新校验 Root"
+                );
+              } else {
+                throw new Error(`刷入后未检测到 Root：${verification.detail}`);
+              }
             }
           }
         }
@@ -563,7 +657,11 @@ export class OneClickRootService {
         appendLog("未启用自动刷入，流程在产物校验后结束。");
       }
 
-      updateStep("completed", 100, "流程完成");
+      updateStep(
+        "completed",
+        100,
+        pendingRootAuthorization ? "流程完成（等待手机授权 Root）" : "流程完成"
+      );
       appendLog(`修补产物: ${patchedImagePath}`);
       return true;
     } catch (err) {
@@ -593,8 +691,8 @@ export class OneClickRootService {
       this.isRunning = false;
       this.deviceResolve = null;
       this.deviceReject = null;
-      unlistenExtract();
-      unlistenPatch();
+      unlistenExtract?.();
+      unlistenPatch?.();
       try {
         await invoke<string>("root_append_workflow_log", { lines: state.logs });
       } catch {

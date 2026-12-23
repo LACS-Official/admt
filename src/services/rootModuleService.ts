@@ -550,8 +550,12 @@ done`;
       for (let i = 0; i < candidates.length; i += batchSize) {
         const batch = candidates.slice(i, i + batchSize);
         // 构建检测脚本
+        // 注意：部分设备的 toybox/busybox unzip 不支持用第二个参数按条目过滤，
+        // 且无匹配条目时退出码仍为 0；必须先用 `unzip -l` 列出全部条目，再由 grep 精确匹配
+        // 入口文件，否则会把所有第三方应用误判成 LSPosed 模块。
         const checks = batch.map(
-          (c) => `unzip -l "${c.apkPath}" assets/xposed_init >/dev/null 2>&1 && echo "XP:${c.packageName}|${c.apkPath}"`
+          (c) =>
+            `unzip -l "${c.apkPath}" 2>/dev/null | grep -qE '(^|[[:space:]])assets/xposed_init$' && echo "XP:${c.packageName}|${c.apkPath}"`
         );
         const script = checks.join(" ; ");
 

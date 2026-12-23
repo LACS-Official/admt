@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "ADMT",
-  "version": "1.5.9",
+  "version": "1.6.0",
   "identifier": "com.lacs.admt",
   "build": {
     "frontendDist": "../dist",
@@ -10,14 +10,15 @@
     "beforeBuildCommand": "npm run build"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "main",
         "title": "玩机管家",
-        "width": 1024,
-        "height": 768,
+        "width": 1280,
+        "height": 800,
         "minWidth": 1024,
-        "minHeight": 768,
+        "minHeight": 720,
         "maxWidth": 1600,
         "maxHeight": 1200,
         "resizable": true,
@@ -25,6 +26,7 @@
         "maximizable": true,
         "center": true,
         "decorations": false,
+        "transparent": true,
         "alwaysOnTop": false,
         "skipTaskbar": false,
         "dragDropEnabled": false

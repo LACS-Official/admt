@@ -179,6 +179,22 @@ impl DownloadManager {
         Ok(())
     }
 
+    /// 校验远端提供的扩展名：只允许纯字母数字，拒绝路径分隔符 / 点段 / 绝对路径等。
+    /// 扩展名会拼在软件名之后形成文件名，若不校验可通过 `../../evil` 逃逸目标目录。
+    fn sanitize_file_extension(ext: &str) -> Result<()> {
+        if ext.is_empty()
+            || !ext
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric())
+        {
+            return Err(AdmtError::PathResolution(format!(
+                "非法的文件扩展名，拒绝用于文件路径: {}",
+                ext
+            )));
+        }
+        Ok(())
+    }
+
     /// 下载文件
     async fn download_file<R: tauri::Runtime>(
         &self,
@@ -222,9 +238,10 @@ impl DownloadManager {
         // 获取应用程序下载目录
         let app_downloads_dir = Self::get_app_downloads_dir()?;
 
-        // 构建文件名（远端 software_name 会参与路径拼接，先净化防止路径穿越）
+        // 构建文件名（远端 software_name / file_extension 都参与路径拼接，先净化防止路径穿越）
         Self::sanitize_software_name(&request.software_name)?;
         let file_extension = request.file_extension.as_deref().unwrap_or("bin");
+        Self::sanitize_file_extension(file_extension)?;
         let filename = format!("{}.{}", request.software_name, file_extension);
 
         // 根据文件扩展名确定下载目录
@@ -240,6 +257,13 @@ impl DownloadManager {
         };
 
         let file_path = target_dir.join(&filename);
+        // 兜底：确认最终路径仍在目标目录内，杜绝任何形式的路径逃逸
+        if file_path.strip_prefix(&target_dir).is_err() {
+            return Err(AdmtError::PathResolution(format!(
+                "下载路径越界，拒绝写入: {}",
+                file_path.display()
+            )));
+        }
 
         // 确保下载目录存在
         if let Some(parent) = file_path.parent() {

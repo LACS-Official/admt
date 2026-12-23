@@ -1,5 +1,6 @@
 import React from 'react';
-import { Text } from "@fluentui/react-components";
+import { Text, Tooltip, mergeClasses } from "@fluentui/react-components";
+import { Copy16Regular } from "@fluentui/react-icons";
 
 interface DeviceInfoItemProps {
   label: string;
@@ -10,13 +11,17 @@ interface DeviceInfoItemProps {
 }
 
 export const DeviceInfoItem: React.FC<DeviceInfoItemProps> = ({ label, value, copyLabel, onCopyValue, styles }) => (
-  <div className={styles.infoItem}>
+  <div className={mergeClasses(styles.infoItem, "admt-info-item")}>
     <Text className={styles.infoLabel}>{label}</Text>
     <div
       className={styles.infoValue}
       onClick={() => onCopyValue(value, copyLabel)}
+      title={`点击复制${label}`}
     >
-      <Text>{value}</Text>
+      <Tooltip content={value} relationship="description" positioning="above" withArrow>
+        <Text className={styles.infoValueText}>{value}</Text>
+      </Tooltip>
+      <Copy16Regular className={`admt-copy-icon ${styles.copyIcon}`} aria-hidden="true" />
     </div>
   </div>
 );

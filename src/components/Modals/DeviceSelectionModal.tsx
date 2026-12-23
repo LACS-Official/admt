@@ -239,12 +239,17 @@ export const DeviceSelectionModal: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     listen("open-device-selection-modal", () => {
       setDeviceSelectionModalOpen(true);
-    }).then((fn) => (unlisten = fn)).catch((error) => { logService.error("未处理的异步操作失败", "DeviceSelectionModal", error instanceof Error ? error : { error: String(error) }); });
+    }).then((fn) => {
+      if (disposed) { fn(); return; }
+      unlisten = fn;
+    }).catch((error) => { logService.error("未处理的异步操作失败", "DeviceSelectionModal", error instanceof Error ? error : { error: String(error) }); });
 
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, [setDeviceSelectionModalOpen]);

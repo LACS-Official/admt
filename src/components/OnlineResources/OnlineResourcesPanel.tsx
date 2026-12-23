@@ -7,7 +7,6 @@ import { useTranslation } from 'react-i18next';
 import {makeStyles, mergeClasses, Button, SearchBox, Spinner, Body1, Caption1, Toaster, Link, shorthands} from '@fluentui/react-components';
 import {
   CloudArrowDown24Regular,
-  Search24Regular,
   ErrorCircle24Filled,
 } from '@fluentui/react-icons';
 import { OnlineSoftware, OnlineResourcesState } from '../../types/app';
@@ -43,7 +42,7 @@ const useStyles = makeStyles({
   },
   searchContainer: {
     display: 'flex',
-    gap: '12px',
+    gap: '8px',
     alignItems: 'center',
     flexShrink: 0,
     '& .fui-Input, & .fui-SearchBox': {
@@ -81,16 +80,20 @@ const useStyles = makeStyles({
   },
   chipActive: {
     backgroundColor: 'var(--colorBrandBackground2)',
-    color: 'var(--colorBrandForeground2)',
-    ...shorthands.borderColor('var(--colorBrandStroke2)'),
+    color: 'var(--colorBrandForeground1)',
+    ...shorthands.borderColor('var(--colorBrandStroke1)'),
     fontWeight: '600',
   },
   content: {
     flex: 1,
-    overflow: 'auto',
+    minHeight: 0,
+    overflowY: 'auto',
+    overflowX: 'hidden',
     display: 'flex',
     flexDirection: 'column',
     gap: '16px',
+    paddingRight: '4px',
+    paddingBottom: '24px',
   },
   softwareGrid: {
     display: 'grid',
@@ -358,7 +361,6 @@ const OnlineResourcesPanel: React.FC = () => {
         <Button
           appearance="primary"
           className={styles.pillButton}
-          icon={<Search24Regular />}
           onClick={handleSearch}
           disabled={loading}
         >

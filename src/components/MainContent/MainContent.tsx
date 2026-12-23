@@ -41,6 +41,7 @@ import { systemTrayManager } from "../../services/systemTrayManager";
 import { systemTrayService } from "../../services/systemTrayService";
 import { logService } from '../../services/logService';
 import { toggleCompanionWindow } from '../../services/companionService';
+import { openAIChatWindow, openCommandLineWindow, openSettingsWindow } from '../../services/windowManagerService';
 
 
 // 动态懒加载非首屏重型子面板，降低首屏体积并提升启动性能
@@ -48,10 +49,7 @@ const AdbZonePanel = React.lazy(() => import("../AdbTools/AdbZonePanel"));
 const FlashZonePanel = React.lazy(() => import("../FlashZone/FlashZonePanel"));
 const RootPanel = React.lazy(() => import("../Root/RootPanel"));
 const OnlineZonePanel = React.lazy(() => import("../OnlineResources/OnlineZonePanel"));
-const SettingsPanel = React.lazy(() => import("../Settings/SettingsPanel"));
-const CommandExecutePanel = React.lazy(() => import("../Others/CommandExecutePanel"));
 const LogsPanel = React.lazy(() => import("../Others/LogsPanel"));
-const AIChatPanel = React.lazy(() => import("../Console/AIChatPanel"));
 const WirelessDebuggingPanel = React.lazy(() => import("../AdbTools/WirelessDebuggingPanel"));
 
 const PanelFallback: React.FC = () => (
@@ -67,15 +65,16 @@ const useStyles = makeStyles({
     flexDirection: "row",
     overflow: "hidden",
     minHeight: 0, // flex 子项收缩，避免叠加标题栏/状态栏后底部被裁切
-    backgroundColor: "var(--colorNeutralBackground1)",
-    gap: "1px", // 添加分隔线效果
+    // 外壳底色统一落在容器上：内容区左上/左下圆角外的缺口会露出同一层底色，
+    // 让侧栏到内容区的交界在顶部和底部形成圆角过渡（材质模式下由 --admt-glass-chrome 覆盖）
+    backgroundColor: "var(--colorNeutralBackground2)",
   },
   sidebar: {
-    width: "180px", 
-    minWidth: "180px",
-    maxWidth: "250px",
-    backgroundColor: "var(--colorNeutralBackground2)", 
-    borderRight: "1px solid var(--colorNeutralStroke2)", 
+    width: "var(--admt-sidebar-width, 180px)", 
+    minWidth: "var(--admt-sidebar-width, 180px)",
+    maxWidth: "var(--admt-sidebar-width, 180px)",
+    // 背景交给外层容器，避免侧栏自身色块与内容区圆角缺口产生接缝
+    backgroundColor: "transparent",
     display: "flex",
     flexDirection: "column",
     overflow: "hidden",
@@ -133,46 +132,21 @@ const useStyles = makeStyles({
     },
   },
   tabListCollapsed: {
-    padding: "8px 0 16px 0",
+    padding: "6px 0 10px 0",
     alignItems: "center",
   },
   tabCollapsed: {
-    width: "42px",
-    minWidth: "42px",
-    maxWidth: "42px",
+    width: "44px",
+    minWidth: "44px",
+    maxWidth: "44px",
     height: "40px",
     minHeight: "40px",
     padding: "0",
     justifyContent: "center",
     "& .fui-Tab__icon": {
       marginRight: "0 !important",
-      fontSize: "18px",
+      fontSize: "20px",
     },
-  },
-  buttonGroupContainerCollapsed: {
-    padding: "8px 6px",
-    alignItems: "center",
-  },
-  aiActionButtonCollapsed: {
-    width: "42px",
-    minWidth: "42px",
-    maxWidth: "42px",
-    height: "40px",
-    padding: "0",
-    justifyContent: "center",
-  },
-  consoleButtonGroupCollapsed: {
-    flexDirection: "column",
-    gap: "6px",
-    alignItems: "center",
-  },
-  actionButtonCollapsed: {
-    width: "42px",
-    minWidth: "42px",
-    maxWidth: "42px",
-    height: "40px",
-    padding: "0",
-    justifyContent: "center",
   },
   deviceInfoCollapsed: {
     display: "flex",
@@ -217,7 +191,8 @@ const useStyles = makeStyles({
   deviceInfo: {
     padding: tokens.spacingHorizontalXS, // 增加内边距
     borderBottom: "1px solid var(--colorNeutralStroke3)", // 更淡的边框
-    backdropFilter: "blur(10px)", // 毛玻璃效果
+    // 不再使用 backdrop-filter：侧栏材质本身已是半透明，卡片再叠一层模糊会把
+    // 侧栏底色重复绘制一遍，在毛玻璃/亚克力下形成更亮的圆角色块，与侧栏背景不协调
     overflow: "hidden",
     minHeight: "auto",
     position: "relative",
@@ -343,7 +318,8 @@ const useStyles = makeStyles({
     minHeight: "120px", // 设置最小高度以匹配文字信息区域
     flexShrink: 0,
     borderRadius: "var(--admt-radius-fine)",
-    backgroundColor: "var(--colorNeutralBackground2)",
+    // 与侧栏底色保持一体：材质/壁纸模式下不再叠加深色圆角底块，避免设备图周围出现色差
+    backgroundColor: "transparent",
     position: "relative",
     overflow: "hidden",
     boxSizing: "border-box",
@@ -416,18 +392,15 @@ const useStyles = makeStyles({
     marginBottom: "4px", // 移除底部间距
   },
   deviceCodename: {
-    fontSize: "12px", // 进一步减小字体
+    fontSize: "11px",
     color: "var(--colorNeutralForeground3)",
-    lineHeight: "1.1",
+    lineHeight: "1.2",
     maxWidth: "100%",
-    wordBreak: "break-word",
-    overflowWrap: "break-word",
-    display: "-webkit-box",
-    WebkitLineClamp: 1,
-    WebkitBoxOrient: "vertical",
     overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
     fontFamily: "monospace",
-    marginTop: "4px", // 增加顶部间距
+    marginBottom: "2px",
   },
   deviceStatusSection: {
     display: "flex",
@@ -437,9 +410,9 @@ const useStyles = makeStyles({
   statusBadgeRow: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: "4px",
     minWidth: 0,
-    marginTop: "4px", // 增加顶部间距
   },
   statusLabel: {
     fontSize: "9px",
@@ -448,13 +421,14 @@ const useStyles = makeStyles({
     flexShrink: 0,
   },
   compactBadge: {
-    fontSize: "10px", // 稍微增大字体
-    padding: "3px 6px", // 增加内边距
-    minHeight: "18px", // 增加高度
-    borderRadius: "var(--admt-radius-control)", // 更圆润的边角
-    fontWeight: "500", // 增加字重
-    boxShadow: "0 1px 3px rgba(0, 0, 0, 0.1)", // 添加微妙阴影
-    width: "80px", // 自适应宽度
+    fontSize: "10px",
+    padding: "2px 8px",
+    minHeight: "20px",
+    borderRadius: "var(--admt-radius-pill)",
+    fontWeight: "500",
+    width: "auto",
+    maxWidth: "100%",
+    whiteSpace: "nowrap",
   },
 
   deviceInfoHeader: {
@@ -583,11 +557,11 @@ const useStyles = makeStyles({
   },
   tabList: {
     backgroundColor: "transparent",
-    padding: "8px 10px 16px",
+    padding: "6px 8px 12px",
     display: "flex",
     flexDirection: "column",
-    alignItems: "center",
-    gap: "8px",
+    alignItems: "stretch",
+    gap: "4px",
     flex: 1,
     overflowY: "auto",
     overflowX: "hidden",
@@ -615,27 +589,36 @@ const useStyles = makeStyles({
   tab: {
     width: "100%",
     justifyContent: "flex-start",
-    padding: "10px 12px", // Increased padding for better touch targets
+    padding: "8px 12px",
     borderRadius: "var(--admt-radius-control)",
-    minHeight: "42px", // Increased height for better visibility
-    maxWidth: "92%",
-    fontSize: "12px",
+    minHeight: "40px",
+    height: "40px",
+    maxWidth: "100%",
+    fontSize: "14px",
     fontWeight: "500",
-    transition: "all 0.2s cubic-bezier(0.4, 0, 0.2, 1)", // Smoother transition
+    lineHeight: "1.2",
+    transition: "background-color 0.15s ease, color 0.15s ease",
     position: "relative",
-    backgroundColor: "var(--colorNeutralBackground1)",
+    backgroundColor: "transparent",
     color: "var(--colorNeutralForeground2)",
     cursor: "pointer",
     overflow: "hidden",
     boxSizing: "border-box",
-    border: "1px solid transparent",
+    border: "none",
+    gap: "0",
 
-    // Icon styles
+    // 去掉 Fluent Tab 的选中/待定竖条指示器（侧边栏用扁平列表样式表达选中态）
+    "&::before, &::after": {
+      display: "none !important",
+      content: "none !important",
+    },
+
+    // Icon styles：与参考图一致，图标与文字左对齐、行高紧凑
     "& .fui-Tab__icon": {
       color: "var(--colorNeutralForeground3)",
-      fontSize: "16px", // Slightly larger icons
-      marginRight: "8px",
-      transition: "all 0.2s ease",
+      fontSize: "20px",
+      marginRight: "12px",
+      transition: "color 0.15s ease",
       flexShrink: 0,
     },
 
@@ -645,138 +628,129 @@ const useStyles = makeStyles({
       color: "var(--colorNeutralForeground1)",
 
       "& .fui-Tab__icon": {
-        color: "var(--colorBrandForeground1)",
+        color: "var(--colorNeutralForeground1)",
       },
     },
 
-    // Selected state
+    // Selected state：轻量浅底 + 品牌色文字，不再使用描边卡片
     "&[aria-selected='true']": {
-      backgroundColor: "var(--colorBrandBackground2)",
-      color: "var(--colorBrandForeground1)",
-      border: "1px solid var(--colorBrandStroke2)",
+      backgroundColor: "var(--colorNeutralBackground1Selected)",
+      color: "var(--colorNeutralForeground1)",
+      border: "none",
       fontWeight: "600",
 
       "& .fui-Tab__icon": {
         color: "var(--colorBrandForeground1)",
       },
-
-      // Left indicator for selected tab
-      "&::before": {
-        content: '""',
-        position: "absolute",
-        left: "0",
-        top: "50%",
-        transform: "translateY(-50%)",
-        width: "4px",
-        height: "70%",
-        backgroundColor: "var(--colorBrandForeground1)",
-        borderRadius: "0 var(--admt-radius-fine) var(--admt-radius-fine) 0",
-        transition: "all 0.3s ease",
-      },
-
-      // Add subtle pulse animation on selection
-      "@media (prefers-reduced-motion: no-preference)": {
-        animation: "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
-      },
     },
 
     // 简化活跃状态
     "&:active": {
-      transform: "scale(0.98)",
+      backgroundColor: "var(--colorNeutralBackground1Pressed)",
     },
   },
-  buttonGroupContainer: {
+  toolGroup: {
+    display: "grid",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    gap: "6px",
+    padding: "10px 8px 12px",
+    borderTop: "1px solid var(--colorNeutralStroke2)",
+    backgroundColor: "transparent",
+    boxSizing: "border-box",
+  },
+  toolItems: {
+    display: "contents",
+  },
+  toolTile: {
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
-    padding: "8px 10px 10px 10px",
-    borderTop: "1px solid var(--colorNeutralStroke2)",
-    backgroundColor: "var(--colorNeutralBackground1)",
-    boxSizing: "border-box",
-  },
-  aiActionButton: {
-    width: "100%",
-    height: "40px",
-    fontSize: "12px",
-    fontWeight: "600",
-    borderRadius: "var(--admt-radius-control)",
-    display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    cursor: "pointer",
-    transition: "all 0.18s cubic-bezier(0.16, 1, 0.3, 1)",
-    ...shorthands.border("1px", "solid", "var(--colorNeutralStroke2)"),
-    backgroundColor: "var(--colorNeutralBackground2)",
-    color: "var(--colorNeutralForeground1)",
-    gap: "8px",
-    boxSizing: "border-box",
-    "&:hover": {
-      backgroundColor: "var(--colorBrandBackground2)",
-      color: "var(--colorBrandForeground1)",
-      ...shorthands.borderColor("var(--colorBrandStroke2)"),
-    },
-    "&:active": {
-      transform: "scale(0.98)",
-    },
-  },
-  aiActionButtonSelected: {
-    backgroundColor: "var(--colorBrandBackground2)",
-    color: "var(--colorBrandForeground1)",
-    ...shorthands.borderColor("var(--colorBrandStroke1)"),
-    fontWeight: "600",
-  },
-  consoleButtonGroup: {
-    display: "flex",
-    gap: "6px",
+    gap: "4px",
     width: "100%",
-  },
-  actionButton: {
-    flex: 1,
-    height: "40px",
-    fontSize: "12px",
-    fontWeight: "500",
+    minHeight: "48px",
+    padding: "6px 4px",
     borderRadius: "var(--admt-radius-control)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
+    border: "none",
+    backgroundColor: "transparent",
+    color: "var(--colorNeutralForeground3)",
     cursor: "pointer",
-    transition: "all 0.18s cubic-bezier(0.16, 1, 0.3, 1)",
-    ...shorthands.border("1px", "solid", "var(--colorNeutralStroke2)"),
-    backgroundColor: "var(--colorNeutralBackground2)",
-    color: "var(--colorNeutralForeground2)",
-    gap: "6px",
+    textAlign: "center",
     boxSizing: "border-box",
+    transition: "background-color 0.15s ease, color 0.15s ease",
+    "& svg": {
+      width: "18px",
+      height: "18px",
+      color: "var(--colorNeutralForeground3)",
+      transition: "color 0.15s ease",
+    },
+    "& .fui-Text": {
+      fontSize: "10px",
+      lineHeight: "1.2",
+      color: "inherit",
+      whiteSpace: "nowrap",
+      maxWidth: "100%",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+    },
     "&:hover": {
       backgroundColor: "var(--colorNeutralBackground1Hover)",
       color: "var(--colorNeutralForeground1)",
-      ...shorthands.borderColor("var(--colorNeutralStroke1)"),
+      "& svg": {
+        color: "var(--colorNeutralForeground1)",
+      },
     },
     "&:active": {
-      transform: "scale(0.98)",
+      backgroundColor: "var(--colorNeutralBackground1Pressed)",
     },
   },
-  // 设备互联中心入口与底部其他按钮保持统一高度。
-  // 注意：这里复用了 actionButton，而它带有 flex:1（在横向按钮组里用于等宽），
-  // 在纵向容器里会把 flex-basis 压成 0，导致高度塌陷、与其它按钮不齐，
-  // 因此必须显式改成 flex:0 0 auto，让 height:40px 真正生效。
-  companionButton: {
-    height: "40px",
-    flex: "0 0 auto",
-  },
-  companionButtonCollapsed: {
-    height: "40px",
-    flex: "0 0 auto",
-  },
-  actionButtonSelected: {
-    backgroundColor: "var(--colorBrandBackground2)",
+  toolTileSelected: {
     color: "var(--colorBrandForeground1)",
-    ...shorthands.borderColor("var(--colorBrandStroke1)"),
     fontWeight: "600",
+    "& svg": {
+      color: "var(--colorBrandForeground1)",
+    },
+    "&:hover": {
+      color: "var(--colorBrandForeground1)",
+      "& svg": {
+        color: "var(--colorBrandForeground1)",
+      },
+    },
+  },
+  toolGroupCollapsed: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "2px",
+    padding: "6px 0 10px 0",
+  },
+  toolItemsCollapsed: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "2px",
+  },
+  toolTileCollapsed: {
+    width: "40px",
+    minWidth: "40px",
+    maxWidth: "40px",
+    height: "34px",
+    minHeight: "34px",
+    padding: "0",
+    gap: "0",
   },
   content: {
     flex: 1,
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
     overflow: "hidden",
-    backgroundColor: "var(--colorNeutralBackground2)",
+    backgroundColor: "var(--colorNeutralBackground1)",
+    // 与侧栏交界的左上/左下圆角，半径跟随显示设置「圆角风格」（小/标准/大）
+    borderTopLeftRadius: "var(--admt-radius-card)",
+    borderBottomLeftRadius: "var(--admt-radius-card)",
+    // 保留原侧栏右侧 1px 分隔线，改用内阴影绘制，使其沿圆角自然收尾
+    boxShadow: "inset 1px 0 0 0 var(--colorNeutralStroke2)",
     position: "relative",
 
     // 添加微妙的纹理效果
@@ -792,6 +766,12 @@ const useStyles = makeStyles({
       opacity: 0.3,
       pointerEvents: "none",
     },
+  },
+  contentBody: {
+    flex: 1,
+    minHeight: 0,
+    position: "relative",
+    overflow: "hidden",
   },
   openConsoleButton: {
     // 增加一个明显的样式区分，或者保持 consistency
@@ -817,7 +797,18 @@ const MainContent: React.FC = () => {
   const devices = useDeviceStore((state) => state.devices);
   const selectDevice = useDeviceStore((state) => state.selectDevice);
 
+  const reduceMotion = useThemeStore((state) => state.reduceMotion);
   const showConfetti = useThemeStore((state) => state.showConfetti);
+
+  // 启动时按显示设置「默认折叠侧栏」应用一次；只改折叠状态，不动侧栏结构与导航层级
+  const defaultCollapseAppliedRef = useRef(false);
+  useEffect(() => {
+    if (defaultCollapseAppliedRef.current) return;
+    defaultCollapseAppliedRef.current = true;
+    if (useThemeStore.getState().defaultCollapseSidebar) {
+      setSidebarCollapsed(true);
+    }
+  }, [setSidebarCollapsed]);
 
   const tabs = [
     {
@@ -837,7 +828,7 @@ const MainContent: React.FC = () => {
     },
     {
       id: "root" as AppView,
-      label: t("sidebar.root_zone", "Root专区"),
+      label: t("sidebar.root_zone", "Root 专区"),
       icon: <Flash24Regular />,
     },
     {
@@ -1047,8 +1038,13 @@ const MainContent: React.FC = () => {
 
   const handleTabSelect = useCallback(
     (_event: SelectTabEvent, data: SelectTabData) => {
-      if (data.value && data.value !== currentView) {
-        setCurrentView(data.value as AppView);
+      const value = data.value as AppView;
+      if (value === "settings") {
+        void openSettingsWindow();
+        return;
+      }
+      if (value && value !== currentView) {
+        setCurrentView(value);
       }
     },
     [currentView, setCurrentView],
@@ -1060,11 +1056,24 @@ const MainContent: React.FC = () => {
 
   const openConsoleWindow = useCallback((tab: 'logs' | 'command-line') => {
     if (tab === 'command-line') {
-      setCurrentView('command-line');
+      void openCommandLineWindow();
     } else {
       setCurrentView('logs');
     }
   }, [setCurrentView]);
+
+  // 旧版本持久化的二级视图（设置 / AI / 命令行）迁移为独立窗口
+  const legacyViewRedirectedRef = useRef(false);
+  useEffect(() => {
+    if (legacyViewRedirectedRef.current) return;
+    if (currentView === "settings" || currentView === "ai-chat" || currentView === "command-line") {
+      legacyViewRedirectedRef.current = true;
+      if (currentView === "settings") void openSettingsWindow();
+      else if (currentView === "ai-chat") void openAIChatWindow();
+      else void openCommandLineWindow();
+      setCurrentView("home");
+    }
+  }, [currentView, setCurrentView]);
 
   useEffect(() => {
     let unlisten1: (() => void) | undefined;
@@ -1076,14 +1085,14 @@ const MainContent: React.FC = () => {
       if (cancelled) return;
 
       listen("open-command-line-modal", () => {
-        setCurrentView("command-line");
+        void openCommandLineWindow();
       }).then((fn) => {
         if (cancelled) fn();
         else unlisten1 = fn;
       }).catch((error) => { logService.error("未处理的异步操作失败", "MainContent", error instanceof Error ? error : { error: String(error) }); });
 
       listen("execute-command-from-ai", () => {
-        setCurrentView("command-line");
+        void openCommandLineWindow();
       }).then((fn) => {
         if (cancelled) fn();
         else unlisten2 = fn;
@@ -1142,11 +1151,15 @@ const MainContent: React.FC = () => {
     }
   };
 
+  const isWirelessConnection = () => {
+    if (!selectedDevice) return false;
+    // 如果序列号包含冒号或点号（IP地址特征），或者是无线调试特定的序列号格式，判定为无线
+    return selectedDevice.serial.includes(':') || selectedDevice.serial.includes('.');
+  };
+
   const getDeviceConnectionType = () => {
     if (!selectedDevice) return "";
-    // 如果序列号包含冒号或点号（IP地址特征），或者是无线调试特定的序列号格式，判定为无线
-    const isWireless = selectedDevice.serial.includes(':') || selectedDevice.serial.includes('.');
-    return isWireless ? t('device_connection.wireless') : t('device_connection.wired');
+    return isWirelessConnection() ? t('device_connection.wireless') : t('device_connection.wired');
   };
 
   const connectedDevices = devices.filter((d) => d.connected);
@@ -1259,28 +1272,20 @@ const MainContent: React.FC = () => {
             <div className={styles.deviceTextInfo}>
               {/* 设备名称区域 */}
               <div className={styles.deviceStatusSection}>
-                {/* 设备序列号 */}
                 <Text className={styles.deviceName}>{getDeviceName()}</Text>
 
-                {/* 设备代号 */}
-                {selectedDevice.properties?.deviceName && (
-                  <Badge
-                    appearance="tint"
-                    color="brand"
-                    size="medium"
-                    className={styles.compactBadge}
-                  >
-                    {getDeviceCodeName()}
-                  </Badge>
+                {/* 设备代号作为副标题展示，不再占用独立徽章 */}
+                {getDeviceCodeName() && (
+                  <Text className={styles.deviceCodename}>{getDeviceCodeName()}</Text>
                 )}
               </div>
 
               {/* 状态信息区域 */}
-              <div className={styles.deviceStatusSection}>
-                {/* 设备模式 */}
+              <div className={styles.statusBadgeRow}>
+                {/* 设备模式：中性 chip，避免与连接状态抢视觉 */}
                 <Badge
                   appearance="tint"
-                  color="brand"
+                  color="subtle"
                   size="medium"
                   className={styles.compactBadge}
                 >
@@ -1288,7 +1293,7 @@ const MainContent: React.FC = () => {
                 </Badge>
                 <Badge
                   appearance="tint"
-                  color="brand"
+                  color={isWirelessConnection() ? "success" : "informative"}
                   size="medium"
                   className={styles.compactBadge}
                 >
@@ -1314,24 +1319,10 @@ const MainContent: React.FC = () => {
         return <RootPanel />;
       case "online-resources":
         return <OnlineZonePanel />;
-      case "settings":
-        return <SettingsPanel />;
-      case "command-line":
-        return (
-          <div style={{ height: "100%", width: "100%", overflow: "hidden" }}>
-            <CommandExecutePanel />
-          </div>
-        );
       case "logs":
         return (
           <div style={{ height: "100%", width: "100%", overflow: "hidden" }}>
             <LogsPanel />
-          </div>
-        );
-      case "ai-chat":
-        return (
-          <div style={{ height: "100%", width: "100%", overflow: "hidden" }}>
-            <AIChatPanel />
           </div>
         );
       default:
@@ -1340,8 +1331,8 @@ const MainContent: React.FC = () => {
   };
 
   return (
-    <div className={`${styles.container} startup-optimized`}>
-      <div className={mergeClasses(styles.sidebar, isSidebarCollapsed && styles.sidebarCollapsed, "sidebar-enter")}>
+    <div className={`${styles.container} admt-main-shell startup-optimized`}>
+      <div className={mergeClasses(styles.sidebar, isSidebarCollapsed && styles.sidebarCollapsed, "admt-sidebar", "sidebar-enter")}>
         {/* 顶部折叠与品牌微栏 */}
         <div className={isSidebarCollapsed ? styles.sidebarHeaderBarCollapsed : styles.sidebarHeaderBar}>
           {!isSidebarCollapsed && (
@@ -1352,6 +1343,7 @@ const MainContent: React.FC = () => {
           <Tooltip content={isSidebarCollapsed ? "展开侧边栏" : "收起侧边栏"} relationship="label" positioning={isSidebarCollapsed ? "after" : "below"}>
             <button
               type="button"
+              id="tour-sidebar-collapse"
               className={styles.sidebarCollapseBtn}
               onClick={() => setSidebarCollapsed(!isSidebarCollapsed)}
               aria-label={isSidebarCollapsed ? "展开侧边栏" : "收起侧边栏"}
@@ -1363,7 +1355,7 @@ const MainContent: React.FC = () => {
 
         {/* 设备信息区域 */}
         {isSidebarCollapsed ? (
-          <div className={styles.deviceInfoCollapsed} id="tour-device-info-collapsed">
+          <div className={styles.deviceInfoCollapsed} id="tour-device-info">
             <Tooltip
               content={
                 selectedDevice
@@ -1407,7 +1399,7 @@ const MainContent: React.FC = () => {
         {/* 标签列表 */}
         <TabList
           id="tour-nav-tabs"
-          selectedValue={currentView}
+          selectedValue={tabs.some((tab) => tab.id === currentView) ? currentView : "__none__"}
           onTabSelect={handleTabSelect}
           className={mergeClasses(styles.tabList, isSidebarCollapsed && styles.tabListCollapsed)}
           vertical // 设置为垂直模式
@@ -1432,16 +1424,12 @@ const MainContent: React.FC = () => {
           ))}
         </TabList>
 
-        <div className={mergeClasses(styles.buttonGroupContainer, isSidebarCollapsed && styles.buttonGroupContainerCollapsed)}>
-          {/* 设备互联中心按钮（独立悬浮窗；总开关关闭后整体隐藏） */}
+        <div className={mergeClasses(styles.toolGroup, isSidebarCollapsed && styles.toolGroupCollapsed)}>
+          {/* 设备互联中心入口（独立悬浮窗；总开关关闭后整体隐藏） */}
           {showCompanionEntry && (
             <Tooltip content={t("sidebar.companion", "设备互联中心")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">
               <div
-                className={mergeClasses(
-                  styles.actionButton,
-                  isSidebarCollapsed && styles.actionButtonCollapsed,
-                  isSidebarCollapsed ? styles.companionButtonCollapsed : styles.companionButton
-                )}
+                className={mergeClasses(styles.toolTile, isSidebarCollapsed && styles.toolTileCollapsed)}
                 onClick={() => {
                   toggleCompanionWindow().catch((error) => {
                     logService.error("打开设备互联中心失败", "MainContent", error instanceof Error ? error : { error: String(error) });
@@ -1456,34 +1444,26 @@ const MainContent: React.FC = () => {
             </Tooltip>
           )}
 
-          {/* AI 助手按钮 */}
+          {/* AI 助手入口 */}
           <Tooltip content={t("main.ai_assistant", "AI 智能助手")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">
             <div
-              className={mergeClasses(
-                styles.aiActionButton,
-                isSidebarCollapsed && styles.aiActionButtonCollapsed,
-                currentView === "ai-chat" && styles.aiActionButtonSelected
-              )}
-              onClick={() => setCurrentView("ai-chat")}
+              className={mergeClasses(styles.toolTile, isSidebarCollapsed && styles.toolTileCollapsed)}
+              onClick={() => { void openAIChatWindow(); }}
               title={isSidebarCollapsed ? undefined : t("main.ai_assistant", "AI 智能助手")}
               id="tour-ai-button"
             >
-              <Bot24Regular style={{ color: currentView === "ai-chat" ? "var(--colorBrandForeground1)" : undefined }} />
+              <Bot24Regular />
               {!isSidebarCollapsed && <Text>{t("main.ai_assistant", "AI 智能助手")}</Text>}
             </div>
           </Tooltip>
 
-          {/* 命令行与日志按钮组 */}
-          <div className={mergeClasses(styles.consoleButtonGroup, isSidebarCollapsed && styles.consoleButtonGroupCollapsed)}>
-            {/* 命令行按钮 */}
+          {/* 命令行与日志入口 */}
+          <div className={mergeClasses(styles.toolItems, isSidebarCollapsed && styles.toolItemsCollapsed)}>
+            {/* 命令行入口 */}
             <Tooltip content={t("main.command_line")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">
               <div
-                className={mergeClasses(
-                  styles.actionButton,
-                  isSidebarCollapsed && styles.actionButtonCollapsed,
-                  currentView === "command-line" && styles.actionButtonSelected
-                )}
-                onClick={() => setCurrentView("command-line")}
+                className={mergeClasses(styles.toolTile, isSidebarCollapsed && styles.toolTileCollapsed)}
+                onClick={() => { void openCommandLineWindow(); }}
                 title={isSidebarCollapsed ? undefined : t("main.command_line")}
                 id="tour-command-line"
               >
@@ -1491,13 +1471,13 @@ const MainContent: React.FC = () => {
                 {!isSidebarCollapsed && <Text>{t("main.command_line")}</Text>}
               </div>
             </Tooltip>
-            {/* 日志窗口按钮 */}
+            {/* 日志窗口入口 */}
             <Tooltip content={t("main.logs")} relationship="label" visible={isSidebarCollapsed ? undefined : false} positioning="after">
               <div
                 className={mergeClasses(
-                  styles.actionButton,
-                  isSidebarCollapsed && styles.actionButtonCollapsed,
-                  currentView === "logs" && styles.actionButtonSelected
+                  styles.toolTile,
+                  isSidebarCollapsed && styles.toolTileCollapsed,
+                  currentView === "logs" && styles.toolTileSelected
                 )}
                 onClick={() => setCurrentView("logs")}
                 title={isSidebarCollapsed ? undefined : t("main.logs")}
@@ -1512,26 +1492,30 @@ const MainContent: React.FC = () => {
       </div>
 
       <div
-        className={`${styles.content} main-content-enter`}
+        className={`${styles.content} admt-content main-content-enter`}
         id="tour-main-content"
       >
-        <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div
-            key={currentView}
-            initial={{ opacity: 0, x: 8 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -8 }}
-            transition={{
-              duration: 0.15,
-              ease: "easeOut"
-            }}
-            style={{ width: "100%", height: "100%", overflow: "hidden" }}
-          >
-            <React.Suspense fallback={<PanelFallback />}>
-              {renderContent()}
-            </React.Suspense>
-          </motion.div>
-        </AnimatePresence>
+        {/* 环境检测横幅放在内容区顶部，避免在横向 flex 容器中被挤成右侧整列 */}
+        <EnvCheckBanner />
+        <div className={styles.contentBody}>
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.div
+              key={currentView}
+              initial={reduceMotion ? false : { opacity: 0, x: 8 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reduceMotion ? { opacity: 1, x: 0 } : { opacity: 0, x: -8 }}
+              transition={{
+                duration: reduceMotion ? 0 : 0.15,
+                ease: "easeOut"
+              }}
+              style={{ width: "100%", height: "100%", overflow: "hidden" }}
+            >
+              <React.Suspense fallback={<PanelFallback />}>
+                {renderContent()}
+              </React.Suspense>
+            </motion.div>
+          </AnimatePresence>
+        </div>
       </div>
 
       {/* 版本检查组件 - 隐藏但功能完整 */}
@@ -1555,9 +1539,6 @@ const MainContent: React.FC = () => {
         }}
         showStatusMessage={false} // 不显示状态消息，避免干扰用户
       />
-
-      {/* 环境检测横幅 */}
-      <EnvCheckBanner />
 
       {/* 离线设备提示弹窗 */}
       <Dialog

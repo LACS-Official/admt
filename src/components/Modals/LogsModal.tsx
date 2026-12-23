@@ -41,12 +41,17 @@ export const LogsModal: React.FC = () => {
   const setLogsModalOpen = useAppStore((state) => state.setLogsModalOpen);
 
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     listen("open-logs-modal", () => {
       setLogsModalOpen(true);
-    }).then((fn) => (unlisten = fn)).catch((error) => { logService.error("未处理的异步操作失败", "LogsModal", error instanceof Error ? error : { error: String(error) }); });
+    }).then((fn) => {
+      if (disposed) { fn(); return; }
+      unlisten = fn;
+    }).catch((error) => { logService.error("未处理的异步操作失败", "LogsModal", error instanceof Error ? error : { error: String(error) }); });
 
     return () => {
+      disposed = true;
       if (unlisten) unlisten();
     };
   }, [setLogsModalOpen]);

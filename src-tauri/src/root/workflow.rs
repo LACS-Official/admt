@@ -10,8 +10,9 @@ use crate::root::patch::{
 use crate::utils::{execute_adb_command, execute_fastboot_command};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use tauri::Manager;
 
@@ -59,8 +60,118 @@ pub struct RootPreflight {
     pub avb_enabled: Option<bool>,
     pub recommended_partition: String,
     pub requested_partition: String,
+    pub available_partitions: Vec<String>,
+    pub partition_table_detected: bool,
+    pub build_incremental: Option<String>,
     pub blockers: Vec<String>,
     pub warnings: Vec<String>,
+}
+
+const ROOT_RELEVANT_PARTITIONS: [&str; 8] = [
+    "boot",
+    "init_boot",
+    "vendor_boot",
+    "recovery",
+    "dtbo",
+    "vbmeta",
+    "super",
+    "misc",
+];
+
+fn normalize_partition_name(raw: &str) -> String {
+    let name = raw.trim();
+    for suffix in ["_a", "_b"] {
+        if let Some(base) = name.strip_suffix(suffix) {
+            if !base.is_empty() {
+                return base.to_string();
+            }
+        }
+    }
+    name.to_string()
+}
+
+/// 解析 `ls /dev/block/by-name` 输出，归并 A/B 槽位后缀，仅保留与 Root 刷写相关的分区。
+fn parse_root_relevant_partitions(output: &str) -> Vec<String> {
+    let mut set = BTreeSet::new();
+    for token in output.split_whitespace() {
+        let base = normalize_partition_name(token);
+        if ROOT_RELEVANT_PARTITIONS.contains(&base.as_str()) {
+            set.insert(base);
+        }
+    }
+    set.into_iter().collect()
+}
+
+/// 设备真实分区表优先：存在 init_boot 才推荐 init_boot，仅有 boot（如 Redmi K40 / alioth）时推荐 boot；
+/// 只有读不到分区表时才退回按 SDK 版本推断。
+fn infer_recommended_partition(
+    available: &[String],
+    table_detected: bool,
+    sdk: Option<i32>,
+) -> &'static str {
+    if table_detected {
+        if available.iter().any(|p| p == "init_boot") {
+            return "init_boot";
+        }
+        if available.iter().any(|p| p == "boot") {
+            return "boot";
+        }
+    }
+    if sdk.map(|v| v >= 33).unwrap_or(false) {
+        "init_boot"
+    } else {
+        "boot"
+    }
+}
+
+fn is_version_token(token: &str) -> bool {
+    let rest = if let Some(r) = token.strip_prefix("OS") {
+        r
+    } else if let Some(r) = token.strip_prefix('V') {
+        r
+    } else {
+        return false;
+    };
+    let parts: Vec<&str> = rest.split('.').collect();
+    if parts.len() < 4 {
+        return false;
+    }
+    let last = parts[parts.len() - 1];
+    if last.len() < 3 || !last.chars().all(|c| c.is_ascii_uppercase()) {
+        return false;
+    }
+    parts[..parts.len() - 1]
+        .iter()
+        .all(|seg| !seg.is_empty() && seg.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// 从镜像字节中提取形如 `V816.0.10.0.TKHCNXM` / `OS1.0.10.0.TKHCNXM` 的版本标识。
+fn extract_version_tokens(data: &[u8]) -> Vec<String> {
+    let mut tokens: Vec<String> = Vec::new();
+    let len = data.len();
+    let mut i = 0usize;
+    while i < len {
+        let b = data[i];
+        let boundary_ok = i == 0 || !data[i - 1].is_ascii_alphanumeric();
+        let starts = boundary_ok
+            && (b == b'V' || (b == b'O' && i + 1 < len && data[i + 1] == b'S'));
+        if !starts {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < len && (data[j].is_ascii_alphanumeric() || data[j] == b'.') {
+            j += 1;
+        }
+        if let Ok(text) = std::str::from_utf8(&data[i..j]) {
+            let trimmed = text.trim_end_matches('.');
+            if is_version_token(trimmed) && !tokens.iter().any(|t| t == trimmed) {
+                tokens.push(trimmed.to_string());
+            }
+        }
+        i = j.max(i + 1);
+    }
+    tokens
 }
 
 fn parse_getprop(output: &str, key: &str) -> Option<String> {
@@ -107,6 +218,8 @@ pub async fn root_preflight(serial: String, partition: String) -> Result<RootPre
     let model = parse_getprop(&props, "ro.product.model");
     let sdk = parse_getprop(&props, "ro.build.version.sdk")
         .and_then(|v| v.parse::<i32>().ok());
+    let build_incremental = parse_getprop(&props, "ro.build.version.incremental")
+        .or_else(|| parse_getprop(&props, "ro.build.display.id"));
     let locked = parse_getprop(&props, "ro.boot.flash.locked");
     let verified = parse_getprop(&props, "ro.boot.verifiedbootstate");
     let slot = parse_getprop(&props, "ro.boot.slot_suffix");
@@ -151,11 +264,32 @@ pub async fn root_preflight(serial: String, partition: String) -> Result<RootPre
         );
     }
 
-    let recommended = if sdk.map(|v| v >= 33).unwrap_or(false) {
-        "init_boot"
+    // 以设备真实分区表为准（如 Redmi K40 / alioth 只有 boot，没有 init_boot），
+    // 读不到分区表时才退回按 SDK 版本推断，避免把 Android 13+ 设备误导向 init_boot。
+    let partition_output = if connected {
+        match adb_run(&serial, &["shell", "ls -1 /dev/block/by-name"], 15).await {
+            Ok(out) if !out.trim().is_empty() => out,
+            _ => adb_run(&serial, &["shell", "ls /dev/block/by-name"], 15)
+                .await
+                .unwrap_or_default(),
+        }
     } else {
-        "boot"
+        String::new()
+    };
+    let available_partitions = parse_root_relevant_partitions(&partition_output);
+    let partition_table_detected = !available_partitions.is_empty();
+    if connected && !partition_table_detected {
+        warnings.push(
+            "未能读取设备分区表（/dev/block/by-name），推荐分区仅按 Android 版本推断，请人工确认"
+                .to_string(),
+        );
     }
+
+    let recommended = infer_recommended_partition(
+        &available_partitions,
+        partition_table_detected,
+        sdk,
+    )
     .to_string();
 
     let requested = if partition == "auto" || partition.is_empty() {
@@ -167,6 +301,13 @@ pub async fn root_preflight(serial: String, partition: String) -> Result<RootPre
         warnings.push(format!(
             "当前系统建议写入 {} 分区，已选择 {}，请确认与机型一致",
             recommended, requested
+        ));
+    }
+    if partition_table_detected && !available_partitions.iter().any(|p| p == &requested) {
+        blockers.push(format!(
+            "设备分区表中不存在 {} 分区（检测到：{}），请改选「自动判断」或设备实际存在的分区",
+            requested,
+            available_partitions.join(" / ")
         ));
     }
 
@@ -182,6 +323,9 @@ pub async fn root_preflight(serial: String, partition: String) -> Result<RootPre
         avb_enabled,
         recommended_partition: recommended,
         requested_partition: requested,
+        available_partitions,
+        partition_table_detected,
+        build_incremental,
         blockers,
         warnings,
     })
@@ -191,8 +335,14 @@ pub async fn root_preflight(serial: String, partition: String) -> Result<RootPre
 #[tauri::command]
 pub async fn root_wait_for_fastboot(serial: String, timeout_secs: Option<u64>) -> Result<bool> {
     let limit = timeout_secs.unwrap_or(60).clamp(5, 180);
-    for _ in 0..limit {
-        if let Ok(result) = execute_fastboot_command(&["devices"], Some(5)).await {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(limit);
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        let step_secs = remaining.as_secs().clamp(1, 5);
+        if let Ok(result) = execute_fastboot_command(&["devices"], Some(step_secs)).await {
             let output = format!(
                 "{} {}",
                 result.output,
@@ -211,7 +361,11 @@ pub async fn root_wait_for_fastboot(serial: String, timeout_secs: Option<u64>) -
                 return Ok(true);
             }
         }
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        tokio::time::sleep(remaining.min(std::time::Duration::from_secs(1))).await;
     }
     Ok(false)
 }
@@ -220,8 +374,14 @@ pub async fn root_wait_for_fastboot(serial: String, timeout_secs: Option<u64>) -
 #[tauri::command]
 pub async fn root_wait_for_adb(serial: String, timeout_secs: Option<u64>) -> Result<bool> {
     let limit = timeout_secs.unwrap_or(180).clamp(10, 600);
-    for _ in 0..limit {
-        if let Ok(result) = execute_adb_command(&["devices"], Some(5)).await {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(limit);
+    loop {
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        let step_secs = remaining.as_secs().clamp(1, 5);
+        if let Ok(result) = execute_adb_command(&["devices"], Some(step_secs)).await {
             let online = result.output.lines().any(|line| {
                 let mut parts = line.split_whitespace();
                 let dev = parts.next().unwrap_or("");
@@ -232,7 +392,11 @@ pub async fn root_wait_for_adb(serial: String, timeout_secs: Option<u64>) -> Res
                 return Ok(true);
             }
         }
-        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        tokio::time::sleep(remaining.min(std::time::Duration::from_secs(1))).await;
     }
     Ok(false)
 }
@@ -242,27 +406,282 @@ pub async fn root_wait_for_adb(serial: String, timeout_secs: Option<u64>) -> Res
 pub struct RootVerification {
     pub rooted: bool,
     pub detail: String,
+    pub su_installed: bool,
+    pub authorization_pending: bool,
+    pub engine: Option<String>,
+    pub hint: Option<String>,
+}
+
+async fn detect_root_engine(serial: &str) -> Option<String> {
+    let raw = adb_run(serial, &["shell", "su -v"], 12).await.ok()?;
+    raw.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_string)
+}
+
+fn format_root_engine_label(raw: &str) -> String {
+    if let Some(ver) = raw.strip_suffix(":MAGISKSU") {
+        format!("Magisk {}", ver)
+    } else if raw.to_ascii_uppercase().contains("KERNELSU") {
+        "KernelSU".to_string()
+    } else if raw.to_ascii_uppercase().contains("APATCH") {
+        "APatch".to_string()
+    } else {
+        raw.to_string()
+    }
 }
 
 #[tauri::command]
 pub async fn root_verify_root(serial: String) -> Result<RootVerification> {
-    let output = match adb_run(&serial, &["shell", "su -c id"], 20).await {
-        Ok(v) => v,
-        Err(e) => {
-            return Ok(RootVerification {
-                rooted: false,
-                detail: format!("未取得 root 授权: {}", e),
-            })
-        }
-    };
-    let rooted = output.contains("uid=0");
-    Ok(RootVerification {
-        rooted,
-        detail: if rooted {
-            "su 返回 uid=0，Root 生效".to_string()
+    let su_try = adb_run(&serial, &["shell", "su -c id"], 20).await;
+    let id_output = su_try
+        .as_ref()
+        .map(|v| v.trim().to_string())
+        .unwrap_or_default();
+
+    if su_try.is_ok() && id_output.contains("uid=0") {
+        let engine = detect_root_engine(&serial).await;
+        return Ok(RootVerification {
+            rooted: true,
+            detail: "su 返回 uid=0，Root 生效".to_string(),
+            su_installed: true,
+            authorization_pending: false,
+            engine,
+            hint: None,
+        });
+    }
+
+    // 刚刷入 Magisk 后首次 su 请求需要在手机上点「允许」；未授权前 su -c id 会返回
+    // Permission denied。这里区分「已刷入但等待授权」与「未检测到 su」，避免把等待授权误判为失败。
+    let engine_raw = detect_root_engine(&serial).await;
+    let su_installed = engine_raw.is_some();
+    let engine_label = engine_raw.as_deref().map(format_root_engine_label);
+
+    if su_installed {
+        let denied = if id_output.is_empty() {
+            su_try
+                .as_ref()
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default()
         } else {
-            format!("su 未返回 root 身份: {}", output.trim())
+            id_output
+        };
+        let engine_text = engine_label.clone().unwrap_or_else(|| "su".to_string());
+        let reason = if denied.trim().is_empty() {
+            "等待授权".to_string()
+        } else {
+            denied.trim().to_string()
+        };
+        return Ok(RootVerification {
+            rooted: false,
+            detail: format!(
+                "检测到 {} 已运行，但 su 尚未授权（{}）：请解锁手机，在授权弹窗中点击「允许」后重新校验",
+                engine_text, reason
+            ),
+            su_installed: true,
+            authorization_pending: true,
+            engine: engine_label,
+            hint: Some(
+                "请保持手机亮屏并解锁：打开 Magisk（或其他 Root 管理器）→ 超级用户，给 Shell / ADB 授权；下一次 su 请求时在弹窗点「允许」。"
+                    .to_string(),
+            ),
+        });
+    }
+
+    let reason = match su_try {
+        Err(e) => e.to_string(),
+        Ok(out) => out.trim().to_string(),
+    };
+    Ok(RootVerification {
+        rooted: false,
+        detail: if reason.is_empty() {
+            "未检测到 su 或 Root 守护进程，Root 未生效".to_string()
+        } else {
+            format!("未检测到 su 或 Root 守护进程，Root 未生效：{}", reason)
         },
+        su_installed: false,
+        authorization_pending: false,
+        engine: None,
+        hint: Some(
+            "请确认已刷入修补后的 boot/init_boot 镜像并重启，且设备已完成开机。".to_string(),
+        ),
+    })
+}
+
+// ---------------------------------------------------------------- 镜像版本匹配
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootImageCheck {
+    pub device_version: Option<String>,
+    pub image_versions: Vec<String>,
+    /// "match" | "mismatch" | "unknown"
+    pub status: String,
+    pub compatible: Option<bool>,
+    pub detail: String,
+    pub warnings: Vec<String>,
+}
+
+struct ImageScanResult {
+    versions: Vec<String>,
+    matched_device: bool,
+}
+
+async fn fetch_device_versions(serial: &str) -> Vec<String> {
+    let shell = "getprop ro.build.version.incremental; getprop ro.system.build.version.incremental; getprop ro.mi.os.version.incremental; getprop ro.build.display.id";
+    let mut versions: Vec<String> = Vec::new();
+    if let Ok(raw) = adb_run(serial, &["shell", shell], 20).await {
+        for line in raw.lines() {
+            let value = line.trim();
+            if !value.is_empty() && !versions.iter().any(|v| v == value) {
+                versions.push(value.to_string());
+            }
+        }
+    }
+    versions
+}
+
+fn scan_image_for_versions(
+    path: &Path,
+    device_versions: &[String],
+) -> Result<ImageScanResult> {
+    let mut file = fs::File::open(path)
+        .map_err(|e| AdmtError::Io(format!("打开镜像文件失败: {}", e)))?;
+    let needles: Vec<Vec<u8>> = device_versions
+        .iter()
+        .filter(|v| !v.is_empty())
+        .map(|v| v.as_bytes().to_vec())
+        .collect();
+    let mut versions: Vec<String> = Vec::new();
+    let mut matched_device = false;
+    let mut carry: Vec<u8> = Vec::new();
+    let chunk_size = 4 * 1024 * 1024usize;
+    let overlap = 256usize;
+    let mut buf = vec![0u8; chunk_size];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| AdmtError::Io(format!("读取镜像失败: {}", e)))?;
+        if n == 0 {
+            break;
+        }
+        let mut window = Vec::with_capacity(carry.len() + n);
+        window.extend_from_slice(&carry);
+        window.extend_from_slice(&buf[..n]);
+        for token in extract_version_tokens(&window) {
+            if !versions.contains(&token) {
+                versions.push(token);
+            }
+        }
+        if !matched_device && !needles.is_empty() {
+            matched_device = needles
+                .iter()
+                .any(|needle| window.windows(needle.len()).any(|w| w == needle.as_slice()));
+        }
+        let keep = window.len().min(overlap);
+        carry = window[window.len() - keep..].to_vec();
+    }
+    Ok(ImageScanResult {
+        versions,
+        matched_device,
+    })
+}
+
+fn evaluate_image_version(
+    device_version: Option<&str>,
+    image_versions: &[String],
+    raw_match: bool,
+) -> (String, Option<bool>, String) {
+    let device = device_version.map(str::trim).filter(|s| !s.is_empty());
+    if image_versions.is_empty() {
+        return (
+            "unknown".to_string(),
+            None,
+            "未能从镜像中识别到版本标识，已跳过版本匹配校验，请自行确认镜像与当前系统版本一致"
+                .to_string(),
+        );
+    }
+    let token_match = device
+        .map(|d| image_versions.iter().any(|v| v.eq_ignore_ascii_case(d)))
+        .unwrap_or(false);
+    if raw_match || token_match {
+        return (
+            "match".to_string(),
+            Some(true),
+            format!(
+                "镜像版本与设备当前系统一致（{}）",
+                device.unwrap_or("-")
+            ),
+        );
+    }
+    let preview = image_versions
+        .iter()
+        .take(3)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(" / ");
+    match device {
+        Some(d) => (
+            "mismatch".to_string(),
+            Some(false),
+            format!(
+                "镜像版本（{}）与设备当前系统版本（{}）不一致，刷入后可能无法开机，请使用与当前系统一致的原厂镜像",
+                preview, d
+            ),
+        ),
+        None => (
+            "unknown".to_string(),
+            None,
+            format!(
+                "无法读取设备当前系统版本，镜像内版本为 {}，请人工确认是否匹配",
+                preview
+            ),
+        ),
+    }
+}
+
+/// 校验待修补/刷入的镜像是否与设备当前系统版本一致，避免拿旧版本 boot.img 刷入导致无法开机。
+#[tauri::command]
+pub async fn root_check_image_version(
+    serial: String,
+    image_path: String,
+) -> Result<RootImageCheck> {
+    let path = PathBuf::from(&image_path);
+    if !path.is_file() {
+        return Err(AdmtError::Command(format!(
+            "镜像文件不存在: {}",
+            image_path
+        )));
+    }
+    let device_versions = fetch_device_versions(&serial).await;
+    let device_version = device_versions.first().cloned();
+    let scan = scan_image_for_versions(&path, &device_versions)?;
+    let (status, compatible, detail) = evaluate_image_version(
+        device_version.as_deref(),
+        &scan.versions,
+        scan.matched_device,
+    );
+    let mut warnings = Vec::new();
+    if status == "mismatch" {
+        warnings.push(
+            "继续使用版本不匹配的镜像可能导致设备无法开机，请优先使用与当前系统版本一致的原厂镜像。"
+                .to_string(),
+        );
+    }
+    if status == "unknown" {
+        warnings.push(
+            "未能从镜像中读取到系统版本标识，建议核对镜像来源与当前系统版本。".to_string(),
+        );
+    }
+    Ok(RootImageCheck {
+        device_version,
+        image_versions: scan.versions,
+        status,
+        compatible,
+        detail,
+        warnings,
     })
 }
 
@@ -530,6 +949,7 @@ pub async fn root_flash_patched_image(
     partition: String,
     image_path: String,
     disable_avb: Option<bool>,
+    vbmeta_path: Option<String>,
 ) -> Result<crate::device::CommandResult> {
     let image = PathBuf::from(&image_path);
     validate_input_image(&image)?;
@@ -541,12 +961,32 @@ pub async fn root_flash_patched_image(
     }
 
     if disable_avb.unwrap_or(false) {
+        let vbmeta_file = vbmeta_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                AdmtError::Command(
+                    "已启用「禁用 AVB 校验」，但未提供 vbmeta 镜像路径（vbmetaPath）。请从当前固件提取 vbmeta.img 后重试，或取消该选项直接刷入修补镜像。"
+                        .to_string(),
+                )
+            })?;
+        let vbmeta_buf = PathBuf::from(vbmeta_file);
+        if !vbmeta_buf.is_file() {
+            return Err(AdmtError::Command(format!(
+                "vbmeta 镜像不存在：{}",
+                vbmeta_buf.display()
+            )));
+        }
+        let vbmeta_path_str = vbmeta_buf.to_string_lossy().into_owned();
         let vbmeta_args = vec![
             "-s",
             serial.as_str(),
-            "flash",
+            "--disable-verity",
             "--disable-verification",
+            "flash",
             "vbmeta",
+            vbmeta_path_str.as_str(),
         ];
         let vbmeta = execute_fastboot_command(&vbmeta_args, Some(120)).await?;
         if !vbmeta.success {
@@ -621,4 +1061,71 @@ pub async fn root_restore_backup(
     let result = execute_fastboot_command(&args, Some(600)).await?;
     log::info!("[root-rollback] {}", json!({"serial": serial, "partition": partition}));
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alioth_partition_table_has_boot_without_init_boot() {
+        let output = "boot_a\nboot_b\nvendor_boot_a\nvendor_boot_b\nvbmeta_a\nvbmeta_b\nvbmeta_system_a\nvbmeta_system_b\ndtb_a\ndtb_b\nsuper\nsplash_a\nsplash_b\n";
+        let parsed = parse_root_relevant_partitions(output);
+        assert!(parsed.contains(&"boot".to_string()));
+        assert!(parsed.contains(&"vendor_boot".to_string()));
+        assert!(parsed.contains(&"vbmeta".to_string()));
+        assert!(!parsed.contains(&"init_boot".to_string()));
+        // 重复 A/B 槽位归并后不重复
+        assert_eq!(parsed.iter().filter(|p| *p == "boot").count(), 1);
+    }
+
+    #[test]
+    fn recommended_partition_prefers_real_partition_table_over_sdk() {
+        let alioth = vec!["boot".to_string(), "vendor_boot".to_string(), "vbmeta".to_string()];
+        // Android 13 但实际没有 init_boot：必须推荐 boot
+        assert_eq!(infer_recommended_partition(&alioth, true, Some(33)), "boot");
+
+        let gki = vec!["boot".to_string(), "init_boot".to_string()];
+        assert_eq!(infer_recommended_partition(&gki, true, Some(33)), "init_boot");
+        // 读不到分区表时才按 SDK 版本推断
+        assert_eq!(infer_recommended_partition(&[], false, Some(33)), "init_boot");
+        assert_eq!(infer_recommended_partition(&[], false, Some(30)), "boot");
+    }
+
+    #[test]
+    fn extracts_hyperos_version_tokens_and_ignores_noise() {
+        let data = b"xx\x00ro.build.version.incremental=V816.0.10.0.TKHCNXM\x00OS1.0.10.0.TKHCNXM\x00Version 12.5.1 bad V1.2 NOTATOKEN\x00";
+        let tokens = extract_version_tokens(data);
+        assert!(tokens.contains(&"V816.0.10.0.TKHCNXM".to_string()));
+        assert!(tokens.contains(&"OS1.0.10.0.TKHCNXM".to_string()));
+        assert!(!tokens.iter().any(|t| t == "V1.2"));
+    }
+
+    #[test]
+    fn image_version_check_detects_old_boot_mismatch() {
+        let device = Some("V816.0.10.0.TKHCNXM");
+        let (status, compatible, detail) =
+            evaluate_image_version(device, &["V816.0.10.0.TKHCNXM".to_string()], false);
+        assert_eq!(status, "match");
+        assert_eq!(compatible, Some(true));
+        assert!(detail.contains("一致"));
+
+        let (status, compatible, detail) =
+            evaluate_image_version(device, &["V816.0.6.0.TKHCNXM".to_string()], false);
+        assert_eq!(status, "mismatch");
+        assert_eq!(compatible, Some(false));
+        assert!(detail.contains("V816.0.6.0.TKHCNXM"));
+        assert!(detail.contains("V816.0.10.0.TKHCNXM"));
+
+        let (status, compatible, _) = evaluate_image_version(device, &[], false);
+        assert_eq!(status, "unknown");
+        assert_eq!(compatible, None);
+    }
+
+    #[test]
+    fn magisk_su_version_label_is_human_readable() {
+        assert_eq!(format_root_engine_label("30.7:MAGISKSU"), "Magisk 30.7");
+        assert_eq!(format_root_engine_label("KernelSU 3.1"), "KernelSU");
+        assert_eq!(format_root_engine_label("APatch 0.11"), "APatch");
+    }
 }

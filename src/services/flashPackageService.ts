@@ -37,6 +37,42 @@ export interface OppoDecryptResult {
   images: string[];
 }
 
+/** 刷机脚本信息（编辑 / ARB 解析） */
+export interface FlashScriptInfo {
+  scriptPath: string;
+  content: string;
+  bytes: number;
+  /** 脚本当前要求的 ARB 等级（CURRENT_ANTI_VER） */
+  antiVersion?: string | null;
+  /** 修改前 .admt.bak 备份中的原始 ARB 等级 */
+  originalAnti?: string | null;
+  product?: string | null;
+  /** 是否已被 ADMT 改写以绕过防回滚校验 */
+  arbPatched: boolean;
+  hasBackup: boolean;
+}
+
+/** 单个脚本防回滚自动改写结果 */
+export interface FlashScriptPatchResult {
+  scriptPath: string;
+  changed: boolean;
+  /** anti_variable | disabled_abort_block | none */
+  strategy: string;
+  oldAnti?: string | null;
+  newAnti?: string | null;
+  backupPath?: string | null;
+  message: string;
+  script: FlashScriptInfo;
+}
+
+/** 批量脚本防回滚改写结果 */
+export interface FlashPackageArbPatchResult {
+  scriptDir: string;
+  targetAnti: string;
+  changedCount: number;
+  results: FlashScriptPatchResult[];
+}
+
 /** 识别完整线刷包类型并列出条目（只读） */
 export async function parseFlashPackage(packagePath: string): Promise<FlashPackageParseResult> {
   try {
@@ -81,6 +117,70 @@ export async function parseFlashScript(scriptPath: string): Promise<FlashScriptS
     return result;
   } catch (e) {
     logService.error(`刷写脚本解析失败: ${e}`, 'FlashPackage');
+    throw e;
+  }
+}
+
+/** 读取刷机脚本文本与 ARB / 机型解析信息 */
+export async function readFlashScript(scriptPath: string): Promise<FlashScriptInfo> {
+  try {
+    return await invoke<FlashScriptInfo>('read_flash_script', { scriptPath });
+  } catch (e) {
+    logService.error(`读取刷机脚本失败: ${e}`, 'FlashPackage');
+    throw e;
+  }
+}
+
+/** 保存编辑后的刷机脚本（首次修改自动备份 .admt.bak） */
+export async function writeFlashScript(scriptPath: string, content: string): Promise<FlashScriptInfo> {
+  try {
+    const result = await invoke<FlashScriptInfo>('write_flash_script', { scriptPath, content });
+    logService.info(`刷机脚本已保存: ${scriptPath}（${result.bytes} 字节）`, 'FlashPackage');
+    return result;
+  } catch (e) {
+    logService.error(`保存刷机脚本失败: ${e}`, 'FlashPackage');
+    throw e;
+  }
+}
+
+/** 自动改写单个脚本的防回滚检查（CURRENT_ANTI_VER 或拦截块） */
+export async function patchFlashScriptArb(
+  scriptPath: string,
+  targetAnti: string,
+): Promise<FlashScriptPatchResult> {
+  try {
+    const result = await invoke<FlashScriptPatchResult>('patch_flash_script_arb', {
+      scriptPath,
+      targetAnti,
+    });
+    logService.warn(
+      `刷机脚本防回滚改写: ${scriptPath} changed=${result.changed} strategy=${result.strategy} ${result.message}`,
+      'FlashPackage',
+    );
+    return result;
+  } catch (e) {
+    logService.error(`改写刷机脚本失败: ${e}`, 'FlashPackage');
+    throw e;
+  }
+}
+
+/** 批量自动改写目录内 flash_all*.bat / .sh 的防回滚检查 */
+export async function patchFlashPackageArb(
+  scriptDir: string,
+  targetAnti: string,
+): Promise<FlashPackageArbPatchResult> {
+  try {
+    const result = await invoke<FlashPackageArbPatchResult>('patch_flash_package_arb', {
+      scriptDir,
+      targetAnti,
+    });
+    logService.warn(
+      `线刷包防回滚批量改写: ${scriptDir} 修改 ${result.changedCount}/${result.results.length} 个脚本，目标 ARB ${targetAnti}`,
+      'FlashPackage',
+    );
+    return result;
+  } catch (e) {
+    logService.error(`批量改写刷机脚本失败: ${e}`, 'FlashPackage');
     throw e;
   }
 }

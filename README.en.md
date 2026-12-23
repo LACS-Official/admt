@@ -1,525 +1,315 @@
 <div align="center">
 
-#  Android Device Management Tool (ADMT / 玩机管家)
+# Android Device Management Tool (ADMT / 玩机管家)
 
-**A High-Performance, Modern, Cross-Platform Android Device Management Suite Built with Tauri v2 + React**
+**A Cross-Platform Android Device Management & Flashing Desktop Toolkit Built with Tauri v2 + Rust + React**
 
- **Official Website**: [https://admt.lacs.cc](https://admt.lacs.cc)
+**Official Website**: [https://admt.lacs.cc](https://admt.lacs.cc)
 
 English | [简体中文](./README.md)
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-FFC107.svg?logo=tauri)](https://tauri.app)
 [![React](https://img.shields.io/badge/React-18-61DAFB.svg?logo=react)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6.svg?logo=typescript)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6.svg?logo=typescript)](https://www.typescriptlang.org/)
 [![Rust](https://img.shields.io/badge/Rust-1.75+-000000.svg?logo=rust)](https://www.rust-lang.org/)
-
-<br />
-
-<p align="center">
-  <img src="./public/github/bg.png" alt="ADMT Project Interface and Architecture Preview" width="100%" />
-</p>
 
 </div>
 
----
-
-##  About & Open Source Statement
-
->  **A Message from the Developers**:
-> Over the past year, ADMT has been fully maintained and continuously crafted for free by the **LACS Studio** team, empowering thousands of Android power users, developers, and enthusiasts through countless nights of flashing and debugging. Today, to express our deepest gratitude to our user community and to give this project even greater vitality, we are thrilled to announce that **ADMT (Android Device Management Tool) is officially 100% open source**!
-> We firmly believe that "Open source is not just code sharing, but passing along a shared passion." We hope ADMT serves as the ultimate desktop toolkit for all Android power users, developers, and enthusiasts worldwide!
-
-**ADMT (Android Device Management Tool)** is a modern desktop management suite engineered for Android power users, app developers, ROM flashers, and everyday device owners. Built on the **Rust + Tauri v2** native lightweight architecture, ADMT uses **over 80% less memory** than traditional Electron apps, launches in sub-seconds, and maintains an installer footprint of only **~15MB - 25MB**.
-
-Whether you need wireless ADB debugging without cables, Scrcpy low-latency high-FPS screen mirroring and reverse control, bloatware uninstallation and freezing without Root, Fastboot image flashing, smart Boot patching (Magisk/KernelSU/APatch), online firmware resources, or integrated Large-Language-Model (LLM) AI diagnostics, ADMT provides a comprehensive, visual, desktop-grade solution.
+<p align="center">
+  <img src="./public/github/bg.png" alt="ADMT Interface Preview" width="100%" />
+</p>
 
 ---
 
-##  Architecture & Component Overview
+## About ADMT
 
-ADMT adopts a modular, componentized responsive frontend architecture powered by **React 18 + Fluent UI** for modern desktop ergonomics, interacting with native APIs, ADB daemons, and Scrcpy binaries via **Rust / Tauri v2 IPC Commands**.
+**ADMT (Android Device Management Tool / 玩机管家)** is an open-source desktop toolkit for Android power users, ROM flashers and developers. It is built on **Rust + Tauri v2** for low memory usage and fast startup, with a **React 18 + Fluent UI v9** frontend. It runs on Windows / macOS / Linux, ships in Simplified Chinese / Traditional Chinese / English, and supports glass / acrylic window materials with linked corner radii.
+
+From connecting a device, live hardware monitoring, key control, screen mirroring, app and file management, to Fastboot flashing, unlocking, Qualcomm 9008 / MTK BROM deep flash, a symptom-based rescue wizard, Root patching, a multi-brand ROM center, LAN device companion and an AI assistant — ADMT covers the whole Android customization workflow in one modern window.
+
+### Core Features
+
+- **Connection & Device Overview**: 3-step USB connection guide, wireless debugging (QR pairing / IP connect / manual pairing / device list / USB-to-wireless); live status cards for battery, temperature, storage and RAM; five info tabs (basic, hardware, system, security, network).
+- **Live Hardware Monitoring**: per-core CPU usage and frequency, RAM, temperature, battery and power, network traffic, GPU curves; 1 min–1 h time windows, curve toggles, screenshots and data export.
+- **Reboot & Helper Tools**: reboot to system / recovery / bootloader / fastboot / 9008 / power off; restart or stop ADB service, install driver, USB 3.0 repair, Device Manager and Task Manager shortcuts.
+- **System Zone**: device control (navigation/system keys, media/volume, network/hardware switches, display/animation/battery simulation), scrcpy screen mirroring with Key Mapping Beta, app installation & management, visual file manager.
+- **Flash Zone**: partition manager, single-image flashing with four A/B modes, full fastboot ROM flashing for Xiaomi / OPPO / OnePlus / realme, unlock tools for multiple brands, Qualcomm 9008 EDL & MTK BROM deep flash, and a symptom-based Rescue Wizard.
+- **Root Zone**: one-click Root for Magisk / KernelSU / SukiSU / APatch, image patching, Magisk / KernelSU / LSPosed module management, su authorization and advanced settings.
+- **Online Resources**: software store, multi-brand ROM center (auto-fetch by detected model, one-click mirror latency test, on-demand partition image extraction), Skills library, built-in MCP server and unified download manager.
+- **Device Companion**: LAN auto-discovery and pairing, two-way clipboard sync, fast file transfer and phone notification relay in a floating window.
+- **AI Assistant**: standalone chat window with your own model API; generates and executes ADB / Fastboot commands when Agent mode + MCP Collaboration are enabled, with skill injection, chat artifacts and token usage.
+- **Command Line Tool & Software Log Manager**: ADB / Fastboot terminal, quick command library, interactive terminal; log filtering, search, export, history loading and AI explanation.
+- **Modern Desktop UX**: global search (Ctrl+K), standalone child windows, glass / acrylic window materials, light/dark theme, density, globally linked corner radii and in-app auto update.
+
+---
+
+## Architecture & Tech Stack
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────┐
-│                                ADMT Interactive App Layer                                │
+│                                   ADMT Frontend Layer                                      │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
 │ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ │
-│ │ Home Monitor │ │ ADB Toolkit  │ │ System Ctrl  │ │ FastbootZone │ │ Root Patching│ │
+│ │ Home Center  │ │ System Zone  │ │ Flash Zone   │ │ Root Zone    │ │ Online Hub   │ │
 │ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘ │
-│ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ │
-│ │ Geek Tools   │ │ Online Hub   │ │ AI Diagnostic│ │ Preferences  │ │ Status/NavBar│ │
-│ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘ │
+│ ┌──────────────────────────────────────────────────────────────────────────────────────┐ │
+│ │ Bottom tools: Device Companion · AI Assistant · Command Line Tool · Log Manager        │ │
+│ └──────────────────────────────────────────────────────────────────────────────────────┘ │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│                           Zustand State Management & i18n                                │
+│                    Zustand State · i18next Localization · Fluent UI Theme                   │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│                        Tauri v2 IPC / Bridge (Rust Native Core)                          │
+│                             Tauri v2 IPC / Commands (Rust Core)                            │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│        ADB Daemon / Fastboot CLI        │          Scrcpy Engine          │   Local Storage   │
+│   ADB Platform Tools  │  Fastboot / EDL  │  Scrcpy Engine  │  HTTP / Updater / Storage    │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
----
-
-##  Comprehensive Component & Feature Breakdown
-
-This section provides an in-depth breakdown of every UI component and feature module within ADMT, detailing core responsibilities, operational paths, and underlying logic alongside feature screenshots.
-
----
-
-### 1. Home & Device Monitoring Module (`Home` & `DeviceInfo` Components)
-
-The Home module serves as the central data hub and real-time dashboard, responsible for device status presentation, telemetry, and power controls.
-
-#### 1.1 `HomePage.tsx` (Home Dashboard Container)
-- **File Path**: `src/components/Home/HomePage.tsx`
-- **Core Responsibility**: Integrates device cards, telemetry charts, reboot controls, and fallback prompts.
-
-#### 1.2 `DeviceOverviewCard.tsx` (Device Overview Card)
-- **File Path**: `src/components/DeviceInfo/DeviceOverviewCard.tsx`
-- **Core Responsibility**: Displays system identification, brand model, and basic hardware parameters.
-
-![Device Basic Information](./public/github/homepage/device_info_basic.png)
-
-#### 1.3 `DeviceMonitorCard.tsx` (Real-Time Hardware Telemetry Card)
-- **File Path**: `src/components/DeviceInfo/DeviceMonitorCard.tsx`
-- **Core Responsibility**: High-frequency chart monitoring of CPU, RAM, Storage, and Network I/O.
-
-![Hardware Telemetry](./public/github/homepage/hardware_cpu_monitor.png)
-
-#### 1.4 `DeviceRebootCard.tsx` (Power & Reboot Management Card)
-- **File Path**: `src/components/Home/DeviceRebootCard.tsx`
-- **Core Responsibility**: Provides one-click reboot shortcuts into various boot modes.
-
-![Device Reboot Modes](./public/github/homepage/device_reboot_and_tools.png)
-
-#### 1.5 `NoDevicePrompt.tsx` (Offline Connection Guidance)
-- **File Path**: `src/components/Home/NoDevicePrompt.tsx`
-- **Core Responsibility**: Provides driver diagnostics and connection setup steps when no device is detected.
-
-![No Device Connection Prompt](./public/github/homepage/no_device_prompt.png)
+- **Frontend**: React 18.3, TypeScript 5.9, Microsoft Fluent UI v9, Framer Motion, Zustand 5, i18next 25, Recharts 3, xterm 6, Vite
+- **Native Backend**: Rust 1.75+, Tauri v2, Tauri Commands / Events, plugins (updater / process / log / http / fs / dialog / shell / notification / autostart / opener)
+- **Native Toolchain**: ADB Platform Tools, Fastboot, Scrcpy, payload / firmware extraction and platform flashing components
+- **Quality & Release**: Vitest, ESLint, `tsc --noEmit`, Cargo check / test, GitHub Actions matrix for Windows / macOS / Linux
 
 ---
 
-### 2. Ultimate ADB Toolkit Module (`AdbTools` Components)
+## Feature Modules
 
-The ADB Toolkit contains application management, installation auditing, screen mirroring, wireless debugging, and visual file management.
+### 1. Home Center
 
-#### 2.1 `AppManagerPanel.tsx` (Application Manager Panel)
-- **File Path**: `src/components/AdbTools/AppManagerPanel.tsx`
-- **Core Responsibility**: Full-featured viewing, filtering, freezing, uninstallation, and permission inspection.
+Four tabs: **Connect Device, Device Overview, Live Monitor, Reboot & Helpers**.
 
-![App Manager Panel](./public/github/syspage/app_manager_panel.png)
+- **Connect Device**: 3-step connection guide (Developer Options → USB debugging → authorize), official docs & advanced mode guide (docs, video tutorials, system / recovery / bootloader / EDL modes), wireless debugging modal.
+- **Device Overview**: live cards for battery, temperature, internal storage and RAM (configurable auto refresh), plus five info tabs and one-click copy.
+- **Live Monitor**: CPU performance, RAM, temperature, battery & power, network traffic, GPU status; 1 / 10 / 30 / 60 minute ranges; usage / frequency toggle; show-all-curves; screenshots and export.
+- **Reboot & Helpers**: system / recovery / bootloader / fastboot / Qualcomm 9008 / power off; restart or stop ADB service, install driver, USB 3.0 repair, open Device Manager / Task Manager.
 
-#### 2.2 `AppInstallPanel.tsx` (Application Installer Panel)
-- **File Path**: `src/components/AdbTools/AppInstallPanel.tsx`
-- **Core Responsibility**: Single or batch deployment of APK, APKS, and XAPK files.
+| Connection Guide | Wireless Debug Pairing |
+| :---: | :---: |
+| <img src="./public/github/screens/connect-guide.webp" alt="Connection Guide" width="100%" /> | <img src="./public/github/screens/wireless-debug.webp" alt="Wireless Debug Pairing" width="100%" /> |
+| **Device Overview** | **Live Hardware Monitor** |
+| <img src="./public/github/screens/home-overview.webp" alt="Device Overview" width="100%" /> | <img src="./public/github/screens/hardware-monitor.webp" alt="Live Hardware Monitor" width="100%" /> |
+| **Reboot & Helpers** | |
+| <img src="./public/github/screens/reboot-assist.webp" alt="Reboot & Helpers" width="100%" /> | |
 
-![App Installer & History](./public/github/syspage/app_installer_panel.png)
+### 2. System Zone
 
-#### 2.3 `ScreenMirrorPanel.tsx` (Scrcpy Screen Mirroring Console)
-- **File Path**: `src/components/AdbTools/ScreenMirrorPanel.tsx`
-- **Core Responsibility**: High-frame-rate low-latency screen mirroring and reverse control.
+- **Device Control**: keys & switches (navigation/system keys, media & volume, Wi-Fi / mobile data / airplane mode / auto-rotate / brightness), display (resolution, DPI, font scale), animation & power, battery simulation.
+- **Screen Mirroring**: scrcpy quality presets, resolution, H.264 / H.265 codec, bitrate, FPS limit; behavior options (touch points, keep awake, screen off, audio, always on top, mouse control); Key Mapping Beta.
+- **App Install**: single / batch install, replace existing app, local downloaded APKs, history and queue.
+- **App Manager**: search by package name, status filters (all / system / current / frozen), uninstall, freeze / unfreeze, force stop, clear data, export APK, list import/export and AI Audit Beta.
+- **File Manager**: quick access folders, breadcrumb path, sorting, upload, export to PC, batch export, copy path and open export folder.
 
-![Scrcpy Mirroring Settings](./public/github/syspage/screen_mirror_settings.png)
+| Device Control | Screen Mirroring |
+| :---: | :---: |
+| <img src="./public/github/screens/device-control.webp" alt="Device Control" width="100%" /> | <img src="./public/github/screens/screen-mirror.webp" alt="Screen Mirroring" width="100%" /> |
+| **App Install** | **App Manager** |
+| <img src="./public/github/screens/app-install.webp" alt="App Install" width="100%" /> | <img src="./public/github/screens/app-manager.webp" alt="App Manager" width="100%" /> |
+| **File Manager** | |
+| <img src="./public/github/screens/file-manager.webp" alt="File Manager" width="100%" /> | |
 
-![Scrcpy Mirroring Standalone Window](./public/github/syspage/scrcpy_screen_mirror_window.png)
+### 3. Flash Zone
 
-#### 2.4 `FileManagerPanel.tsx` (Visual File Manager)
-- **File Path**: `src/components/AdbTools/FileManagerPanel.tsx`
-- **Core Responsibility**: Dual-pane file system explorer with bidirectional transfers.
+- **Partition Manager**: list Fastboot partitions, sizes, slots and purposes; export partition images for backup.
+- **Flash Tools (Image / Fastboot ROM)**: single `.img` with four modes (A/B, A only, B only, direct); full fastboot ROM for Xiaomi, OPPO, OnePlus, realme with wipe, keep-data and wipe-and-relock.
+- **Unlock Tools**: unlock paths per brand and chipset with step-by-step guidance and risk notices.
+- **Deep Flash**: Qualcomm 9008 (EDL), MTK BROM, 9008 fastboot, MTK fastboot with environment checks and mode-entry guidance.
+- **Rescue Wizard**: environment self-check plus symptom triage (black screen, stuck at logo, boot loop, cannot boot, 9008 / BROM, other).
 
-![Visual File Manager](./public/github/syspage/file_manager_panel.png)
+| Image Flash | Full Fastboot ROM |
+| :---: | :---: |
+| <img src="./public/github/screens/image-flash.webp" alt="Image Flash" width="100%" /> | <img src="./public/github/screens/fastboot-rom.webp" alt="Full Fastboot ROM" width="100%" /> |
+| **Unlock Tools** | **Deep Flash** |
+| <img src="./public/github/screens/unlock-tools.webp" alt="Unlock Tools" width="100%" /> | <img src="./public/github/screens/deep-flash.webp" alt="Deep Flash" width="100%" /> |
+| **Rescue Wizard** | |
+| <img src="./public/github/screens/rescue-wizard.webp" alt="Rescue Wizard" width="100%" /> | |
 
----
+### 4. Root Zone
 
-### 3. System Control & Key Simulation Module (`DeviceControl` Components)
+- **One-Click Root**: Magisk / KernelSU / SukiSU / APatch with partition selection, KMI detection, SuperKey, patch and flash.
+- **Image Patching**: offline PC patching of boot / recovery images.
+- **Module Manager**: Magisk / KernelSU / LSPosed modules, enable/disable, delete, online core module library and local install.
+- **Advanced Settings**: performance mode, force dark mode, smooth animations, SELinux mode.
+- **Authorization Manager**: Root status, su path/version, privilege test and authorization logs.
 
-#### 3.1 `KeySimulationCard.tsx` & `SystemControlCard.tsx` (Hardware Key & Display Controls)
-- **File Path**: `src/components/DeviceControl/KeySimulationCard.tsx` & `SystemControlCard.tsx`
-- **Core Responsibility**: Dispatches key events and modifies display DPI/resolution.
+### 5. Online Resources
 
-![Device Control & Display Tuning](./public/github/syspage/device_control_and_display.png)
+- **Software Store**: search and download drivers, flashing tools and utilities.
+- **ROM Center**: Xiaomi / OPPO / OnePlus / realme firmware search, auto-fetch for the detected device, one-click mirror latency test, on-demand partition image extraction.
+- **Skills Library**: inject expert skills into AI chat.
+- **MCP Service & Tools**: 16 built-in tools exposed to external AI clients.
+- **Download Manager**: progress, speed, save location, launch or open folder.
 
----
+| Software Store | ROM Center |
+| :---: | :---: |
+| <img src="./public/github/screens/online-store.webp" alt="Software Store" width="100%" /> | <img src="./public/github/screens/rom-center.webp" alt="ROM Center" width="100%" /> |
+| **Skills Library** | **MCP Service & Tools** |
+| <img src="./public/github/screens/skills-library.webp" alt="Skills Library" width="100%" /> | <img src="./public/github/screens/mcp-tools.webp" alt="MCP Service & Tools" width="100%" /> |
 
-### 4. Fastboot & Flashing Zone Module (`FlashZone` & `Tools` Components)
+### 6. Bottom Tools & Settings
 
-Dedicated panel for Bootloader unlocking, partition image flashing, vendor tools, and A/B slot management.
+- **Device Companion**: LAN UDP discovery + /24 fallback scan, 6-digit pairing code binding, two-way clipboard sync, fast file transfer, notification relay.
+- **AI Assistant**: recommended plan home, multi-session history, Agent mode (auto / review) + MCP Collaboration switch, artifacts and token stats sidebar.
+- **Command Line Tool**: ADB / Fastboot / Sideload / EDL auto dispatch, quick commands, interactive terminal and AI explanation.
+- **Software Log Manager**: level / category / keyword filters, export, copy, load history, open log folder and AI explanation.
+- **Settings**: General (basic & display settings including background / window material), Device & Companion, AI & Extensions, Data & Security (security lock, cache, local backup, WebDAV), About & Help — with search and highlight.
 
-#### 4.1 `ImageFlashCard.tsx` (Image Flashing Panel)
-- **File Path**: `src/components/Tools/ImageFlashCard.tsx`
-- **Core Responsibility**: Selects Boot/Recovery/VBMeta partition images to flash to device.
+| AI Assistant | Command Line Tool |
+| :---: | :---: |
+| <img src="./public/github/screens/ai-assistant.webp" alt="AI Assistant" width="100%" /> | <img src="./public/github/screens/command-line.webp" alt="Command Line Tool" width="100%" /> |
+| **Software Log Manager** | **General Settings** |
+| <img src="./public/github/screens/logs-manager.webp" alt="Software Log Manager" width="100%" /> | <img src="./public/github/screens/settings-general.webp" alt="General Settings" width="100%" /> |
+| **Display Settings** | **Device Settings** |
+| <img src="./public/github/screens/settings-display.webp" alt="Display Settings" width="100%" /> | <img src="./public/github/screens/settings-device.webp" alt="Device Settings" width="100%" /> |
+| **AI Settings** | **Data & Security** |
+| <img src="./public/github/screens/settings-ai.webp" alt="AI Settings" width="100%" /> | <img src="./public/github/screens/settings-data-security.webp" alt="Data & Security" width="100%" /> |
+| **About Page** | |
+| <img src="./public/github/screens/settings-about.webp" alt="About Page" width="100%" /> | |
 
-![Image Flashing Panel](./public/github/flashpage/image_flash_panel.png)
-
-#### 4.2 `RomManagerCard.tsx` & `XiaomiFlashCard.tsx` (ROM Flasher & Payload Dumper)
-- **File Path**: `src/components/FlashZone/RomManagerCard.tsx` & `src/components/Tools/XiaomiFlashCard.tsx`
-- **Core Responsibility**: Fastboot ROM flashing scripts runner and payload.bin extractor.
-
-![Fastboot ROM Flasher](./public/github/flashpage/fastboot_rom_flasher.png)
-
-![Payload.bin Extractor](./public/github/flashpage/payload_dumper_panel.png)
-
-#### 4.3 `XiaomiUnlockCard.tsx` (Vendor Unlock Assistant)
-- **File Path**: `src/components/Tools/XiaomiUnlockCard.tsx`
-- **Core Responsibility**: Launches vendor unlock binaries and verifies BL lock status.
-
-![Unlock Tools Panel](./public/github/flashpage/unlock_tools_panel.png)
-
----
-
-### 7. Online Resources & Download Center Module (`OnlineResources` Components)
-
-#### 7.1 `OnlineResourcesPanel.tsx` & `ResourceDetailModalSimple.tsx` (Cloud Tool Hub)
-- **File Path**: `src/components/OnlineResources/OnlineResourcesPanel.tsx`
-- **Core Responsibility**: Displays online tools, drivers, and recovery binaries.
-
-![Online Software Store](./public/github/onlinepage/online_software_store_panel.png)
-
-![Resource Detail Modal](./public/github/onlinepage/online_resource_detail_modal.png)
-
----
-
-### 8. AI Diagnostic Assistant & Console Module (`Console` & `Debug` Components)
-
-#### 8.1 `AIChatPanel.tsx` (AI Smart Diagnostic Assistant)
-- **File Path**: `src/components/Console/AIChatPanel.tsx`
-- **Core Responsibility**: Analyzes device errors and provides guided troubleshooting steps using LLMs.
-
-![AI Diagnostic Assistant Window](./public/github/others/ai_diagnostic_assistant_window.png)
-
-#### 8.2 `CommandExecutePanel.tsx` (Interactive Terminal Console)
-- **File Path**: `src/components/Others/CommandExecutePanel.tsx`
-- **Core Responsibility**: Direct execution of native ADB/Fastboot commands.
-
-![Command Line Console Window](./public/github/others/command_line_window.png)
-
-![Preset Command Macros Modal](./public/github/others/preset_command_macros_modal.png)
-
-#### 8.3 `LogsPanel.tsx` (App & Logcat Log Viewer)
-- **File Path**: `src/components/Others/LogsPanel.tsx`
-- **Core Responsibility**: Filters and displays app logs and Logcat streams.
-
-![App Logs Viewer Window](./public/github/others/app_logs_viewer_window.png)
+> Detailed per-feature documentation and screenshots: [https://admt.lacs.cc/docs/features/overview](https://admt.lacs.cc/docs/features/overview)
 
 ---
 
-### 9. Preferences & Global Settings Module (`Settings` Components)
+## Advanced Flashing & Rescue Guide
 
-#### 9.1 `DeviceSettingsPanel.tsx` (Hardware & Communication)
-- **File Path**: `src/components/Settings/DeviceSettingsPanel.tsx`
-- **Core Responsibility**: Configures device scanning interval (2000ms), auto-mirroring, and polling rates.
+### Boot Image Extraction & Root Patching
 
-![Device & Telemetry Settings](./public/github/setpage/device_settings_panel.png)
+1. Download matching original firmware from **Online Resources → ROM Center**.
+2. Extract `boot.img` (or `init_boot.img` on Android 13+ GKI devices) from **Flash Zone → Flash Tools** or the ROM detail modal.
+3. Open **Root Zone → One-Click Root**, choose the image and Root solution (Magisk / KernelSU / SukiSU / APatch) to patch it.
+4. Flash the patched image, reboot and confirm authorization in the Root manager.
 
-#### 9.2 `DisplaySettingsPanel.tsx` (Appearance & Themes)
-- **File Path**: `src/components/Settings/DisplaySettingsPanel.tsx`
-- **Core Responsibility**: Theme selection (Light/Dark/System), accent palette, and carousel speeds.
+### Rescue Principles
 
-![Display & Theme Settings](./public/github/setpage/display_settings_panel.png)
-
-#### 9.3 `AISettingsPanel.tsx` (AI Provider Configuration)
-- **File Path**: `src/components/Settings/AISettingsPanel.tsx`
-- **Core Responsibility**: Configures LLM Providers (OpenAI/DeepSeek/Gemini), API Keys, Base URLs, and connection testing.
-
-![AI Settings Panel](./public/github/setpage/ai_settings_panel.png)
-
-#### 9.4 `BasicSettingsPanel.tsx` & `AboutPanel.tsx` (Basic & About Settings)
-- **File Path**: `src/components/Settings/OtherSettingsPanel.tsx` & `AboutPanel.tsx`
-- **Core Responsibility**: Language selection, system tray toggles, auto-start, and version update checks.
-
-![Basic Settings](./public/github/setpage/basic_settings_panel.png)
-
-![About Settings & Update Check](./public/github/setpage/about_settings_panel.png)
+1. Run **Flash Zone → Rescue Wizard** environment checks and pick the matching symptom first; never mix multiple tools mid-way.
+2. For a black-screen device, verify cable and rear USB 2.0 port first, then follow the Qualcomm 9008 (EDL) or MTK BROM deep flash path.
+3. Before any flash: confirm model/firmware match, battery above 50%, data backed up, and do not unplug.
 
 ---
 
-### 10. Navigation & Status Bar Module (`Bar` & `StartupFlow` Components)
-
-#### 10.1 Global Quick Search Modal (`Ctrl + K`)
-- **Core Responsibility**: Global shortcut for quick navigation across views.
-
-![Global Search Modal (Ctrl+K)](./public/github/others/global_search_modal.png)
-
-#### 10.2 First-Launch Privacy Onboarding (`StartupFlow`)
-- **Core Responsibility**: Displays privacy onboarding and service agreement on first launch.
-
-![Startup Privacy Consent Dialog](./public/github/others/startup_privacy_consent_dialog.png)
-
----
-
-##  Component File Dictionary & Index Table
-
-The following table provides a complete index of frontend component files mapped to backend bridge APIs:
-
-| Relative Component Path | UI View Target | Core Feature Summary | Bridge API / Native Commands |
-| :--- | :--- | :--- | :--- |
-| `src/components/Home/HomePage.tsx` | Home Dashboard | Connection status polling, view scheduler | `useDeviceStore`, `useAppStore` |
-| `src/components/Home/DeviceOverviewCard.tsx` | Device Overview Card | Commercial model, Android version, Build ID | `getprop ro.product.marketname` |
-| `src/components/Home/DeviceMonitorCard.tsx` | Real-time Telemetry | CPU/RAM/Storage/Network charting | `dumpsys cpuinfo`, `cat /proc/meminfo` |
-| `src/components/Home/DeviceRebootCard.tsx` | Power Controls | Reboot to Bootloader/Recovery/EDL | `adb reboot [mode]` |
-| `src/components/AdbTools/AppManagerPanel.tsx` | App Manager | App categories, bloatware freeze, pull APK | `pm list packages`, `pm disable-user` |
-| `src/components/AdbTools/AppInstallPanel.tsx` | App Installer | Drag & drop, install flags (`-r`, `-d`, `-g`) | `adb install [flags] [path]` |
-| `src/components/AdbTools/APKAuditorPanel.tsx` | APK Safety Audit | V1/V2/V3 cert check, risk permissions scan | `tauri::command parse_apk` |
-| `src/components/AdbTools/ScreenMirrorPanel.tsx` | Scrcpy Mirroring | Resolution/bitrate/FPS control, input mapping | `scrcpy [cli_args]` |
-| `src/components/AdbTools/WirelessDebuggingPanel.tsx` | Wireless ADB | Pairing code, QR code, mDNS discovery | `adb pair [ip:port] [code]` |
-| `src/components/AdbTools/FileManagerPanel.tsx` | Visual File Manager | Bidirectional transfers, Root access, chmod | `adb shell ls`, `adb push`, `adb pull` |
-| `src/components/DeviceControl/KeySimulationCard.tsx` | Key Simulation | Send Volume/Power/Home/Back events | `input keyevent [keycode]` |
-| `src/components/DeviceControl/SystemControlCard.tsx` | System Tuning | DPI adjustment, immersive mode, animations | `wm density`, `wm size`, `settings put` |
-| `src/components/FlashZone/ImageFlashCard.tsx` | Image Flashing | Flash Boot/Recovery/VBMeta partitions | `fastboot flash [partition] [file]` |
-| `src/components/FlashZone/RomManagerCard.tsx` | ROM Manager | Payload.bin extraction, flashing script runner | `fastboot flashall`, `payload-dumper` |
-| `src/components/Root/PatchImagePanel.tsx` | Boot Patching | Magisk/KernelSU/APatch boot image patching | `boot_patch.sh` |
-| `src/components/Root/ModulePanel.tsx` | Root Module Manager | Enable/disable/remove modules, zip install | `magisk --install-module` |
-| `src/components/OnlineResources/DownloadManagerPanel.tsx` | Download Manager | Multi-threaded downloads, auto extract/install | `tauri::command download_file` |
-| `src/components/Console/AIChatPanel.tsx` | AI Diagnostics | Captures error logs, queries LLMs | OpenAI/Claude/Gemini/DeepSeek APIs |
-| `src/components/Console/CommandExecutePanel.tsx` | Terminal Console | Direct execution of native ADB/Fastboot commands | `execute_adb_command` |
-| `src/components/Console/LogsPanel.tsx` | Logcat Viewer | Log level filtering, regex search, log export | `adb logcat [filters]` |
-| `src/components/Settings/AISettingsPanel.tsx` | AI Configuration | Encrypted key storage, custom endpoints | `configStore.saveAiConfig` |
-
----
-
-##  Native Rust Backend Commands & IPC Mapping
-
-The native Rust backend implements high-performance IPC commands. The table below maps core Rust Commands to Frontend Service calls:
-
-| Rust Command (`tauri::command`) | Frontend Service Method | Functional Description & Parameters |
-| :--- | :--- | :--- |
-| `get_devices` | `deviceService.getDevices()` | Fetches connected ADB devices via USB or wireless TCP/IP. |
-| `get_device_info` | `deviceService.getDeviceInfo(serial)` | Retrieves manufacturer, model, Android version, and SDK level for target serial. |
-| `execute_adb_command` | `adbService.execute(args)` | Executes custom ADB commands and returns stdout/stderr. |
-| `execute_fastboot_command` | `fastbootService.execute(args)` | Executes Fastboot commands during bootloader mode. |
-| `start_scrcpy` | `scrcpyService.startMirror(config)` | Launches native Scrcpy process with bitrate, FPS, codec, and audio configurations. |
-| `stop_scrcpy` | `scrcpyService.stopMirror()` | Terminates currently running Scrcpy process. |
-| `list_packages` | `appService.listPackages(filter)` | Fetches installed packages (User apps, System apps, Frozen apps). |
-| `install_apk` | `appService.installApk(path, flags)` | Deploys APK packages with specified flags (`-r`, `-d`, `-g`). |
-| `uninstall_package` | `appService.uninstall(package, keepData)` | Uninstalls package by name. |
-| `freeze_package` | `appService.setPackageEnabled(pkg, false)` | Rootless freeze of target application. |
-| `pull_file` | `fileService.pullFile(remotePath, localPath)` | Downloads remote device file/directory to local PC path. |
-| `push_file` | `fileService.pushFile(localPath, remotePath)` | Uploads local PC file/directory to target device path. |
-| `patch_boot_image` | `rootService.patchBoot(bootPath, tool)` | Pushes boot image to device, invokes Magisk/KSU patcher, and pulls result back. |
-| `flash_partition` | `fastbootService.flashPartition(part, image)` | Flashes target partition image in Fastboot mode. |
-| `toggle_thermal` | `geekService.setThermalService(enabled)` | Rootless toggle of system thermal throttling service. |
-| `fetch_online_resources` | `resourceService.fetchIndex()` | Fetches cloud toolchain and ROM index manifest. |
-
----
-
-##  Advanced Flashing & Troubleshooting Guide
-
-#### 1. Boot Image Extraction & Root Patching
-1. Use the "Online Resource Center" to download official fastboot ROM or OTA packages matching your device firmware.
-2. Under "Fastboot Zone -> ROM Manager", select the downloaded ZIP/Payload package to extract `boot.img` (or `init_boot.img` on Android 13+).
-3. Switch to "Root Zone -> Boot Patching", select the extracted boot image, and choose your Root framework (Magisk or KernelSU).
-4. Click "Patch Image". Once completed, click "Flash Patched Image in Fastboot Mode".
-5. Device reboots into system; install the manager APK to gain full Root permissions.
-
-#### 2. Common Fastboot Errors & Resolutions
-- **`FAILED (remote: 'Partition doesn't exist')`**:
-  - Cause: Target device does not have a standalone partition with that name (e.g., recovery integrated inside boot partition).
-  - Solution: Verify partition target; flash to `boot` or `init_boot` partition instead.
-- **`FAILED (remote: 'is verification disabled?')`**:
-  - Cause: Verification protection is active when attempting to flash custom boot or system images.
-  - Solution: Use `ImageFlashCard` to flash `vbmeta.img` with "Disable Verity/Verification (--disable-verity --disable-verification)" enabled.
-
----
-
-##  Performance Benchmarks & Comparison
+## Performance Comparison
 
 | Metric / Feature | Traditional Electron Apps | ADB CLI | **ADMT (Tauri v2 + Rust)** |
 | :--- | :--- | :--- | :--- |
-| **RAM Usage** | ~300MB - 800MB | ~10MB | **~40MB - 90MB**  |
-| **Package Installer Size** | ~120MB - 250MB | ~5MB - 10MB | **~15MB - 25MB**  |
-| **Cold Launch Time** | 3 - 8 Seconds | Instant | **< 0.8 Seconds**  |
-| **GUI Interface** |  Yes |  No (CLI only) | ** Modern Fluent UI** |
-| **Wireless ADB / Mirroring**| Paid or Complex Setup | Manual Commands | ** One-Click Auto Connect** |
-| **AI Error Diagnostics** |  No |  No | ** Built-in Multi-LLM AI Assistant** |
-| **Cross-Platform Support**| Windows / macOS | Windows / Mac / Linux | ** Windows / macOS / Linux** |
+| **RAM Usage** | ~300MB - 800MB | ~10MB | **~40MB - 90MB** |
+| **Installer Size** | ~120MB - 250MB | ~5MB - 10MB | **~15MB - 25MB** |
+| **Cold Launch** | 3 - 8 Seconds | Instant | **< 0.8 Seconds** |
+| **GUI** | Yes | No (CLI only) | **Modern Fluent UI + glass / acrylic materials** |
+| **Wireless ADB / Mirroring** | Paid or complex setup | Manual commands | **Wireless pairing / one-click connect, scrcpy + key mapping** |
+| **Flashing & Rescue** | Multiple separate tools | Manual commands | **Image / ROM / unlock / 9008 / Rescue Wizard in one place** |
+| **AI & Automation** | No | No | **AI Assistant + built-in MCP server + Skills library** |
+| **Cross-Platform** | Windows / macOS | Windows / Mac / Linux | **Windows / macOS / Linux** |
 
 ---
 
-##  Tech Stack & Architecture
+## Developer Guide
 
-- **Frontend Interface**:
-  - **UI Framework**: React 18, TypeScript 5.6
-  - **Component Library**: Microsoft Fluent UI React Components v9
-  - **Animation Engine**: Framer Motion
-  - **State Management**: Zustand
-  - **Localization (i18n)**: i18next (Simplified Chinese, Traditional Chinese, English)
-  - **Build Tool**: Vite 5
-- **Backend Native Layer**:
-  - **Native Language**: Rust 1.75+
-  - **Desktop Application Framework**: Tauri v2
-  - **IPC Communication**: Tauri Command, State & Event Emitter
-  - **System Integration**: Native System Tray Menu, Global Shortcuts, Native File Dialogs
-- **Embedded Binary Toolchain**:
-  - **ADB Platform Tools** (Google Android Debug Bridge)
-  - **Scrcpy Engine** (Genymobile open-source screen mirroring binary)
-  - **Fastboot CLI** (Android Bootloader flashing tool)
+### Prerequisites
 
----
-
-##  Developer Guide & Build Steps
-
-### 1. Prerequisites
-
-Ensure your development workstation has the following installed:
-
-1. **Node.js**: v18.0.0+ (LTS version recommended)
-2. **Rust Environment**: `rustc` and `cargo` via `rustup`
+1. **Node.js**: v18.0.0+ (LTS recommended)
+2. **Rust**: `rustc` and `cargo` via `rustup`
 3. **C++ Toolchain**:
-   - **Windows**: Visual Studio 2022 with "Desktop development with C++" workload.
-   - **macOS**: Xcode Command Line Tools (`xcode-select --install`).
-   - **Linux**: `build-essential`, `webkit2gtk`, and Tauri v2 prerequisites.
+   - Windows: Visual Studio 2022 with "Desktop development with C++"
+   - macOS: Xcode Command Line Tools (`xcode-select --install`)
+   - Linux: `build-essential`, `webkit2gtk` and other Tauri v2 dependencies
 
-### 2. Clone Repository & Install Dependencies
+### Clone & Install
 
 ```bash
-# 1. Clone official repository
 git clone https://github.com/LACS-Official/admt.git
-
-# 2. Enter project directory
 cd admt
-
-# 3. Install NPM packages
 npm install
 ```
 
-### 3. Environment Setup (Optional)
-
-Copy `.env.example` to `.env` to configure optional local API endpoints or debug variables:
+### Development & Build
 
 ```bash
-cp .env.example .env
+npm run tauri:dev     # development with HMR
+npm run typecheck     # TypeScript check
+npm run test:run      # unit tests
+npm run build         # frontend production build
+npm run tauri:build   # platform installer -> src-tauri/target/release/bundle/
 ```
-
-### 4. Run Development Mode
-
-Starts Vite dev server and launches the Tauri desktop window with HMR support:
-
-```bash
-npm run tauri:dev
-```
-
-### 5. Build Production Installer
-
-Generates platform-specific production installer packages (e.g., Windows `.msi` / `.exe`, macOS `.dmg` / `.app`):
-
-```bash
-npm run tauri:build
-```
-
-Installers are generated in `src-tauri/target/release/bundle/`.
 
 ---
 
-##  Directory Structure Map
+## Directory Overview
 
 ```text
 admt/
-├── .github/                # Issue templates and CONTRIBUTING guidelines
-├── public/                 # Static asset files (icons, background graphics)
-├── src/                    # React Frontend Core Source
-│   ├── assets/             # Icons, audio, and global styling assets
-│   ├── components/         # Feature-specific component libraries
-│   │   ├── AdbTools/       # ADB panel (App Manager, Scrcpy, Wireless ADB, File Manager)
-│   │   ├── Bar/            # TitleBar, StatusBar, and AnnouncementBar
-│   │   ├── Common/         # Utility components (Version Checker, Auto Mirror)
-│   │   ├── Console/        # AI Chat Panel, Command Line, and Logcat Windows
-│   │   ├── Debug/          # Internal Diagnostics & Privacy Debug
-│   │   ├── DeviceControl/  # Hardware Key Simulation & System Control
-│   │   ├── DeviceInfo/     # Overview, Monitoring, and Battery Cards
-│   │   ├── ExtendedFeatures/# Geek Tool Suite Components
-│   │   ├── FlashZone/      # Fastboot Flashing & Partition Management
-│   │   ├── Home/           # Home Dashboard & No-Device Prompt
-│   │   ├── MainContent/    # Sidebar Navigation & Page Switcher
-│   │   ├── OnlineResources/# Cloud Resource Hub & Download Manager
-│   │   ├── Others/         # Command Execution & Log Panels
-│   │   ├── Root/           # Boot Image Patching & Root Module Panel
-│   │   ├── Security/       # Security Warnings & Consent Components
-│   │   ├── Settings/       # Settings Panels (Display, AI, Hardware, About)
-│   │   ├── StartupFlow/    # Startup Privacy Dialog & Animations
-│   │   ├── Tools/          # Xiaomi Flashing/Unlocking Tools
-│   │   └── UnlockZone/     # Unlock Zone Panel
-│   ├── config/             # Configuration & API Endpoint Settings
-│   ├── i18n/               # Multi-language dictionaries (zh-CN, zh-TW, en-US)
-│   ├── services/           # Tauri Command wrapper & Bridge Communication Services
-│   ├── stores/             # Zustand Reactive State Trees
-│   ├── styles/             # Global CSS / HSL Tokens & Theme Styles
-│   ├── types/              # TypeScript Type Declarations
-│   ├── utils/              # Helper utility functions
-│   ├── App.tsx             # Root Application Component
-│   └── main.tsx            # Vite Renderer Entrypoint
-├── src-tauri/              # Rust / Tauri Native Backend Core
-│   ├── src/                # Rust Source Code (ADB Protocol, Scrcpy Manager, System API)
-│   ├── tools/              # Embedded Binaries (ADB, Scrcpy, Fastboot, etc.)
-│   ├── Cargo.toml          # Rust Package Manifest
-│   └── tauri.conf.json     # Tauri v2 Application Configuration
-├── .env.example            # Environment variables example file
-├── eslint.config.js        # ESLint Configuration
-├── package.json            # NPM Scripts and Package Manifest
-├── tsconfig.json           # TypeScript Compiler Configuration
-├── vite.config.ts          # Vite Bundler Configuration
-├── LICENSE                 # Apache License 2.0
-├── README.md               # Simplified Chinese Documentation
-└── README.en.md            # English Documentation
+├── .github/                    # Workflows, issue/PR templates and community docs
+├── docs/                       # Project structure, release notes and topic docs
+├── public/                     # Static assets
+├── src/                        # React frontend
+│   ├── components/
+│   │   ├── AdbTools/           # Device control, screen mirror, app install/manage, files
+│   │   ├── Bar/                # Title bar and status bar
+│   │   ├── Common/             # Shared components (version check, search modal)
+│   │   ├── Companion/          # Device Companion floating window
+│   │   ├── Console/            # AI Assistant, Command Line Tool, Log Manager windows
+│   │   ├── DeviceInfo/         # Overview, live status and info items
+│   │   ├── FlashZone/          # Partition manager, flash tools, deep flash, rescue, ROM center
+│   │   ├── Home/               # Home center, connect guide, live monitor, reboot & helpers
+│   │   ├── MainContent/        # Sidebar and page router
+│   │   ├── Modals/             # Shared modals
+│   │   ├── OnlineResources/    # Software store, Skills, MCP, download manager
+│   │   ├── Others/             # Command and log panels
+│   │   ├── Root/               # One-click Root, patch, modules, su and advanced settings
+│   │   ├── Settings/           # Settings with grouped nav, search highlight, materials
+│   │   ├── StartupFlow/        # Startup flow, privacy consent and onboarding tour
+│   │   └── Tools/              # Xiaomi unlock / flashing tools
+│   ├── config/ · i18n/ · services/ · stores/ · styles/ · test/ · types/ · utils/
+├── src-tauri/                  # Rust / Tauri native backend
+│   ├── src/                    # ADB, Fastboot, scrcpy, system, ROM, MCP commands
+│   ├── tools/                  # Platform binary toolchain
+│   ├── capabilities/           # Tauri permissions
+│   ├── Cargo.toml
+│   └── tauri.conf.json
+├── package.json
+├── LICENSE                     # Apache License 2.0
+└── README.md / README.en.md
 ```
 
 ---
 
-##  FAQ & Troubleshooting
+## FAQ
 
-#### Q1: ADMT shows "No Device Connected" after plugging in my phone via USB?
-1. Ensure "Developer Options" and "USB Debugging" are turned ON in Android settings.
-2. Check your phone screen for the "Allow USB Debugging?" authorization prompt. Select "Always allow" and tap Accept.
-3. Try a different USB cable or a rear USB port on your PC. On Windows, use the built-in **USB Driver Fixer** to reinstall universal ADB drivers.
+#### Q1: ADMT shows "No device connected" after plugging in the phone?
+1. Make sure Developer Options and USB debugging are enabled.
+2. Check the "Allow USB debugging?" prompt on the phone and choose "Always allow".
+3. Try another cable or a rear USB port; on Windows use **Reboot & Helpers → USB 3.0 Repair** or reinstall ADB drivers.
 
-#### Q2: Scrcpy Screen Mirroring shows a black screen or connection error?
-1. Some device brands (e.g., Xiaomi/Redmi/vivo) require enabling **"USB Debugging (Security Settings) - Allow simulating touch/input via USB"** in Developer Options.
-2. Ensure no competing ADB processes or emulator software are running in the background.
-3. Switch Scrcpy video codec to `H.264` and lower the bitrate under "Settings -> Display Settings".
+#### Q2: Scrcpy mirroring shows a black screen or connection error?
+1. Some devices require enabling "USB debugging (Security settings) - Allow simulating input via USB".
+2. Close other tools that occupy port 5037 or ADB (emulators, other phone managers).
+3. Switch codec to H.264 and lower bitrate / FPS in mirror settings.
 
-#### Q3: How do I configure API Keys for the built-in AI Diagnostic Assistant?
-1. Navigate to **Settings -> AI Settings** from the sidebar.
-2. Select your preferred Provider (OpenAI, DeepSeek, Zhipu, etc.).
-3. Input your API Key and custom Endpoint proxy URL if applicable.
-4. Click "Test API Connectivity" to confirm setup.
-
----
-
-##  Community & Contributing
-
-We warmly welcome developers, power users, and designers to join the ADMT open-source community!
-
-Ways to contribute:
--  **Submit Bug Reports**: Describe issues and device models in GitHub Issues.
--  **Propose Feature Requests**: Tell us what tools or workflows you'd like to see.
--  **Improve Documentation & Translations**: Help refine component guides or translate ADMT into more languages.
--  **Submit Pull Requests**: Clone the repo, implement fixes/features, and open a PR.
-
-**Community documents** — please review the following before participating:
-
-- [Contributing Guide](./.github/CONTRIBUTING.md) — workflow, code standards and verification requirements
-- [Code of Conduct](./.github/CODE_OF_CONDUCT.md) — minimum standards for community participation
-- [Security Policy](./SECURITY.md) — how to responsibly report security vulnerabilities
-- [Accessibility](./ACCESSIBILITY.md) — current support, known limitations and feedback
-
-When submitting a Pull Request, follow the checklist in the [PR template](./.github/PULL_REQUEST_TEMPLATE.md).
+#### Q3: How to configure the AI Assistant?
+1. Go to **Settings → AI Settings**, choose or customize a provider.
+2. Enter model name, API key and Base URL, then click "Test Connection".
+3. In the AI Assistant window switch "Agent" and "MCP Collaboration" as needed; General Q&A mode never runs device commands.
 
 ---
 
-##  License & Attribution
+## Community & Contributing
 
-This project is open-source under the [Apache License 2.0](./LICENSE).
+Bug reports, feature proposals, doc translations and Pull Requests are welcome. Before contributing, please read:
 
-- You are free to use, modify, and distribute this software, provided original copyright notices and license texts are retained.
+- [Contributing Guide](./.github/CONTRIBUTING.md)
+- [Code of Conduct](./.github/CODE_OF_CONDUCT.md)
+- [Security Policy](./SECURITY.md)
+- [Accessibility](./ACCESSIBILITY.md)
+
+---
+
+## License & Attribution
+
+Licensed under the [Apache License 2.0](./LICENSE).
+
+- Free to use, modify and distribute with original copyright and license notices retained.
 - Copyright © 2020-2026 **LACS Studio** and ADMT Project Contributors.
-
----
 
 <div align="center">
 
-**If ADMT helps you with Android device management, flashing, or development, please consider giving us a Star on GitHub!**
-
-**Thank you to all developers and enthusiasts for your support!**
+**If ADMT helps with your Android management, flashing or development, please consider giving us a Star on GitHub!**
 
 </div>

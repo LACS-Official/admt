@@ -122,7 +122,12 @@ const useStyles = makeStyles({
 
 const TitleBar: React.FC = () => {
   const styles = useStyles();
-  const { isDarkMode, toggleTheme, showTitleBarButtons } = useThemeStore();
+  const {
+    isDarkMode,
+    toggleTheme,
+    showTitleBarButtons,
+    compactTitleBar,
+  } = useThemeStore();
   const { config } = useAppStore();
   useAppConfigStore();
   const [isMaximized, setIsMaximized] = React.useState(false);
@@ -285,13 +290,13 @@ const TitleBar: React.FC = () => {
   return (
     <>
       <div 
-        className={mergeClasses(styles.titleBar)} 
+        className={mergeClasses(styles.titleBar, "admt-titlebar", compactTitleBar && "admt-titlebar--compact")} 
         data-tauri-drag-region
       >
         {/* 左侧区域 - Logo和应用名称 - 不支持拖拽 */}
         <div className={styles.leftSection} data-tauri-drag-region="false">
-          <img src={admtLogo64} alt="Logo" className={styles.logo} />
-          <span className={styles.titleText}>玩机管家</span>
+          <img src={admtLogo64} alt="Logo" className={mergeClasses(styles.logo, "admt-titlebar-logo")} />
+          <span className={mergeClasses(styles.titleText, "admt-titlebar-title")}>玩机管家</span>
         </div>
 
         {/* 中间区域 - 公告展示条 - 支持拖拽 */}

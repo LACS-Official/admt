@@ -9,6 +9,7 @@ import {
   Theme,
 } from "@fluentui/react-components";
 import App from "./App";
+import AppContextMenu from "./components/Common/AppContextMenu";
 import { useAppStore } from "./stores/appStore";
 import { useThemeStore } from "./stores/themeStore";
 import { useStartupFlowStore } from "./stores/startupFlowStore";
@@ -24,11 +25,14 @@ import { logService } from "./services/logService";
 const CommandLineWindow = React.lazy(() => import("./components/Console/CommandLineWindow"));
 const LogsWindow = React.lazy(() => import("./components/Console/LogsWindow"));
 const AIChatWindow = React.lazy(() => import("./components/Console/AIChatWindow"));
+const SettingsWindow = React.lazy(() => import("./components/Settings/SettingsWindow"));
 const DeviceSelectionWindow = React.lazy(() => import("./components/MainContent/DeviceSelectionWindow"));
 const CompanionWindow = React.lazy(() => import("./components/Companion/CompanionWindow"));
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
+import { invoke } from "@tauri-apps/api/core";
 import { useDeviceStore } from "./stores/deviceStore";
 import { useAIChatStore } from "./stores/aiChatStore";
+import { CODE_FONT_STACKS, FONT_SCALE_PRESETS, UI_FONT_STACKS } from "./utils/appearanceUtils";
 
 // 圆角档位由「显示设置 → 圆角风格」驱动，界面所有圆角统一引用这组 CSS 变量。
 // 档位语义：Fluent 小圆角（默认，8px 卡片）/ 标准 14px / iOS 大圆角（24px 卡片）。
@@ -107,9 +111,27 @@ const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     accentColor,
     contentDensity,
     cornerRadius,
+    fontScale,
+    reduceMotion,
+    uiFont,
+    codeFont,
+    highContrast,
+    lowSaturation,
+    eyeCare,
+    windowMaterial,
+    sidebarWidth,
+    backgroundImage,
+    backgroundOpacity,
+    nightAutoDark,
+    nightStart,
+    nightEnd,
+    syncNightAutoTheme,
   } = useThemeStore();
 
   const radius = RADIUS_PRESETS[cornerRadius] ?? RADIUS_PRESETS.small;
+
+  // 窗口材质对主窗口与所有独立子窗口统一生效，由各窗口自行调用原生接口并挂载材质属性
+  const effectiveMaterial = windowMaterial;
 
   // 变量写在 documentElement 上，Fluent 的 Portal 弹窗（挂到 body）也能读到。
   React.useEffect(() => {
@@ -121,6 +143,78 @@ const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     root.style.setProperty("--admt-radius-pill", radius.pill);
     root.style.setProperty("--admt-radius-tab", radius.tab);
   }, [radius]);
+
+  // 字号字体、辅助显示、背景与壁纸等外观变量统一落在 html 上，供 global.css 响应
+  React.useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty("--admt-font-ui", UI_FONT_STACKS[uiFont] ?? UI_FONT_STACKS.system);
+    root.style.setProperty("--admt-font-mono", CODE_FONT_STACKS[codeFont] ?? CODE_FONT_STACKS.cascadia);
+    root.style.setProperty("--admt-sidebar-width", `${sidebarWidth}px`);
+    root.setAttribute("data-admt-reduce-motion", reduceMotion ? "true" : "false");
+    root.setAttribute("data-admt-high-contrast", highContrast ? "true" : "false");
+    root.setAttribute("data-admt-low-saturation", lowSaturation ? "true" : "false");
+    root.setAttribute("data-admt-eye-care", eyeCare ? "true" : "false");
+    root.setAttribute("data-admt-material", effectiveMaterial);
+    root.setAttribute("data-admt-dark", isDarkMode ? "true" : "false");
+    root.setAttribute("data-admt-translucent", backgroundImage || effectiveMaterial !== "none" ? "true" : "false");
+
+    // 壁纸叠层：opacity 越低，同主题色遮罩越浓，保证文字可读
+    const opacity = Math.min(100, Math.max(0, backgroundOpacity));
+    const veilAlpha = backgroundImage ? ((100 - opacity) / 100).toFixed(2) : "0";
+    const veilRgb = isDarkMode ? "16, 16, 18" : "255, 255, 255";
+    root.style.setProperty("--admt-wallpaper", backgroundImage ? `url("${backgroundImage}")` : "none");
+    root.style.setProperty("--admt-wallpaper-veil", `rgba(${veilRgb}, ${veilAlpha})`);
+  }, [
+    uiFont,
+    codeFont,
+    sidebarWidth,
+    reduceMotion,
+    highContrast,
+    lowSaturation,
+    eyeCare,
+    effectiveMaterial,
+    isDarkMode,
+    backgroundImage,
+    backgroundOpacity,
+  ]);
+
+  // 界面字号与全局缩放：通过 WebView 缩放实现（px 布局与 100vh 同步缩放）
+  React.useEffect(() => {
+    const scale = FONT_SCALE_PRESETS[fontScale] ?? 1;
+    const clearCssFallback = () => {
+      document.documentElement.style.removeProperty("--admt-font-scale");
+      document.body.style.zoom = "";
+      document.body.style.width = "";
+      document.body.style.height = "";
+    };
+    getCurrentWebviewWindow()
+      .setZoom(scale)
+      .then(() => clearCssFallback())
+      .catch((error) => {
+        clearCssFallback();
+        logService.warn('设置界面缩放失败，回退为 CSS 缩放', 'main', error);
+        if (scale === 1) return;
+        // CSS 回退：缩放 body 并反向补偿宽高，避免 100vh 区域缩小后留下空白
+        document.documentElement.style.setProperty("--admt-font-scale", String(scale));
+        document.body.style.zoom = String(scale);
+        document.body.style.width = `${(100 / scale).toFixed(3)}vw`;
+        document.body.style.height = `${(100 / scale).toFixed(3)}vh`;
+      });
+  }, [fontScale]);
+
+  // 夜间自动深色：每 30 秒检查一次是否进入/离开夜间时段
+  React.useEffect(() => {
+    syncNightAutoTheme();
+    const timer = window.setInterval(() => syncNightAutoTheme(), 30000);
+    return () => window.clearInterval(timer);
+  }, [syncNightAutoTheme, nightAutoDark, nightStart, nightEnd]);
+
+  // 原生窗口材质（毛玻璃/亚克力），主窗口与子窗口均按当前设置应用；失败时回退为纯 CSS 背景
+  React.useEffect(() => {
+    invoke("set_window_material", { material: windowMaterial, dark: isDarkMode }).catch((error) => {
+      logService.debug('设置窗口材质失败', 'main', error);
+    });
+  }, [windowMaterial, isDarkMode]);
 
   const theme = React.useMemo(() => {
     const brand = generateBrandVariants(accentColor || "#0078d4");
@@ -135,6 +229,8 @@ const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       borderRadiusLarge: radius.card,
       borderRadiusXLarge: radius.card,
       borderRadiusCircular: radius.pill,
+      fontFamilyBase: UI_FONT_STACKS[uiFont] ?? UI_FONT_STACKS.system,
+      fontFamilyMonospace: CODE_FONT_STACKS[codeFont] ?? CODE_FONT_STACKS.cascadia,
     };
 
     // 应用内容密度 (间距) 设置
@@ -159,7 +255,7 @@ const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     }
 
     return finalTheme;
-  }, [isDarkMode, accentColor, cornerRadius, contentDensity, radius]);
+  }, [isDarkMode, accentColor, cornerRadius, contentDensity, radius, uiFont, codeFont]);
 
   const densityClassName = contentDensity === 'compact' ? 'fui-FluentProvider--compact' : '';
   const themeClassName = `${densityClassName} ${isDarkMode ? 'fui-FluentProvider--dark' : 'fui-FluentProvider--light'}`;
@@ -167,6 +263,7 @@ const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   return (
     <FluentProvider theme={theme} className={themeClassName}>
       {children}
+      <AppContextMenu />
     </FluentProvider>
   );
 };
@@ -196,6 +293,7 @@ function useSystemThemeAutoSync() {
 
     // 3. 监听 Tauri 窗口原生主题变化事件
     let unlistenTheme: (() => void) | null = null;
+    let disposed = false;
     getCurrentWebviewWindow()
       .onThemeChanged(() => {
         if (useThemeStore.getState().followSystemTheme) {
@@ -203,6 +301,10 @@ function useSystemThemeAutoSync() {
         }
       })
       .then((unlisten) => {
+        if (disposed) {
+          unlisten();
+          return;
+        }
         unlistenTheme = unlisten;
       })
       .catch((err) => logService.debug('注册主题监听失败', 'main', String(err)));
@@ -223,6 +325,7 @@ function useSystemThemeAutoSync() {
     }, 2500);
 
     return () => {
+      disposed = true;
       if (mediaQuery && mqHandler) {
         mediaQuery.removeEventListener("change", mqHandler);
       }
@@ -307,6 +410,16 @@ function AIChatWindowWithTheme() {
   );
 }
 
+function SettingsWindowWithTheme() {
+  return (
+    <ThemeProvider>
+      <React.Suspense fallback={null}>
+        <SettingsWindow />
+      </React.Suspense>
+    </ThemeProvider>
+  );
+}
+
 function DeviceSelectionWindowWithTheme() {
   return (
     <ThemeProvider>
@@ -361,6 +474,7 @@ function Root() {
   if (label === "command-line") return <CommandLineWindowWithTheme />;
   if (label === "logs") return <LogsWindowWithTheme />;
   if (label === "ai-chat") return <AIChatWindowWithTheme />;
+  if (label === "settings") return <SettingsWindowWithTheme />;
   if (label === "device-selection") return <DeviceSelectionWindowWithTheme />;
   if (label === "companion") return <CompanionWindowWithTheme />;
 

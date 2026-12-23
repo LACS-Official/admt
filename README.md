@@ -1,8 +1,8 @@
 # 玩机管家 (ADMT - Android Device Management Tool)
 
-**基于 Tauri v2 + React 打造的高性能跨平台 Android 设备管理工具**
+**基于 Tauri v2 + Rust + React 打造的跨平台 Android 设备管理与玩机刷机工具**
 
- **官方网站**: [https://admt.lacs.cc](https://admt.lacs.cc)
+**官方网站**: [https://admt.lacs.cc](https://admt.lacs.cc)
 
 [English](./README.en.md) | 简体中文
 
@@ -11,49 +11,57 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Tauri](https://img.shields.io/badge/Tauri-v2-FFC107.svg?logo=tauri)](https://tauri.app)
 [![React](https://img.shields.io/badge/React-18-61DAFB.svg?logo=react)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6.svg?logo=typescript)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6.svg?logo=typescript)](https://www.typescriptlang.org/)
 [![Rust](https://img.shields.io/badge/Rust-1.75+-000000.svg?logo=rust)](https://www.rust-lang.org/)
 
-<br />
-
 <p align="center">
-  <img src="./public/github/bg.png" alt="玩机管家 ADMT 界面与架构背景图" width="100%" />
+  <img src="./public/github/bg.png" alt="玩机管家 ADMT 界面预览" width="100%" />
 </p>
 
 ---
 
 ## 项目简介
 
-**玩机管家 (ADMT)** 是一款面向 Android 开发者、刷机爱好者与普通机主的桌面端综合设备管理工具。底层采用 **Rust + Tauri v2** 原生架构，相比传统 Electron 框架应用具有极低的内存占用与快速的响应体验。
+**玩机管家 (ADMT)** 是一款面向 Android 玩机用户、刷机玩家与开发者的桌面端综合工具。底层采用 **Rust + Tauri v2** 原生架构，相比传统 Electron 应用内存占用更低、启动更快；界面基于 **React 18 + Fluent UI v9**，支持 Windows / macOS / Linux 三平台、简体中文 / 繁體中文 / English 三语，以及毛玻璃 / 亚克力窗口材质与圆角联动。
+
+从连接设备、看硬件实时监控，到设备控制、投屏、装应用、传文件；从 Fastboot 刷机、解锁、9008 / BROM 深度刷机、救砖向导，到 Root 修补、多品牌 ROM 中心、设备互联与 AI 助手——ADMT 把 Android 玩机全流程收进一个现代化窗口。
 
 ### 核心特性
-- **设备管理与监控**：硬件参数、电池健康、RAM 与存储占用、CPU 频率与温度实时图表。
-- **ADB 工具箱**：无线 ADB 快速配对、应用管理（安装/卸载/免 Root 冻结）、Scrcpy 低延迟投屏。
-- **刷机与 Root 修补**：Fastboot 镜像烧录、Boot 镜像修补 (Magisk / KernelSU / APatch)、A/B 分区切换。
-- **诊断与控制台**：ADB/Fastboot 命令终端、Logcat 实时日志过滤与崩溃排障。
+
+- **连接与设备概览**：USB 三步连接指引、无线调试（扫码配对 / IP 连接 / 手动配对 / 设备列表 / USB 转无线）；硬件实时状态卡片（电池、温度、存储、内存）与基本信息、硬件、系统、安全、网络五类信息。
+- **硬件实时监控**：CPU 多核利用率与频率、内存、实时温度、电量与功率、网络流量、GPU 状态曲线，支持 1 分钟–1 小时时间窗、曲线显隐、截图与数据导出。
+- **重启与辅助**：一键重启到系统 / Recovery / Bootloader / Fastboot / 9008 / 关机；重启 / 结束 ADB 服务、安装驱动、USB 3.0 修复、打开设备管理器与任务管理器。
+- **系统专区**：设备控制（导航与系统按键、媒体与音量、网络与硬件开关、屏幕 / 动画 / 电池模拟）、Scrcpy 设备投屏与按键映射（Beta）、应用安装与管理、可视化文件管理。
+- **刷机专区**：分区管理、单镜像 A/B 四模式刷写、小米 / OPPO / 一加 / 真我完整线刷包、多路径解锁工具、高通 9008 EDL 与 MTK BROM 深度刷机、按症状分诊的救砖向导。
+- **Root 专区**：Magisk / KernelSU / SukiSU / APatch 一键 Root、镜像修补、模块与 LSPosed 管理、su 授权管理与高级设置。
+- **在线资源**：软件商店、多品牌 ROM 中心（识别当前机型自动拉取、服务商线路一键测速、在线按需提取分区镜像）、Skills 技能库、内置 MCP 服务与统一下载管理。
+- **设备互联中心**：同一局域网自动发现与配对，剪贴板双向同步、文件快传、手机通知流转，独立悬浮窗常驻。
+- **AI 智能助手**：独立窗口对话，自备模型 API；在智能代理 + MCP 协同开启后可生成并执行 ADB / Fastboot 指令，支持技能注入、对话产物与 Token 统计。
+- **命令行工具与软件日志管理**：ADB / Fastboot 终端、快捷命令库、交互式终端；软件运行日志分级筛选、搜索、导出、载入历史与 AI 解释。
+- **现代桌面体验**：全局搜索（Ctrl+K）、独立子窗口、毛玻璃 / 亚克力窗口材质、深浅主题与内容密度、圆角风格全局联动、应用内自动更新。
 
 ---
 
 ## 架构与技术选型
 
-项目采用前后端解耦的响应式架构：前端采用 **React 18 + Fluent UI v9**，跨进程通信通过 **Tauri v2 IPC** 直接驱动原生二进制（ADB、Fastboot、Scrcpy）及系统底层能力。
+前端采用 **React 18 + Fluent UI v9**，跨进程通信通过 **Tauri v2 IPC** 直接驱动原生二进制（ADB、Fastboot、Scrcpy）及系统底层能力。
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────┐
-│                                 玩机管家 (ADMT) 前端交互层                                 │
+│                                  玩机管家 (ADMT) 前端交互层                                │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
 │ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ │
-│ │ 首页设备监控 │ │  ADB工具箱   │ │  系统调控    │ │ Fastboot刷机 │ │ Root修补中心 │ │
+│ │ 主页中心      │ │ 系统专区      │ │ 刷机专区      │ │ Root 专区     │ │ 在线资源      │ │
 │ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘ │
-│ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ │
-│ │ 极客拓展工具 │ │ 在线资源中心 │ │  诊断控制台  │ │ 全局偏好设置 │ │ 状态栏与通知 │ │
-│ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘ └──────────────┘ │
+│ ┌──────────────────────────────────────────────────────────────────────────────────────┐ │
+│ │ 底部工具组：设备互联中心 · AI 智能助手 · 命令行工具 · 软件日志管理（独立窗口）              │ │
+│ └──────────────────────────────────────────────────────────────────────────────────────┘ │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│                                Zustand 状态管理 & i18n 多语言                              │
+│                        Zustand 状态管理 · i18next 多语言 · Fluent 主题                    │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│                             Tauri v2 IPC / Bridge (Rust 核心)                            │
+│                             Tauri v2 IPC / Commands (Rust 核心)                            │
 ├──────────────────────────────────────────────────────────────────────────────────────────┤
-│        ADB Daemon / Fastboot CLI        │          Scrcpy Engine          │   Local Storage   │
+│   ADB Platform Tools  │  Fastboot / EDL  │  Scrcpy Engine  │  HTTP / Updater / 本地存储   │
 └──────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -61,520 +69,271 @@
 
 ## 功能模块详解
 
-以下为玩机管家各主要功能模块的功能与交互说明：
+### 1. 主页中心
+
+顶部四个页签：**连接设备、设备概览、实时监控、重启与辅助**。
+
+- **连接设备**：三步连接指南（开启开发者选项 → 启用 USB 调试 → 连接并信任授权），官方文档与进阶模式指南（文档中心、视频教程、系统 / 恢复 / 引导 / EDL 模式），无线调试配对弹窗。
+- **设备概览**：电池电量、设备温度、内部存储、运行内存状态卡片（支持自动刷新间隔），下方五类信息页签与一键复制。
+- **实时监控**：CPU 性能、运行内存、实时温度、电量与功率、网络流量、GPU 状态，1 分钟 / 10 分钟 / 30 分钟 / 1 小时窗口，利用率 / 频率切换、显示全部曲线、截图与导出。
+- **重启与辅助**：系统 / 恢复 / 引导 / 快速引导 / 高通深刷 9008 / 关机六种重启，以及重启 ADB 服务、结束 ADB 服务、安装设备驱动、USB 3.0 修复、设备管理器、任务管理器。
+
+| 连接向导 | 无线调试配对 |
+| :---: | :---: |
+| <img src="./public/github/screens/connect-guide.webp" alt="连接向导" width="100%" /> | <img src="./public/github/screens/wireless-debug.webp" alt="无线调试配对" width="100%" /> |
+| **设备概览** | **硬件实时监控** |
+| <img src="./public/github/screens/home-overview.webp" alt="设备概览" width="100%" /> | <img src="./public/github/screens/hardware-monitor.webp" alt="硬件实时监控" width="100%" /> |
+| **重启与辅助** | |
+| <img src="./public/github/screens/reboot-assist.webp" alt="重启与辅助" width="100%" /> | |
+
+### 2. 系统专区
+
+- **设备控制**：按键与开关（基础导航与系统按键、媒体与音量、Wi-Fi / 移动数据 / 飞行模式 / 自动旋转 / 亮度）、屏幕与显示（分辨率、DPI、字体缩放）、动画与电源、电池与模拟。
+- **设备投屏**：Scrcpy 画质预设、分辨率、H.264 / H.265 编码、比特率、帧率限制，行为控制选项（触控点、常亮、息屏、音频、置顶、鼠标控制），按键映射（Beta）。
+- **应用安装**：单个安装 / 批量安装、替换已存在应用、本地已下载 APK、安装历史与队列。
+- **应用管理**：按包名搜索与状态筛选（所有 / 系统 / 当前 / 已冻结），卸载、冻结 / 解冻、强制停止、清除数据、导出 APK、列表导入导出与 AI 审计（Beta）。
+- **文件管理**：快速访问常用目录、面包屑路径、排序、上传文件、导出到电脑、批量导出、复制路径与打开导出目录。
+
+| 设备控制 | 设备投屏 |
+| :---: | :---: |
+| <img src="./public/github/screens/device-control.webp" alt="设备控制" width="100%" /> | <img src="./public/github/screens/screen-mirror.webp" alt="设备投屏" width="100%" /> |
+| **应用安装** | **应用管理** |
+| <img src="./public/github/screens/app-install.webp" alt="应用安装" width="100%" /> | <img src="./public/github/screens/app-manager.webp" alt="应用管理" width="100%" /> |
+| **文件管理** | |
+| <img src="./public/github/screens/file-manager.webp" alt="文件管理" width="100%" /> | |
+
+### 3. 刷机专区
+
+- **分区管理**：列出 Fastboot 分区、容量、槽位与用途，支持导出分区镜像备份。
+- **刷写工具（镜像/线刷包）**：单镜像 `.img` 四选一模式（A/B 双槽、仅 A、仅 B、直接刷入）；完整线刷包支持小米、OPPO、一加、真我，提供线刷清数据、线刷不清数据、线刷清数据并回锁。
+- **解锁工具**：小米 / OPPO / 一加 / 真我，按解锁路径（MIUI 老版、HyperOS 社区资格、MTK 强解、高通特定版本、降级解锁、骁龙 8 系列）展示步骤与风险。
+- **深度刷机**：高通 9008 (EDL)、MTK 深刷 (BROM)、9008 线刷、MTK 线刷，内置驱动与工具环境体检、进入模式指引。
+- **救砖向导**：环境自检（ADB / Fastboot / 设备状态）+ 症状分诊（黑砖、卡屏 / Logo、无限重启、进不了系统、9008 / BROM、其他）。
+
+| 单镜像刷写 | 完整线刷包 |
+| :---: | :---: |
+| <img src="./public/github/screens/image-flash.webp" alt="单镜像刷写" width="100%" /> | <img src="./public/github/screens/fastboot-rom.webp" alt="完整线刷包" width="100%" /> |
+| **解锁工具** | **深度刷机** |
+| <img src="./public/github/screens/unlock-tools.webp" alt="解锁工具" width="100%" /> | <img src="./public/github/screens/deep-flash.webp" alt="深度刷机" width="100%" /> |
+| **救砖向导** | |
+| <img src="./public/github/screens/rescue-wizard.webp" alt="救砖向导" width="100%" /> | |
+
+### 4. Root 专区
+
+- **一键 Root**：Magisk / KernelSU / SukiSU / APatch，支持分区选择、KMI 检测、SuperKey 设置、修补与刷入。
+- **镜像修补**：PC 端脱机修补 boot / recovery 镜像。
+- **模块管理**：Magisk / KernelSU / LSPosed 模块查看、启停、删除、在线核心模块库与本地安装。
+- **高级设置**：性能模式、强制深色模式、丝滑动画、SELinux 模式切换。
+- **授权管理**：Root 状态、su 路径与版本、提权测试与授权日志。
+
+### 5. 在线资源
+
+- **软件商店**：常用驱动、刷机工具与玩机软件检索下载。
+- **ROM 中心**：小米 / OPPO / 一加 / 真我固件检索，识别当前机型自动拉取，服务商线路一键测速，在线按需提取分区镜像。
+- **Skills 技能库**：技能注入 AI 会话，按机型与场景给出专家级操作建议。
+- **MCP 服务与工具**：内置 16 项工具，向外部 AI 客户端暴露设备管理、ADB、Fastboot 与文件能力。
+- **下载管理**：统一查看进度、速度、保存位置并启动或打开目录。
+
+| 软件商店 | ROM 中心 |
+| :---: | :---: |
+| <img src="./public/github/screens/online-store.webp" alt="软件商店" width="100%" /> | <img src="./public/github/screens/rom-center.webp" alt="ROM 中心" width="100%" /> |
+| **Skills 技能库** | **MCP 服务与工具** |
+| <img src="./public/github/screens/skills-library.webp" alt="Skills 技能库" width="100%" /> | <img src="./public/github/screens/mcp-tools.webp" alt="MCP 服务与工具" width="100%" /> |
+
+### 6. 底部工具与软件设置
+
+- **设备互联中心**：局域网 UDP 发现 + /24 兼容扫描、6 位配对码绑定、剪贴板双向同步、文件快传、通知流转。
+- **AI 智能助手**：推荐方案首页、多会话历史、智能代理（自动 / 审核）与 MCP 协同开关、右侧对话产物与 Token 统计。
+- **命令行工具**：ADB / Fastboot / Sideload / EDL 自动分派，快捷命令库、交互式终端与 AI 解释。
+- **软件日志管理**：级别 / 分类 / 关键字过滤、导出、复制、载入历史、打开日志目录与 AI 解释。
+- **软件设置**：通用（基础设置、显示设置含背景与窗口材质）、设备与互联、AI 与扩展、数据与安全（安全屏障、缓存、本地备份、WebDAV）、关于与帮助，支持设置搜索定位。
+
+| AI 智能助手 | 命令行工具 |
+| :---: | :---: |
+| <img src="./public/github/screens/ai-assistant.webp" alt="AI 智能助手" width="100%" /> | <img src="./public/github/screens/command-line.webp" alt="命令行工具" width="100%" /> |
+| **软件日志管理** | **基础设置** |
+| <img src="./public/github/screens/logs-manager.webp" alt="软件日志管理" width="100%" /> | <img src="./public/github/screens/settings-general.webp" alt="基础设置" width="100%" /> |
+| **显示设置** | **设备设置** |
+| <img src="./public/github/screens/settings-display.webp" alt="显示设置" width="100%" /> | <img src="./public/github/screens/settings-device.webp" alt="设备设置" width="100%" /> |
+| **AI 设置** | **数据与安全** |
+| <img src="./public/github/screens/settings-ai.webp" alt="AI 设置" width="100%" /> | <img src="./public/github/screens/settings-data-security.webp" alt="数据与安全" width="100%" /> |
+| **关于页面** | |
+| <img src="./public/github/screens/settings-about.webp" alt="关于页面" width="100%" /> | |
+
+> 更详细的逐项说明与截图见官网文档：[https://admt.lacs.cc/docs/features/overview](https://admt.lacs.cc/docs/features/overview)
 
 ---
 
-### 1. 首页概览模块 (`Home` & `DeviceInfo` Components)
+## 深度进阶刷机与救砖指南
 
-首页模块是系统的控制中枢与设备仪表盘，负责设备状态呈现、实时资源监控与常用快捷控制。
+### Boot 镜像提取与 Root 修补
 
-#### 1.1 `HomePage.tsx` (首页主容器组件)
-- **文件路径**：`src/components/Home/HomePage.tsx`
-- **核心职责**：整合设备信息卡片、监控折线图、电源控制与离线提示。
-- **功能点详解**：
-  - **动态视图调度**：根据 `useDeviceStore` 监听到的设备连接状态，自动在“已连接设备仪表盘”与“无设备引导界面 (`NoDevicePrompt`)”之间平滑切换。
-  - **多设备状态轮询**：定时触发设备属性与硬件监控数据的刷新逻辑。
+1. 从「在线资源 → ROM 中心」获取与机型匹配的官方固件包。
+2. 在「刷机专区 → 刷写工具」或固件详情弹窗中提取 `boot.img`（Android 13+ GKI 机型选 `init_boot.img`）。
+3. 进入「Root 专区 → 一键 Root」，选择镜像与 Root 方案（Magisk / KernelSU / SukiSU / APatch）完成修补。
+4. 刷入修补后的镜像，重启后在 Root 管理器中确认授权。
 
-#### 1.2 `DeviceOverviewCard.tsx` (设备总览卡片)
-- **文件路径**：`src/components/DeviceInfo/DeviceOverviewCard.tsx`
-- **核心职责**：展现连接设备的系统标识、品牌型号与基础硬件属性。
-- **功能点详解**：
-  - **商业名称识别**：解析 `ro.product.marketname` 或 `ro.product.model`，精准识别如 "Xiaomi 14 Pro"、"Samsung Galaxy S24" 等市场名称。
-  - **工程代号显示**：提取 `ro.product.device`（如 `shennong`、`taro`），方便刷机玩家确认 ROM 适配代号。
-  - **Android 版本与 SDK API 映射**：实时输出 Android 系统大版本（如 Android 14）及对应的 API Level（如 API 34）。
-  - **构建版本号 (Build ID)**：显示当前刷入固件的具体 Compile Build 编号。
+### 救砖原则
 
-![设备基本信息](./public/github/homepage/device_info_basic.png)
-
-#### 1.3 `DeviceMonitorCard.tsx` (硬件资源实时监控卡片)
-- **文件路径**：`src/components/DeviceInfo/DeviceMonitorCard.tsx`
-- **核心职责**：毫秒级图形化监控设备 CPU、内存、存储与网络。
-- **功能点详解**：
-  - **CPU 多核使用率折线图**：绘制 CPU 整体负荷曲线，支持调整采样周期（0.5 秒 - 5 秒）。
-  - **RAM 动态内存分配图**：可视化展示 Total RAM、Used RAM、Free RAM 与 Cached 缓存区。
-  - **实时网络吞吐速率**：监测当前 Wi-Fi/蜂窝网络的实时上传/下载速度。
-
-![硬件实时监控](./public/github/homepage/hardware_cpu_monitor.png)
-
-#### 1.4 `DeviceRebootCard.tsx` (电源与重启管理卡片)
-- **文件路径**：`src/components/Home/DeviceRebootCard.tsx`
-- **核心职责**：提供各种 Boot 模式间的一键快捷重启切换与基础服务辅助。
-- **功能点详解**：
-  - **重启模式支持**：一键重启系统 (`System`)、引导模式 (`Bootloader`)、恢复模式 (`Recovery`)、Fastboot 及高通深刷 `9008`。
-  - **辅助快捷指令**：重启 ADB 服务、结束 ADB 服务、安装设备驱动、USB 3.0 修复与设备管理器快捷打开。
-
-![设备重启模式与辅助功能](./public/github/homepage/device_reboot_and_tools.png)
-
-#### 1.5 `NoDevicePrompt.tsx` (无设备连接引导组件)
-- **文件路径**：`src/components/Home/NoDevicePrompt.tsx`
-- **核心职责**：设备未连接时提供驱动诊断与排查步骤。
-- **功能点详解**：
-  - **连接状态感知**：未接入设备时展示轮询扫描状态、无线调试连接入口、文档中心及视频教程引导。
-
-![无设备连接引导界面](./public/github/homepage/no_device_prompt.png)
+1. 先用「刷机专区 → 救砖向导」做环境自检并选择对应症状，不要多个工具混用。
+2. 黑砖 / 无反应优先确认数据线与 USB 2.0 后置口，再按高通 9008（EDL）或 MTK BROM 路径进入深度刷机。
+3. 任何刷写前确认：机型与固件匹配、电量 50% 以上、已备份数据、不要中途拔线。
 
 ---
 
-### 2. 全能 ADB 工具箱模块 (`AdbTools` Components)
+## 性能优势与横向对比
 
-ADB 工具箱包含应用管理、安装审计、屏幕投屏、无线调试与文件管理等核心功能。
-
-#### 2.1 `AppManagerPanel.tsx` (应用集中管理面板)
-- **文件路径**：`src/components/AdbTools/AppManagerPanel.tsx`
-- **核心职责**：全方位查看、过滤、冻结、卸载与管理 Android 手机应用。
-- **功能点详解**：
-  - **多维度分类**：支持查看所有应用、系统应用、用户应用及已冻结应用。
-  - **免 Root 冻结/停用 (`pm disable-user`)**：一键冻结系统预装广告应用与后台服务。
-  - **批量操作支持**：批量卸载、冻结、解冻、强行停止及导出 APK 包。
-
-![应用集中管理面板](./public/github/syspage/app_manager_panel.png)
-
-#### 2.2 `AppInstallPanel.tsx` (应用安装控制面板)
-- **文件路径**：`src/components/AdbTools/AppInstallPanel.tsx`
-- **核心职责**：处理单文件或批量 APK/APKS/XAPK 的安装部署与历史记录查看。
-- **功能点详解**：
-  - **拖拽与历史记录**：支持拖拽文件直接安装、覆盖已有应用、历史安装记录展示与失败问题分析。
-
-![应用安装与历史记录](./public/github/syspage/app_installer_panel.png)
-
-#### 2.3 `ScreenMirrorPanel.tsx` (Scrcpy 高清屏幕镜像控制台)
-- **文件路径**：`src/components/AdbTools/ScreenMirrorPanel.tsx`
-- **核心职责**：提供低延迟高帧率投屏与电脑反控手机能力。
-- **功能点详解**：
-  - **投屏参数配置**：支持分辨率、h264/h265 编码、8Mbps~64Mbps 码率及 60fps 帧率设定，支持音频传输与息屏操控。
-
-![Scrcpy 投屏设置](./public/github/syspage/screen_mirror_settings.png)
-
-  - **投屏画面独立窗口**：一键启动 Scrcpy 独立原生投屏控制窗口。
-
-![Scrcpy 实时投屏独立画质窗口](./public/github/syspage/scrcpy_screen_mirror_window.png)
-
-#### 2.4 `FileManagerPanel.tsx` (可视化文件管理器)
-- **文件路径**：`src/components/AdbTools/FileManagerPanel.tsx`
-- **核心职责**：双栏/树形浏览手机文件系统并提供双向文件传输。
-- **功能点详解**：
-  - **文件传输与路径切换**：内部存储 (`/sdcard`) 与 Root 根目录切换、快捷目录导航（DCIM, Download, Pictures）、双向拖拽传输。
-
-![可视化文件管理器](./public/github/syspage/file_manager_panel.png)
-
----
-
-### 3. 系统调控与物理按键模拟模块 (`DeviceControl` Components)
-
-#### 3.1 `KeySimulationCard.tsx` & `SystemControlCard.tsx` (按键与显示参数控制组件)
-- **文件路径**：`src/components/DeviceControl/KeySimulationCard.tsx` & `SystemControlCard.tsx`
-- **核心职责**：向手机发送音量/电源/菜单等物理按键事件，调节系统 DPI 与显示分辨率。
-- **功能点详解**：
-  - **物理按键快捷模拟**：上一曲/下一曲、音量+/-、静音、电源键、菜单、旋转方向及快捷开关。
-  - **显示参数调节**：屏幕分辨率调整 (1080x2400)、显示密度 (DPI: 440) 与动画速度倍率修改。
-
-![设备控制与显示参数调控](./public/github/syspage/device_control_and_display.png)
-
----
-
-### 4. Fastboot 与刷机专区模块 (`FlashZone` & `Tools` Components)
-
-针对 Bootloader 解锁、镜像烧录、线刷及分区管理的专业刷机专区。
-
-#### 4.1 `ImageFlashCard.tsx` (镜像分区烧录组件)
-- **文件路径**：`src/components/Tools/ImageFlashCard.tsx`
-- **核心职责**：选择 Boot/Recovery/VBMeta 分区镜像一键向设备烧录。
-- **功能点详解**：
-  - **AB 分区模式选择**：支持同时烧录 A/B 分区、仅 A 分区、仅 B 分区或直接烧录当前选择分区。
-
-![镜像烧录面板](./public/github/flashpage/image_flash_panel.png)
-
-#### 4.2 `RomManagerCard.tsx` & `XiaomiFlashCard.tsx` (ROM 包线刷与解包管理组件)
-- **文件路径**：`src/components/FlashZone/RomManagerCard.tsx` & `src/components/Tools/XiaomiFlashCard.tsx`
-- **核心职责**：调度官方线刷包脚本与提取 `payload.bin`。
-- **功能点详解**：
-  - **线刷脚本调度**：选择包含 `flash_all*.bat` 的目录，支持线刷清数据、线刷保留数据及线刷并回锁。
-
-![线刷包刷机工具](./public/github/flashpage/fastboot_rom_flasher.png)
-
-  - **Payload.bin 固件解包**：一键提取 OTA/ROM 固件包中的 `boot.img` 或 `init_boot.img`。
-
-![Payload.bin 固件解包提取工具](./public/github/flashpage/payload_dumper_panel.png)
-
-#### 4.3 `XiaomiUnlockCard.tsx` (解锁工具组件)
-- **文件路径**：`src/components/Tools/XiaomiUnlockCard.tsx`
-- **核心职责**：启动品牌解锁工具及检测设备 BL 锁定方式。
-
-![解锁工具面板](./public/github/flashpage/unlock_tools_panel.png)
-
----
-
-### 7. 在线资源与下载中心模块 (`OnlineResources` Components)
-
-提供常用玩机工具链、驱动与固件资源的云端检索与下载。
-
-#### 7.1 `OnlineResourcesPanel.tsx` & `ResourceDetailModalSimple.tsx` (软件工具云端市场)
-- **文件路径**：`src/components/OnlineResources/OnlineResourcesPanel.tsx`
-- **核心职责**：在线展示与下载各种驱动、解包脚本、Root 工具及框架。
-- **功能点详解**：
-  - **软件商店主页**：按分类检索包含 miflash_unlock、小米堆叠后台、安卓驱动、MiBypass 等资源。
-
-![软件云端工具商店](./public/github/onlinepage/online_software_store_panel.png)
-
-  - **资源详情与下载**：弹窗展示资源版本、支持系统、运行入口与直接下载按钮。
-
-![资源详情与下载弹窗](./public/github/onlinepage/online_resource_detail_modal.png)
-
----
-
-### 8. AI 诊断助手与高级控制台模块 (`Console` & `Debug` Components)
-
-结合大模型 AI 诊断与全功能终端控制台，解决调试与刷机报错问题。
-
-#### 8.1 `AIChatPanel.tsx` (AI 智能设备诊断助手)
-- **文件路径**：`src/components/Console/AIChatPanel.tsx`
-- **核心职责**：利用大模型分析设备报错并提供排查指南。
-- **功能点详解**：
-  - **诊断场景选择**：Logcat 崩溃诊断、ANR 无响应分析、管家运行诊断与刷机日志排查，智能代理自动生成修补指令。
-
-![AI 智能设备诊断助手窗口](./public/github/others/ai_diagnostic_assistant_window.png)
-
-#### 8.2 `CommandExecutePanel.tsx` (交互式终端控制台)
-- **文件路径**：`src/components/Others/CommandExecutePanel.tsx`
-- **核心职责**：直接执行 ADB/Fastboot 原生指令。
-- **功能点详解**：
-  - **命令行独立窗口**：选择目标设备、输入 ADB/Fastboot 指令并查看实时终端回显。
-
-![命令行控制台独立窗口](./public/github/others/command_line_window.png)
-
-  - **预设常用命令宏**：一键选择 Scene 激活、`getprop` 属性拉取及 `dumpsys battery` 电池查看指令。
-
-![预设常用命令宏选择弹窗](./public/github/others/preset_command_macros_modal.png)
-
-#### 8.3 `LogsPanel.tsx` (应用与系统日志查看器)
-- **文件路径**：`src/components/Others/LogsPanel.tsx`
-- **核心职责**：分类查看应用内部日志及 Logcat 数据。
-
-![应用实时日志查看器](./public/github/others/app_logs_viewer_window.png)
-
----
-
-### 9. 偏好设置与自定义模块 (`Settings` Components)
-
-配置系统路径、主题外观、AI 接口与系统行为。
-
-#### 9.1 `DeviceSettingsPanel.tsx` (设备与监控设置)
-- **文件路径**：`src/components/Settings/DeviceSettingsPanel.tsx`
-- **核心职责**：配置设备扫描周期 (2000ms)、连接后自动开启投屏以及硬件监控抓取频率 (1000ms)。
-
-![设备连接与硬件监控参数设置](./public/github/setpage/device_settings_panel.png)
-
-#### 9.2 `DisplaySettingsPanel.tsx` (显示与主题配置)
-- **文件路径**：`src/components/Settings/DisplaySettingsPanel.tsx`
-- **核心职责**：选择浅色/深色主题、Fluent UI Accent 强调色调、内容密度及轮播图速度。
-
-![显示与主题配置](./public/github/setpage/display_settings_panel.png)
-
-#### 9.3 `AISettingsPanel.tsx` (AI 大模型接口配置)
-- **文件路径**：`src/components/Settings/AISettingsPanel.tsx`
-- **核心职责**：选择大模型 Provider（OpenAI/DeepSeek/Gemini 等）、填写 API Key 与 Base URL，测试 API 连通性。
-
-![AI 大模型助手设置](./public/github/setpage/ai_settings_panel.png)
-
-#### 9.4 `BasicSettingsPanel.tsx` & `AboutPanel.tsx` (基础与关于设置)
-- **文件路径**：`src/components/Settings/OtherSettingsPanel.tsx` & `AboutPanel.tsx`
-- **核心职责**：界面语言选择 (简体中文)、系统托盘与开机自启开关、版本号查看与检查在线更新。
-
-![基础设置](./public/github/setpage/basic_settings_panel.png)
-
-![关于页面与更新检测](./public/github/setpage/about_settings_panel.png)
-
----
-
-### 10. 全局导航与启动流模块 (`Bar` & `StartupFlow` Components)
-
-#### 10.1 全局快捷搜索弹窗 (`Ctrl + K`)
-- **核心职责**：通过全局快捷键快速搜索功能或视图板块。
-
-![全局快捷搜索弹窗 (Ctrl+K)](./public/github/others/global_search_modal.png)
-
-#### 10.2 首次启动隐私合规弹窗 (`StartupFlow`)
-- **核心职责**：首次进入应用时的隐私政策声明与引导。
-
-![首次启动隐私合规与协议签署弹窗](./public/github/others/startup_privacy_consent_dialog.png)
-
----
-
-##  玩机管家核心组件与文件对照百科字典表
-
-以下是前端组件文件与后端底层命令的对应全景索引表：
-
-| 组件相对路径 | 对应 UI 功能视图 | 主要功能点描述 | 底层命令/调用 Bridge API |
+| 评估维度 / 指标 | 传统 Electron 刷机软件 | 纯命令行工具 (ADB CLI) | **玩机管家 (ADMT - Tauri v2)** |
 | :--- | :--- | :--- | :--- |
-| `src/components/Home/HomePage.tsx` | 首页仪表盘 | 连接状态轮询、视图容器控制 | `useDeviceStore`, `useAppStore` |
-| `src/components/Home/DeviceOverviewCard.tsx` | 设备概览卡片 | 品牌型号、Android 版本、Build ID | `getprop ro.product.marketname` |
-| `src/components/Home/DeviceMonitorCard.tsx` | 实时监控卡片 | CPU/RAM/存储/网络实时绘图 | `dumpsys cpuinfo`, `cat /proc/meminfo` |
-| `src/components/Home/DeviceRebootCard.tsx` | 电源管理卡片 | 重启 Bootloader/Recovery/EDL | `adb reboot [mode]` |
-| `src/components/AdbTools/AppManagerPanel.tsx` | 应用管理面板 | 应用分类、免 Root 冻结、卸载、提取 APK | `pm list packages`, `pm disable-user` |
-| `src/components/AdbTools/AppInstallPanel.tsx` | 应用安装面板 | 拖拽安装、 Flag 参数配置 (`-r`, `-d`, `-g`) | `adb install [flags] [path]` |
-| `src/components/AdbTools/APKAuditorPanel.tsx` | APK 安全审计 | V1/V2/V3 签名校验、风险权限扫描 | `tauri::command parse_apk` |
-| `src/components/AdbTools/ScreenMirrorPanel.tsx` | Scrcpy 屏幕投屏 | 画质/码率/帧率控制、控制映射、息屏投屏 | `scrcpy [cli_args]` |
-| `src/components/AdbTools/WirelessDebuggingPanel.tsx` | 无线 ADB 面板 | 配对码配对、扫码配对、mDNS 发现 | `adb pair [ip:port] [code]` |
-| `src/components/AdbTools/FileManagerPanel.tsx` | 目录文件管理器 | 双向拖拽传输、Root 目录浏览、chmod 编辑 | `adb shell ls`, `adb push`, `adb pull` |
-| `src/components/DeviceControl/KeySimulationCard.tsx` | 按键模拟卡片 | 发送音量/电源/Home/Back 按键事件 | `input keyevent [keycode]` |
-| `src/components/DeviceControl/SystemControlCard.tsx` | 系统调控卡片 | DPI 调节、沉浸模式、动画速度修改 | `wm density`, `wm size`, `settings put` |
-| `src/components/FlashZone/ImageFlashCard.tsx` | 镜像烧录卡片 | 烧录 Boot/Recovery/VBMeta 分区 | `fastboot flash [partition] [file]` |
-| `src/components/FlashZone/RomManagerCard.tsx` | ROM 包管理卡片 | Payload.bin 解包、自动化线刷脚本调度 | `fastboot flashall`, `payload-dumper` |
-| `src/components/Root/PatchImagePanel.tsx` | Boot 镜像修补 | Magisk/KernelSU/APatch 镜像自动修补 | `boot_patch.sh` |
-| `src/components/Root/ModulePanel.tsx` | Root 模块管理 | 模块启用/禁用/删除、ZIP 模块刷入 | `magisk --install-module` |
-| `src/components/OnlineResources/DownloadManagerPanel.tsx` | 下载管理器 | 多线程断点续传、下载后自动解压与安装 | `tauri::command download_file` |
-| `src/components/Console/AIChatPanel.tsx` | AI 智能诊断 | 捕获报错与 Logcat，调用 LLM 提供诊断 | OpenAI/Claude/Gemini/DeepSeek APIs |
-| `src/components/Console/CommandExecutePanel.tsx` | 命令行控制台 | 原生 ADB/Fastboot 命令直接敲击与宏 | `execute_adb_command` |
-| `src/components/Console/LogsPanel.tsx` | 实时 Logcat 抓取 | 实时日志分级、正则匹配与文本导出 | `adb logcat [filters]` |
-| `src/components/Settings/AISettingsPanel.tsx` | AI 参数配置 | API Key 加密存储、Endpoint 修改 | `configStore.saveAiConfig` |
+| **内存占用 (RAM)** | 约 300MB - 800MB | 约 10MB | **约 40MB - 90MB** |
+| **安装包体积** | 约 120MB - 250MB | 约 5MB - 10MB | **约 15MB - 25MB** |
+| **冷启动速度** | 3 ~ 8 秒 | 即时 | **< 0.8 秒** |
+| **GUI 可视化** | 有 | 无 (纯 CLI) | **现代 Fluent UI + 毛玻璃 / 亚克力材质** |
+| **无线 ADB / 投屏** | 复杂配置或收费软件 | 手动敲复杂命令 | **无线配对 / 一键连接，Scrcpy 投屏与按键映射** |
+| **刷机与救砖** | 依赖多个独立工具 | 手动查命令 | **镜像 / 线刷包 / 解锁 / 9008 / 救砖向导一站式** |
+| **AI 与自动化** | 无 | 无 | **AI 智能助手 + 内置 MCP 服务 + 技能库** |
+| **跨平台支持** | Windows / macOS | Windows / Mac / Linux | **Windows / macOS / Linux** |
 
 ---
 
-##  Rust 原生 Backend 命令与 IPC 映射表
+## 技术栈全景
 
-Tauri 原生层使用 Rust 实现了高效的 IPC 通信指令，下表列出了核心 Rust 后端 Command 与前端 API 的映射关系：
-
-| Rust 命令名称 (Tauri Command) | 前端调用 Service 函数 | 核心功能与参数说明 |
-| :--- | :--- | :--- |
-| `get_devices` | `deviceService.getDevices()` | 获取当前通过 USB 或无线连接的所有 ADB 设备列表 |
-| `get_device_info` | `deviceService.getDeviceInfo(serial)` | 抓取指定设备的品牌、型号、Android 版本及 SDK API 级别 |
-| `execute_adb_command` | `adbService.execute(args)` | 执行任意自定义 ADB 指令并返回 stdout/stderr 输出 |
-| `execute_fastboot_command` | `fastbootService.execute(args)` | 执行 Fastboot 刷机指令 |
-| `start_scrcpy` | `scrcpyService.startMirror(config)` | 启动 Scrcpy 进程并传入画质、帧率、编码及音频参数 |
-| `stop_scrcpy` | `scrcpyService.stopMirror()` | 终止当前正在运行的 Scrcpy 屏幕镜像进程 |
-| `list_packages` | `appService.listPackages(filter)` | 拉取设备应用列表（用户应用/系统应用/冻结应用） |
-| `install_apk` | `appService.installApk(path, flags)` | 传入本地 APK 路径与安装标志 (`-r`, `-d`, `-g`) 部署应用 |
-| `uninstall_package` | `appService.uninstall(package, keepData)` | 卸载指定包名的应用 |
-| `freeze_package` | `appService.setPackageEnabled(package, false)` | 免 Root 冻结指定系统或第三方应用 |
-| `pull_file` | `fileService.pullFile(remotePath, localPath)` | 从手机下载文件/目录至电脑本地 |
-| `push_file` | `fileService.pushFile(localPath, remotePath)` | 从电脑上传文件/目录至手机指定位置 |
-| `patch_boot_image` | `rootService.patchBoot(bootPath, tool)` | 自动将 Boot 镜像推送到手机调用 Magisk/KSU 修补并拉回 |
-| `flash_partition` | `fastbootService.flashPartition(part, image)` | 在 Fastboot 模式下烧录指定分区镜像 |
-| `toggle_thermal` | `geekService.setThermalService(enabled)` | 免 Root 开关系统温控服务 |
-| `fetch_online_resources` | `resourceService.fetchIndex()` | 请求云端最新工具链与 ROM 资源索引清单 |
+- **前端交互层**：React 18.3、TypeScript 5.9、Microsoft Fluent UI v9、Framer Motion、Zustand 5、i18next 25、Recharts 3、xterm 6、Vite
+- **原生后端层**：Rust 1.75+、Tauri v2、Tauri Commands / Events、插件（updater / process / log / http / fs / dialog / shell / notification / autostart / opener）
+- **原生工具链**：ADB Platform Tools、Fastboot、Scrcpy、Payload / 固件解包与平台刷机组件
+- **构建与质量**：Vite、Vitest、ESLint、`tsc --noEmit`、Cargo check / test、GitHub Actions 三平台矩阵
 
 ---
 
-##  深度进阶刷机与救砖排查指南
-
-#### 1. Boot 镜像提取与 Root 修补全流程
-1. 使用玩机管家的“在线资源中心”下载与手机当前版本匹配的官方线刷包或全量卡刷包。
-2. 在“Fastboot 刷机专区 -> ROM 包管理”中选择下载好的 ZIP/Payload 固件，提取 `boot.img`（Android 13+ 选 `init_boot.img`）。
-3. 切换至“Root 权限专区 -> Boot 修补”，选择解包出来的 Boot 镜像文件及对应的 Root 框架（Magisk 或 KernelSU）。
-4. 点击“一键修补”，待提示成功后，点击“在 Fastboot 模式下刷入当前修补镜像”。
-5. 手机自动重启进入系统后安装 Root 管理 App 即可获取完整 Root 权限。
-
-#### 2. Fastboot 常见错误代码及解决方案
-- **`FAILED (remote: 'Partition doesn't exist')`**：
-  - 原因：当前设备不支持直接烧录该名称的分区（例如某些设备没有单独的 `recovery` 分区，而是集成在 `boot` 分区中）。
-  - 解决：核对刷入分区类型，确认是否需要刷入 `boot` 或 `init_boot` 分区。
-- **`FAILED (remote: 'is verification disabled?')`**：
-  - 原因：刷入第三方 Boot 或 ROM 时，系统校验保护未被禁用。
-  - 解决：使用玩机管家的 `ImageFlashCard` 烧录 `vbmeta.img`，并确保勾选“禁用防变动校验 (--disable-verity --disable-verification)”。
-
----
-
-##  性能优势与横向对比
-
-| 评估维度 / 指标     | 传统 Electron 刷机软件 | 纯命令行工具 (ADB CLI) | **玩机管家 (ADMT - Tauri v2)**   |
-| :------------------ | :--------------------- | :--------------------- | :------------------------------- |
-| **内存占用 (RAM)**  | 约 300MB - 800MB       | 约 10MB                | **约 40MB - 90MB**             |
-| **安装包体积**      | 约 120MB - 250MB       | 约 5MB - 10MB          | **约 15MB - 25MB**             |
-| **冷启动速度**      | 3 ~ 8 秒               | 即时                   | **< 0.8 秒**                   |
-| **GUI 可视化**      |  有                  |  无 (纯 CLI)         | ** 现代 Fluent UI 极光界面**   |
-| **无线 ADB / 投屏** | 复杂配置或收费软件     | 手动敲复杂命令         | ** 一键自动连接/低延迟高帧率** |
-| **AI 错误诊断**     |  无                  |  无                  | ** 内置 10+ 大模型智能 AI 助手** |
-| **跨平台支持**      | Windows / macOS        | Windows / Mac / Linux  | ** Windows / macOS / Linux**   |
-
----
-
-##  技术栈全景
-
-- **前端交互层**：
-  - **UI 框架**：React 18, TypeScript 5.6
-  - **组件库**：Microsoft Fluent UI React Components v9
-  - **动画引擎**：Framer Motion (流畅平滑卡片过渡与弹窗动画)
-  - **状态管理**：Zustand (轻量响应式全局状态树)
-  - **国际化 (i18n)**：i18next (支持 简体中文、繁体中文、English)
-  - **构建构建工具**：Vite 5
-- **后端原生层**：
-  - **原生核心**：Rust 1.75+
-  - **桌面应用框架**：Tauri v2 (利用系统原生 WebView2 / WebKit 渲染 Engine)
-  - **进程间通信 (IPC)**：Tauri Command, State & Event Emitter
-  - **系统级集成**：原生系统托盘 (Tray Menu)、全局快捷键 (Global Shortcut)、文件系统对话框
-- **嵌入原生二进制工具链**：
-  - **ADB Platform Tools** (Google 官方最新 Android Debug Bridge)
-  - **Scrcpy Engine** (Genymobile 开源高清低延迟屏幕镜像核心)
-  - **Fastboot CLI** (Android Bootloader 刷机通信工具)
-
----
-
-##  开发者编译与运行指南
+## 开发者编译与运行指南
 
 ### 1. 准备开发环境
 
-在开始编译构建玩机管家之前，请确保您的开发机器中已就绪以下基础环境：
-
-1. **Node.js**：v18.0.0 或更高版本（推荐 LTS 版本）
-2. **Rust 环境**：安装 `rustc` 及 `cargo`（推荐使用 `rustup` 更新至最新稳定版）
+1. **Node.js**：v18.0.0 或更高版本（推荐 LTS）
+2. **Rust 环境**：安装 `rustc` 与 `cargo`（推荐 `rustup`）
 3. **C++ 编译工具链**：
-   - **Windows**：安装 Visual Studio 2022 并勾选 "使用 C++ 的桌面开发" 负载。
-   - **macOS**：安装 Xcode Command Line Tools (`xcode-select --install`)。
-   - **Linux**：安装 `build-essential`、`webkit2gtk` 等 Tauri v2 必需依赖。
+   - Windows：Visual Studio 2022「使用 C++ 的桌面开发」
+   - macOS：Xcode Command Line Tools（`xcode-select --install`）
+   - Linux：`build-essential`、`webkit2gtk` 等 Tauri v2 依赖
 
 ### 2. 获取代码与安装依赖
 
 ```bash
-# 1. 克隆官方 GitHub 仓库
 git clone https://github.com/LACS-Official/admt.git
-
-# 2. 进入项目根目录
 cd admt
-
-# 3. 安装前端依赖包
 npm install
 ```
 
-### 3. 配置环境变量（可选）
-
-复制项目根目录下的 `.env.example` 为 `.env` 文件，并根据需要修改本地 API 或调试参数：
-
-```bash
-cp .env.example .env
-```
-
-### 4. 启动开发模式
-
-运行以下命令，启动 Vite 开发服务器并由 Tauri 自动拉起 Rust 原生桌面窗口：
+### 3. 启动开发模式
 
 ```bash
 npm run tauri:dev
 ```
 
-在开发模式下，前端代码支持 HMR 热更新，修改 `src/` 中的 React 代码可实时在桌面窗口中刷新。
-
-### 5. 构建生产发布包
-
-如需构建对应操作系统平台的生产可执行安装包（如 Windows `.msi` / `.exe`，macOS `.dmg` / `.app`），请运行：
+### 4. 质量检查与构建
 
 ```bash
+npm run typecheck
+npm run test:run
+npm run build
 npm run tauri:build
 ```
 
-构建完成后，可执行安装包产物将自动生成并存放在：
-`src-tauri/target/release/bundle/` 目录中。
+生产安装包生成在 `src-tauri/target/release/bundle/`。
 
 ---
 
-##  项目文件目录结构说明
+## 项目文件目录结构说明
 
 ```text
 admt/
-├── .github/                # GitHub Issue 模板与 CONTRIBUTING 贡献指南
-├── public/                 # 静态资源文件 (图标、宣传背景图等)
-├── src/                    # React 前端代码主目录
-│   ├── assets/             # 前端图标、音频与样式资源
-│   ├── components/         # 业务组件库 (按功能维度拆分)
-│   │   ├── AdbTools/       # ADB 工具箱面板 (应用管理、投屏、无线ADB、文件管理)
-│   │   ├── Bar/            # 顶部标题栏、底部状态栏与公告栏组件
-│   │   ├── Common/         # 全局通用组件 (版本检查器、自动化投屏等)
-│   │   ├── Console/        # AI 对话窗口、命令行终端与 Logcat 窗口
-│   │   ├── Debug/          # 内部调试与诊断面板
-│   │   ├── DeviceControl/  # 物理按键模拟与系统调控卡片
-│   │   ├── DeviceInfo/     # 首页设备概览、监控与安全卡片
-│   │   ├── ExtendedFeatures/# 拓展极客工具箱组件
-│   │   ├── FlashZone/      # Fastboot 刷机与镜像烧录面板
-│   │   ├── Home/           # 首页总览页面与离线引导卡片
-│   │   ├── MainContent/    # 主导航侧边栏与页面调度容器
-│   │   ├── OnlineResources/# 在线资源中心与多线程下载管理器
-│   │   ├── Others/         # 命令执行与系统日志面板
-│   │   ├── Root/           # Boot 镜像修补与模块管理面板
-│   │   ├── Security/       # 安全警告与隐私保护组件
-│   │   ├── Settings/       # 偏好设置面板 (外观、AI、硬件路径、关于)
-│   │   ├── StartupFlow/    # 启动协议与过渡动画组件
-│   │   ├── Tools/          # 小米线刷/解锁专项工具组件
-│   │   └── UnlockZone/     # 解锁专区面板
-│   ├── config/             # 系统与 API 接口配置文件
-│   ├── i18n/               # 多语言国际化翻译字典 (zh-CN, zh-TW, en-US)
-│   ├── services/           # 原生 Tauri Command 封装与 Bridge 通信服务
-│   ├── stores/             # Zustand 响应式全局状态树
-│   ├── styles/             # 全局 CSS / HSL 样式与主题变量
-│   ├── types/              # TypeScript 全局接口类型定义
-│   ├── utils/              # 通用工具函数库
-│   ├── App.tsx             # 应用入口根组件
-│   └── main.tsx            # Vite 渲染进程入口
-├── src-tauri/              # Rust / Tauri 原生后端目录
-│   ├── src/                # Rust 源代码 (ADB 原生通信、Scrcpy 调度、系统 API)
-│   ├── tools/              # 嵌入的平台二进制工具链 (ADB, Scrcpy, Fastboot 等)
-│   ├── Cargo.toml          # Rust 依赖包管理文件
-│   └── tauri.conf.json     # Tauri v2 应用配置文件 (权限、窗口配置、打包元数据)
-├── .env.example            # 环境变量示例文件
-├── eslint.config.js        # ESLint 代码规范配置文件
-├── package.json            # Node.js 项目配置文件及 NPM 脚本
-├── tsconfig.json           # TypeScript 编译选项配置文件
-├── vite.config.ts          # Vite 打包工具配置文件
-├── LICENSE                 # 开源许可证文件 (Apache 2.0)
-├── README.md               # 简体中文官方说明文档
-└── README.en.md            # 英文官方说明文档
+├── .github/                    # Actions 工作流、Issue / PR 模板与社区文档
+├── docs/                       # 项目结构、更新日志与专题文档
+├── public/                     # 静态资源
+├── src/                        # React 前端
+│   ├── components/
+│   │   ├── AdbTools/           # 设备控制、设备投屏、应用安装、应用管理、文件管理
+│   │   ├── Bar/                # 标题栏、状态栏
+│   │   ├── Common/             # 全局通用组件（版本检查、搜索弹窗等）
+│   │   ├── Companion/          # 设备互联中心悬浮窗
+│   │   ├── Console/            # AI 智能助手、命令行工具、软件日志管理窗口
+│   │   ├── DeviceInfo/         # 设备概览、硬件实时状态、信息项
+│   │   ├── FlashZone/          # 分区管理、刷写工具、深度刷机、救砖向导、ROM 中心
+│   │   ├── Home/               # 主页中心、连接指南、硬件监控、重启与辅助
+│   │   ├── MainContent/        # 侧边栏与页面调度
+│   │   ├── Modals/             # 通用弹窗
+│   │   ├── OnlineResources/    # 软件商店、Skills、MCP、下载管理
+│   │   ├── Others/             # 命令执行与日志面板
+│   │   ├── Root/               # 一键 Root、镜像修补、模块、授权与高级设置
+│   │   ├── Settings/           # 设置页（分组导航、搜索高亮、材质与圆角）
+│   │   ├── StartupFlow/        # 启动流程、隐私合规与新手引导
+│   │   └── Tools/              # 小米解锁 / 线刷等专项工具
+│   ├── config/                 # 配置
+│   ├── i18n/                   # 多语言（zh-CN / zh-TW / en-US）
+│   ├── services/               # Tauri Command 封装与业务服务
+│   ├── stores/                 # Zustand 状态
+│   ├── styles/                 # 全局 CSS、主题令牌与材质样式
+│   ├── test/                   # Vitest 单元测试
+│   ├── types/                  # TypeScript 类型
+│   └── utils/                  # 工具函数
+├── src-tauri/                  # Rust / Tauri 原生后端
+│   ├── src/                    # ADB、Fastboot、Scrcpy、系统命令、ROM、MCP 等
+│   ├── tools/                  # 平台二进制工具链
+│   ├── capabilities/           # Tauri 权限
+│   ├── Cargo.toml
+│   └── tauri.conf.json
+├── package.json
+├── vite.config.ts
+├── tsconfig.json
+├── LICENSE                     # Apache License 2.0
+├── README.md
+└── README.en.md
 ```
 
 ---
 
-##  常见问题与故障排查 (FAQ)
+## 常见问题与故障排查 (FAQ)
 
-#### Q1: 插入手机后，玩机管家显示“未连接设备”怎么办？
-1. 请确认手机已开启“开发者选项”，并打开了“USB 调试”开关。
-2. 检查手机屏幕上是否弹出了“允许这台电脑进行 USB 调试”的授权提示框，请勾选“始终允许”并点击确认。
-3. 请更换一条数据线或插到电脑后置 USB 接口。若为 Windows 系统，可使用玩机管家内置的 **USB 驱动修复助手** 重新安装通用 ADB 驱动。
+#### Q1: 插入手机后，玩机管家显示「未连接设备」怎么办？
 
-#### Q2: 开启 Scrcpy 屏幕镜像投屏时黑屏或提示连接失败？
-1. 部分手机品牌（如小米/红米/vivo）需要在开发者选项中额外开启 **“USB 调试（安全设置）- 允许通过 USB 模拟点击/输入”** 选项。
-2. 确保没有其他占用 ADB 端口或投屏端口的软件（如其他手机助手、安卓模拟器）在后台运行。
-3. 可尝试在“设置 - 界面设置”中将 Scrcpy 编码格式切换为 `H.264`，并降低投屏码率。
+1. 确认手机已开启开发者选项与「USB 调试」。
+2. 检查手机屏幕是否弹出「允许这台电脑进行 USB 调试」，勾选「始终允许」并确认。
+3. 更换数据线或主板后置 USB 口；Windows 可使用主页「重启与辅助 → USB 3.0 修复」或重装通用 ADB 驱动。
 
-#### Q3: 如何向内置的 AI 诊断助手配置大模型 Key？
-1. 进入玩机管家左侧导航栏的 **“设置” -> “AI 设置”**。
-2. 选择你习惯使用的 Provider（如 OpenAI、DeepSeek、Zhipu 等）。
-3. 填入你的 API Key，若使用中转代理可修改 Endpoint 地址。
-4. 点击“测试连通性”，提示成功后即可在 AI 对话框中进行智能问答与报错诊断。
+#### Q2: 开启 Scrcpy 屏幕镜像黑屏或连接失败？
 
----
+1. 部分机型需在开发者选项开启「USB 调试（安全设置）- 允许通过 USB 模拟点击/输入」。
+2. 确认没有其他占用 ADB 端口或 5037 端口的软件（模拟器、其他手机助手）。
+3. 在投屏设置中切换编码格式为 H.264 并降低比特率 / 帧率。
 
-##  参与贡献与社区
+#### Q3: 如何配置 AI 智能助手？
 
-我们极其欢迎全球开发者、刷机极客与设计爱好者加入玩机管家 (ADMT) 的开源建设！
-
-您可以以各种形式参与项目贡献：
--  **提交 Bug 报告**：在 GitHub Issues 中详细描述您遇到的故障与设备型号。
--  **提出新功能提案 (Feature Request)**：告诉我们您希望在下一个版本中加入哪些趁手的功能。
--  **完善文档与翻译**：帮助补充更完善的组件说明、翻译更多语言版本。
--  **提交 Pull Request**：直接克隆仓库，修补 Bug 或实现新的功能组件后提交 PR。
-
-**社区文档**：参与本项目前，请先阅读以下文档。
-
-- [贡献指南](./.github/CONTRIBUTING.md) — 开发流程、代码规范与验证要求
-- [行为准则](./.github/CODE_OF_CONDUCT.md) — 社区参与的最低行为标准
-- [安全策略](./SECURITY.md) — 如何负责任地报告安全漏洞
-- [无障碍声明](./ACCESSIBILITY.md) — 当前支持能力、已知限制与反馈方式
-
-提交 Pull Request 时请遵循 [PR 模板](./.github/PULL_REQUEST_TEMPLATE.md) 中的自查清单。
+1. 进入「软件设置 → AI 设置」，选择或自定义模型提供商。
+2. 填写模型名称、API 密钥与 Base URL，点击「测试连接」。
+3. 在 AI 助手窗口中按需切换「智能代理」与「MCP 协同」；常规问答模式不会执行任何设备命令。
 
 ---
 
-##  开源许可证与声明
+## 参与贡献与社区
+
+欢迎提交 Bug 报告、功能提案、文档翻译与 Pull Request。参与前请阅读：
+
+- [贡献指南](./.github/CONTRIBUTING.md)
+- [行为准则](./.github/CODE_OF_CONDUCT.md)
+- [安全策略](./SECURITY.md)
+- [无障碍声明](./ACCESSIBILITY.md)
+
+---
+
+## 开源许可证与声明
 
 本项目基于 [Apache License 2.0](./LICENSE) 协议开源。
 
-- 您可以自由地使用、修改、分发本项目代码，但须保留原作者的版权与开源协议声明。
+- 您可以自由使用、修改、分发本项目代码，但须保留原作者的版权与开源协议声明。
 - 版权所有 © 2020-2026 **领创工作室 (LACS Studio)** 及玩机管家项目全体贡献者。
-
----
 
 <div align="center">
 
 **如果玩机管家 (ADMT) 对你的刷机、开发或设备管理有所帮助，欢迎在 GitHub 上为我们点一个 Star！**
-
-**感谢所有极客与开发者的支持与认可！**
 
 </div>

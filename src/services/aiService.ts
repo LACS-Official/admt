@@ -1,6 +1,22 @@
 import { useAppStore } from "../stores/appStore";
 import { fetch } from "@tauri-apps/plugin-http";
 import { logService } from "./logService";
+import { createThinkTagFilter } from "../utils/thinkTagFilter";
+import {
+  DEFAULT_AI_IDLE_TIMEOUT_MS,
+  formatAnthropicMessages,
+  formatGoogleContents,
+} from "../utils/aiAgentLoopUtils";
+import {
+  normalizeTokenUsage,
+  estimateTextTokens,
+  estimateMessagesTokens,
+  toTokenNumber,
+  type TokenUsage,
+} from "../utils/tokenUsage";
+
+export { normalizeTokenUsage, estimateTextTokens, estimateMessagesTokens };
+export type { TokenUsage };
 
 export interface ChatToolCall {
   id: string;
@@ -26,7 +42,11 @@ export interface ChatMessage {
 
 export interface AIResponse {
   content: string;
+  /** 推理模型返回的思考过程（reasoning_content / thinking / thought 等） */
+  reasoning?: string;
   toolCalls?: ChatToolCall[];
+  /** 本轮请求消耗的 Token 用量 */
+  usage?: TokenUsage;
   error?: string;
 }
 
@@ -35,7 +55,11 @@ export interface ChatStreamParams {
   tools?: any[];
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
+  /** 思考过程流式回调（DeepSeek reasoning_content、Anthropic thinking、Gemini thought 等） */
+  onReasoning?: (chunk: string) => void;
   onToolCalls?: (calls: ChatToolCall[]) => void;
+  /** 流式读取空闲超时（毫秒），超过该时间未收到任何新数据则中止并报错，默认 60s */
+  idleTimeoutMs?: number;
 }
 
 const sanitizeUrl = (url: string): string => {
@@ -100,7 +124,9 @@ class AIService {
     tools,
     signal,
     onChunk,
+    onReasoning,
     onToolCalls,
+    idleTimeoutMs: idleTimeoutMsRaw,
   }: ChatStreamParams): Promise<AIResponse> {
     const { config } = useAppStore.getState();
     const aiConfig = config.ai;
@@ -109,6 +135,24 @@ class AIService {
     const apiKey = aiConfig?.apiKey || "";
     const model = aiConfig?.model || "";
     let fullUrl = "";
+
+    const idleTimeoutMs = idleTimeoutMsRaw && idleTimeoutMsRaw > 0 ? idleTimeoutMsRaw : DEFAULT_AI_IDLE_TIMEOUT_MS;
+    const effectiveController = new AbortController();
+    let idleTimedOut = false;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    const resetIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        idleTimedOut = true;
+        effectiveController.abort();
+      }, idleTimeoutMs);
+    };
+    const onExternalAbort = () => effectiveController.abort();
+    if (signal) {
+      if (signal.aborted) effectiveController.abort();
+      else signal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    resetIdleTimer();
 
     try {
       if (!apiKey) {
@@ -209,10 +253,14 @@ class AIService {
           messages: formattedMessages,
           temperature: aiConfig?.temperature ?? 1.0,
           stream: true,
+          // 请求流式响应在末尾附带 usage，用于对话 Token 消耗统计
+          stream_options: { include_usage: true },
         };
 
         if (/^gpt-5/i.test(body.model)) {
           delete body.temperature;
+        } else {
+          body.max_tokens = 4096;
         }
 
         // 原生 Function Calling 工具注册
@@ -232,26 +280,9 @@ class AIService {
         headers["anthropic-version"] = "2023-06-01";
 
         const systemMsg = messages.find((m) => m.role === "system");
-        const formatted = messages
-          .filter((m) => m.role !== "system")
-          .map((m) => {
-            if (m.role === "tool") {
-              return {
-                role: "user",
-                content: [
-                  {
-                    type: "tool_result",
-                    tool_use_id: m.tool_call_id || "tool_result",
-                    content: m.content,
-                  },
-                ],
-              };
-            }
-            return {
-              role: m.role === "assistant" ? "assistant" : "user",
-              content: m.content,
-            };
-          });
+        // 正确映射 assistant.tool_calls → tool_use 块、tool 消息 → tool_result 块，
+        // 并合并相邻同角色消息以满足 Anthropic 的角色交替约束
+        const formatted = formatAnthropicMessages(messages as any);
 
         body = {
           model,
@@ -273,13 +304,10 @@ class AIService {
         }
       } else if (provider === "google") {
         const systemMsg = messages.find((m) => m.role === "system");
-        const chatMessages = messages.filter((m) => m.role !== "system");
 
         body = {
-          contents: chatMessages.map((m) => ({
-            role: m.role === "assistant" ? "model" : "user",
-            parts: [{ text: m.content }],
-          })),
+          contents: formatGoogleContents(messages as any),
+          generationConfig: { maxOutputTokens: 4096 },
         };
 
         if (systemMsg) {
@@ -321,50 +349,75 @@ class AIService {
         category: "ai",
       });
 
-      let response: Response;
       const requestOptions = {
         method: "POST",
         headers,
         body: JSON.stringify(body),
-        signal,
+        signal: effectiveController.signal,
         connectTimeout: 30000,
       };
 
-      try {
-        response = await fetch(fullUrl, requestOptions);
-      } catch (fetchErr: any) {
-        if (
-          typeof window !== "undefined" &&
-          window.fetch &&
-          (fetchErr?.message?.includes("not allowed on the configured scope") ||
-            fetchErr?.message?.includes("scope"))
-        ) {
-          logService.warn("Tauri http 插件权限拦截，已自动回退到原生 Fetch", "AIService", {
-            error: fetchErr.message,
-            url: sanitizeUrl(fullUrl),
-          });
-          response = await window.fetch(fullUrl, {
-            method: "POST",
-            headers,
-            body: JSON.stringify(body),
-            signal,
-          });
-        } else {
+      const doFetch = async (): Promise<Response> => {
+        try {
+          return await fetch(fullUrl, requestOptions);
+        } catch (fetchErr: any) {
+          if (
+            typeof window !== "undefined" &&
+            window.fetch &&
+            (fetchErr?.message?.includes("not allowed on the configured scope") ||
+              fetchErr?.message?.includes("scope"))
+          ) {
+            logService.warn("Tauri http 插件权限拦截，已自动回退到原生 Fetch", "AIService", {
+              error: fetchErr.message,
+              url: sanitizeUrl(fullUrl),
+            });
+            return await window.fetch(fullUrl, {
+              method: "POST",
+              headers,
+              body: JSON.stringify(body),
+              signal: effectiveController.signal,
+            });
+          }
           throw fetchErr;
         }
-      }
+      };
+
+      resetIdleTimer();
+      let response: Response = await doFetch();
 
       if (!response.ok) {
-        const errorText = await response.text();
-        logService.error("AI 流式请求响应错误", "AIService", {
-          status: response.status,
-          statusText: response.statusText,
-          errorResponse: errorText,
-          url: sanitizeUrl(fullUrl),
-          provider,
-          category: "ai",
-        });
-        throw new Error(`HTTP ${response.status} (${response.statusText || "Error"}): ${errorText || "请求失败"}`);
+        let errorText = await response.text();
+        // 部分 OpenAI 兼容服务不认 stream_options；遇到相关 400 时自动去掉后重试，不影响基础对话
+        const canRetryWithoutStreamOptions =
+          response.status === 400 &&
+          isOpenAICompatible &&
+          Boolean(body.stream_options) &&
+          /stream_options|include_usage/i.test(errorText);
+        if (canRetryWithoutStreamOptions) {
+          logService.warn("服务端不支持 stream_options，回退为默认流式请求", "AIService", {
+            provider,
+            url: sanitizeUrl(fullUrl),
+          });
+          delete body.stream_options;
+          requestOptions.body = JSON.stringify(body);
+          resetIdleTimer();
+          response = await doFetch();
+          if (!response.ok) {
+            errorText = await response.text();
+          }
+        }
+
+        if (!response.ok) {
+          logService.error("AI 流式请求响应错误", "AIService", {
+            status: response.status,
+            statusText: response.statusText,
+            errorResponse: errorText,
+            url: sanitizeUrl(fullUrl),
+            provider,
+            category: "ai",
+          });
+          throw new Error(`HTTP ${response.status} (${response.statusText || "Error"}): ${errorText || "请求失败"}`);
+        }
       }
 
       if (!response.body) {
@@ -375,10 +428,30 @@ class AIService {
       const reader = response.body.getReader();
       const decoder = new TextDecoder("utf-8");
       let fullContent = "";
+      let fullReasoning = "";
       let buffer = "";
+
+      // 本轮 Token 用量（按服务商协议分别累积）
+      let apiUsage: TokenUsage | undefined;
+      let anthropicInputTokens = 0;
+      let anthropicOutputTokens = 0;
+      let anthropicCachedTokens: number | undefined;
+
+      const appendContent = (text: string) => {
+        fullContent += text;
+        onChunk?.(text);
+      };
+      const appendReasoning = (text: string) => {
+        fullReasoning += text;
+        onReasoning?.(text);
+      };
+      // 兼容把思考过程直接包裹在 think 标签中的模型输出（Qwen3 / Ollama / vLLM 等）
+      const thinkFilter = createThinkTagFilter(appendContent, appendReasoning);
 
       // 累积 OpenAI 格式的工具调用片段
       const partialToolCalls: Record<number, { id: string; name: string; argumentsStr: string }> = {};
+      // Google 流式响应没有 index 字段，多工具调用时按出现顺序分配槽位，避免互相覆盖
+      let googleToolCallSeq = 0;
 
       while (true) {
         if (signal?.aborted) {
@@ -386,8 +459,10 @@ class AIService {
           break;
         }
 
+        resetIdleTimer();
         const { done, value } = await reader.read();
         if (done) break;
+        resetIdleTimer();
 
         buffer += decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
@@ -405,13 +480,30 @@ class AIService {
 
             try {
               const parsed = JSON.parse(dataStr);
+              // 末尾 usage 分片（此时 choices 为空）也要先读取
+              const usageChunk = normalizeTokenUsage(parsed.usage);
+              if (usageChunk) {
+                apiUsage = usageChunk;
+              }
               const delta = parsed.choices?.[0]?.delta;
               if (!delta) continue;
 
+              // 思考过程流式抛出（DeepSeek reasoning_content / OpenRouter reasoning 等）
+              const reasoningDelta =
+                typeof delta.reasoning_content === "string"
+                  ? delta.reasoning_content
+                  : typeof delta.reasoning === "string"
+                    ? delta.reasoning
+                    : typeof delta.thinking === "string"
+                      ? delta.thinking
+                      : "";
+              if (reasoningDelta) {
+                appendReasoning(reasoningDelta);
+              }
+
               // 文本块流式抛出
               if (delta.content) {
-                fullContent += delta.content;
-                onChunk?.(delta.content);
+                thinkFilter.push(delta.content);
               }
 
               // 工具调用流式拼接
@@ -441,9 +533,29 @@ class AIService {
             const dataStr = trimmed.slice(5).trim();
             try {
               const parsed = JSON.parse(dataStr);
+              if (parsed.type === "message_start" && parsed.message?.usage) {
+                const u = parsed.message.usage;
+                // Anthropic 的 input_tokens 不含缓存部分，合计输入需加上缓存读写
+                const baseInput = toTokenNumber(u.input_tokens) ?? 0;
+                const cacheCreate = toTokenNumber(u.cache_creation_input_tokens) ?? 0;
+                const cacheRead = toTokenNumber(u.cache_read_input_tokens) ?? 0;
+                anthropicInputTokens = baseInput + cacheCreate + cacheRead;
+                anthropicOutputTokens = toTokenNumber(u.output_tokens) ?? anthropicOutputTokens;
+                if (cacheRead > 0) anthropicCachedTokens = cacheRead;
+              }
+              if (parsed.type === "message_delta" && parsed.usage) {
+                const out = toTokenNumber(parsed.usage.output_tokens);
+                if (out !== undefined) anthropicOutputTokens = out;
+                const input = toTokenNumber(parsed.usage.input_tokens);
+                if (input !== undefined) anthropicInputTokens = input;
+                const cacheRead = toTokenNumber(parsed.usage.cache_read_input_tokens);
+                if (cacheRead !== undefined && cacheRead > 0) anthropicCachedTokens = cacheRead;
+              }
               if (parsed.type === "content_block_delta" && parsed.delta?.text) {
-                fullContent += parsed.delta.text;
-                onChunk?.(parsed.delta.text);
+                appendContent(parsed.delta.text);
+              }
+              if (parsed.type === "content_block_delta" && parsed.delta?.type === "thinking_delta" && parsed.delta?.thinking) {
+                appendReasoning(parsed.delta.thinking);
               }
               if (parsed.type === "content_block_start" && parsed.content_block?.type === "tool_use") {
                 const idx = parsed.index ?? 0;
@@ -469,18 +581,26 @@ class AIService {
             const dataStr = trimmed.slice(5).trim();
             try {
               const parsed = JSON.parse(dataStr);
-              const part = parsed.candidates?.[0]?.content?.parts?.[0];
-              if (part?.text) {
-                fullContent += part.text;
-                onChunk?.(part.text);
+              if (parsed.usageMetadata) {
+                const usageChunk = normalizeTokenUsage(parsed.usageMetadata);
+                if (usageChunk) apiUsage = usageChunk;
               }
-              if (part?.functionCall) {
-                const idx = 0;
-                partialToolCalls[idx] = {
-                  id: `call_${Date.now()}_0`,
-                  name: part.functionCall.name || "",
-                  argumentsStr: JSON.stringify(part.functionCall.args || {}),
-                };
+              const parts = parsed.candidates?.[0]?.content?.parts;
+              if (Array.isArray(parts)) {
+                for (const part of parts) {
+                  if (part?.text) {
+                    if (part.thought) appendReasoning(part.text);
+                    else appendContent(part.text);
+                  }
+                  if (part?.functionCall) {
+                    const idx = googleToolCallSeq++;
+                    partialToolCalls[idx] = {
+                      id: `call_google_${Date.now()}_${idx}`,
+                      name: part.functionCall.name || "",
+                      argumentsStr: JSON.stringify(part.functionCall.args || {}),
+                    };
+                  }
+                }
               }
             } catch (e) {
               // ignore JSON parse error for incomplete SSE chunk
@@ -488,6 +608,9 @@ class AIService {
           }
         }
       }
+
+      // 冲刷思考标签过滤器残留的未闭合文本
+      thinkFilter.flush();
 
       // 处理组装最终工具调用参数
       const toolCalls: ChatToolCall[] = Object.values(partialToolCalls).map((tc) => {
@@ -523,11 +646,59 @@ class AIService {
         onToolCalls?.(toolCalls);
       }
 
+      // 汇总本轮 Token 消耗：优先采用服务商返回的 usage，缺失时按字符估算兜底
+      let finalUsage: TokenUsage | undefined = apiUsage;
+      if (!finalUsage && provider === "anthropic" && (anthropicInputTokens > 0 || anthropicOutputTokens > 0)) {
+        finalUsage = {
+          promptTokens: anthropicInputTokens,
+          completionTokens: anthropicOutputTokens,
+          totalTokens: anthropicInputTokens + anthropicOutputTokens,
+          ...(anthropicCachedTokens !== undefined ? { cachedTokens: anthropicCachedTokens } : {}),
+        };
+      }
+      if (!finalUsage && !signal?.aborted && (fullContent || fullReasoning || toolCalls.length > 0)) {
+        const estimatedPrompt = estimateMessagesTokens(messages, tools);
+        const estimatedCompletion = estimateTextTokens(
+          [
+            fullContent,
+            fullReasoning,
+            ...toolCalls.map((tc) => `${tc.name} ${tc.rawArguments ?? JSON.stringify(tc.arguments)}`),
+          ].join("\n")
+        );
+        finalUsage = {
+          promptTokens: estimatedPrompt,
+          completionTokens: estimatedCompletion,
+          totalTokens: estimatedPrompt + estimatedCompletion,
+          estimated: true,
+        };
+      }
+      if (finalUsage) {
+        logService.debug("本轮 AI Token 消耗", "AIService", {
+          provider,
+          model,
+          ...finalUsage,
+          category: "ai",
+        });
+      }
+
       return {
         content: fullContent,
+        reasoning: fullReasoning.trim() ? fullReasoning : undefined,
         toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+        usage: finalUsage,
       };
     } catch (error: any) {
+      if (idleTimedOut) {
+        const message = `AI 响应超时（${Math.round(idleTimeoutMs / 1000)} 秒未收到任何新数据），请检查网络连接或服务状态后重试`;
+        logService.error("AI 流式请求空闲超时", "AIService", {
+          timeoutMs: idleTimeoutMs,
+          url: sanitizeUrl(fullUrl),
+          provider,
+          model,
+          category: "ai",
+        });
+        return { content: "", error: message };
+      }
       if (signal?.aborted) {
         logService.info("AI 请求已被用户主动中止", "AIService", { category: "ai" });
         return { content: "", error: "用户已中止生成" };
@@ -545,6 +716,9 @@ class AIService {
         content: "",
         error: error.message,
       };
+    } finally {
+      if (idleTimer) clearTimeout(idleTimer);
+      if (signal) signal.removeEventListener("abort", onExternalAbort);
     }
   }
 

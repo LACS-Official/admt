@@ -11,141 +11,218 @@ pub struct SafetyCheckResult {
 /// 验证由 AI 助手建议的 ADB / Fastboot 命令是否安全
 #[tauri::command]
 pub fn verify_command_safety(command: String) -> SafetyCheckResult {
+    fn result(level: &str, message: &str) -> SafetyCheckResult {
+        SafetyCheckResult {
+            is_safe: level != "blocked",
+            danger_level: level.to_string(),
+            message: message.to_string(),
+        }
+    }
+
     let raw_cmd = command.trim();
     if raw_cmd.is_empty() {
-        return SafetyCheckResult {
-            is_safe: true,
-            danger_level: "safe".to_string(),
-            message: "命令为空".to_string(),
-        };
+        return result("safe", "命令为空");
     }
 
-    // 转换为小写并清理多余空格以便匹配
-    let lower_cmd = raw_cmd.to_lowercase();
-    let parts: Vec<&str> = lower_cmd.split_whitespace().collect();
-
+    // 统一小写并去掉引号，避免 of='/dev/...'、"fastboot erase boot_a" 等写法绕过整词匹配
+    let normalized = raw_cmd.to_lowercase().replace(['\'', '"'], "");
+    let parts: Vec<&str> = normalized.split_whitespace().collect();
     if parts.is_empty() {
-        return SafetyCheckResult {
-            is_safe: true,
-            danger_level: "safe".to_string(),
-            message: "".to_string(),
-        };
+        return result("safe", "");
     }
 
-    // 检查高危被拒指令 (blocked)
-    
-    // 1. dd 命令直接写入分区
-    if parts.contains(&"dd") {
+    let normalize_partition = |token: &str| -> String {
+        let trimmed = token.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+        trimmed
+            .strip_suffix("_a")
+            .or_else(|| trimmed.strip_suffix("_b"))
+            .unwrap_or(trimmed)
+            .to_string()
+    };
+
+    // 1. dd 直接写系统分区 / 物理设备
+    if parts.contains(&"dd") && parts.iter().any(|p| p.starts_with("of=/dev/")) {
+        return result(
+            "blocked",
+            "高危操作：检测到试图使用 dd 直接向系统分区或物理设备写入数据，这极易导致设备彻底砖化（Brick）。该操作已被系统拦截。",
+        );
+    }
+
+    // 2. 擦除 / 格式化：覆盖 A/B 槽位后缀与 init_boot / vbmeta 等关键分区
+    let is_erase_or_format = parts.iter().any(|p| {
+        let t = p.trim_matches(|c: char| !c.is_ascii_alphanumeric());
+        t == "erase" || t == "format"
+    });
+    if is_erase_or_format {
+        const CRITICAL_PARTITIONS: [&str; 15] = [
+            "system", "vendor", "boot", "init_boot", "vendor_boot", "bootloader", "radio",
+            "recovery", "rawdump", "metadata", "partition", "vbmeta", "dtbo", "super", "modem",
+        ];
         for part in &parts {
-            if part.starts_with("of=/dev/") {
-                return SafetyCheckResult {
-                    is_safe: false,
-                    danger_level: "blocked".to_string(),
-                    message: "高危操作：检测到试图使用 dd 直接向系统分区或物理设备写入数据，这极易导致设备彻底砖化（Brick）。该操作已被系统拦截。".to_string(),
-                };
+            let candidate = normalize_partition(part);
+            if !candidate.is_empty() && CRITICAL_PARTITIONS.contains(&candidate.as_str()) {
+                return result(
+                    "blocked",
+                    &format!(
+                        "高危操作：检测到试图格式化/擦除关键系统分区 '{}'。这会导致系统无法启动，已被系统拦截。",
+                        part
+                    ),
+                );
             }
         }
     }
 
-    // 2. 擦除或格式化命令
-    if parts.contains(&"format") || parts.contains(&"erase") {
-        // Fastboot 的 erase 或 format 操作，以及 adb shell 里的 format
-        let is_fastboot_erase = parts.contains(&"erase") || parts.contains(&"format");
-        if is_fastboot_erase {
-            // 检查是不是系统关键分区
-            let critical_partitions = vec!["system", "vendor", "boot", "bootloader", "radio", "recovery", "rawdump", "metadata", "partition"];
-            for part in &parts {
-                if critical_partitions.contains(part) {
-                    return SafetyCheckResult {
-                        is_safe: false,
-                        danger_level: "blocked".to_string(),
-                        message: format!("高危操作：检测到试图格式化/擦除关键系统分区 '{}'。这会导致系统无法启动，已被系统拦截。", part).to_string(),
-                    };
-                }
-            }
-        }
-    }
-
-    // 3. 危险的删除操作 (rm -rf)
-    if parts.contains(&"rm") {
-        let has_recursive = parts.contains(&"-rf") || parts.contains(&"-r") || parts.contains(&"-f") || parts.contains(&"-fr") || parts.contains(&"-rf");
-        
-        // 查找 rm 指向的路径
-        let mut target_path = "";
+    // 3. 递归删除（rm -rf）：收集每一处 rm 的目标，避免后一个普通 rm 掩盖前面的根目录删除
+    if parts.iter().any(|p| *p == "rm" || p.ends_with("/rm")) {
+        let has_recursive = parts.iter().any(|p| {
+            p.starts_with('-') && !p.starts_with("--") && (p.contains('r') || p.contains('f'))
+        });
+        let mut targets: Vec<&str> = Vec::new();
         for (i, part) in parts.iter().enumerate() {
-            if *part == "rm" && i + 1 < parts.len() {
-                // 找到 rm 后的路径参数
-                for j in (i+1)..parts.len() {
-                    if !parts[j].starts_with('-') {
-                        target_path = parts[j];
-                        break;
-                    }
+            if *part != "rm" && !part.ends_with("/rm") {
+                continue;
+            }
+            if let Some(target) = parts[i + 1..].iter().find(|p| !p.starts_with('-')) {
+                for seg in target.split(';').filter(|s| !s.is_empty()) {
+                    targets.push(seg);
                 }
             }
         }
-
-        if has_recursive && (target_path == "/" || target_path == "*" || target_path.contains("/system") || target_path.contains("/vendor") || target_path.is_empty()) {
-            return SafetyCheckResult {
-                is_safe: false,
-                danger_level: "blocked".to_string(),
-                message: "高危操作：检测到试图对根目录或系统关键目录执行递归删除 (rm -rf)。该操作已被系统拦截。".to_string(),
-            };
+        let is_root_like = |t: &str| {
+            let cleaned = t.trim_end_matches('*').trim_end_matches('/');
+            cleaned.is_empty() || t == "*" || t == "/*" || t == "//*"
+        };
+        let is_protected = |t: &str| {
+            is_root_like(t)
+                || t.starts_with("/system")
+                || t.starts_with("/vendor")
+                || t.starts_with("/boot")
+                || t.starts_with("/init_boot")
+                || t.starts_with("/vbmeta")
+                || t.starts_with("/dtbo")
+        };
+        if has_recursive && targets.iter().any(|t| is_protected(t)) {
+            return result(
+                "blocked",
+                "高危操作：检测到试图对根目录或系统关键目录执行递归删除 (rm -rf)。该操作已被系统拦截。",
+            );
         }
-
-        // 提示警告警告：一般的删除非临时目录文件
-        if !target_path.is_empty() && !target_path.contains("/data/local/tmp") && !target_path.contains("/sdcard") && !target_path.contains("tmp") {
-            return SafetyCheckResult {
-                is_safe: true,
-                danger_level: "warn".to_string(),
-                message: format!("敏感操作：此指令将删除设备中的路径 '{}'。请确认该路径非系统关键文件，且操作后果可控。", target_path),
-            };
+        if let Some(first) = targets.iter().find(|t| {
+            !t.is_empty()
+                && !t.starts_with("/data/local/tmp")
+                && !t.starts_with("/sdcard")
+                && !t.contains("tmp")
+        }) {
+            return result(
+                "warn",
+                &format!(
+                    "敏感操作：此指令将删除设备中的路径 '{}'。请确认该路径非系统关键文件，且操作后果可控。",
+                    first
+                ),
+            );
         }
     }
 
-    // 4. 重启到特殊模式或刷写命令 (Warning / Medium Danger)
+    // 4. 重启到特殊模式
     if parts.contains(&"reboot") {
-        if parts.contains(&"bootloader") || parts.contains(&"recovery") || parts.contains(&"fastboot") || parts.contains(&"edl") {
-            return SafetyCheckResult {
-                is_safe: true,
-                danger_level: "warn".to_string(),
-                message: format!("提示：此操作将导致您的设备重启进入 '{}' 模式。重启过程中设备会暂时断开连接。", parts.last().unwrap_or(&"")),
-            };
+        if parts.contains(&"bootloader")
+            || parts.contains(&"recovery")
+            || parts.contains(&"fastboot")
+            || parts.contains(&"edl")
+        {
+            return result(
+                "warn",
+                &format!(
+                    "提示：此操作将导致您的设备重启进入 '{}' 模式。重启过程中设备会暂时断开连接。",
+                    parts.last().unwrap_or(&"")
+                ),
+            );
         }
     }
 
-    if parts.contains(&"flash") {
-        // fastboot flash <partition> <file>
-        let partition = if parts.len() > 2 { parts[2] } else { "未知" };
-        return SafetyCheckResult {
-            is_safe: true,
-            danger_level: "warn".to_string(),
-            message: format!("敏感操作：此指令将向设备的 '{}' 分区刷写镜像文件。写入错误的分区镜像可能导致设备无法开机，请确保刷入的文件与当前机型完美适配。", partition),
-        };
+    // 5. fastboot 刷写
+    if let Some(pos) = parts.iter().position(|p| *p == "flash") {
+        let mut partition = "未知";
+        for token in &parts[pos + 1..] {
+            if token.starts_with('-') {
+                continue;
+            }
+            partition = *token;
+            break;
+        }
+        return result(
+            "warn",
+            &format!(
+                "敏感操作：此指令将向设备的 '{}' 分区刷写镜像文件。写入错误的分区镜像可能导致设备无法开机，请确保刷入的文件与当前机型完美适配。",
+                partition
+            ),
+        );
     }
 
-    // 5. 权限修改 (chmod / chown)
+    // 6. 权限修改
     if parts.contains(&"chmod") || parts.contains(&"chown") {
-        return SafetyCheckResult {
-            is_safe: true,
-            danger_level: "warn".to_string(),
-            message: "提示：该指令会修改设备中文件或目录的权限。如果修改了系统核心路径权限，可能会导致应用闪退或系统异常。".to_string(),
-        };
+        return result(
+            "warn",
+            "提示：该指令会修改设备中文件或目录的权限。如果修改了系统核心路径权限，可能会导致应用闪退或系统异常。",
+        );
     }
 
-    // 6. 清理应用数据
+    // 7. 清理应用数据
     if parts.contains(&"clear") && parts.contains(&"pm") {
-        return SafetyCheckResult {
-            is_safe: true,
-            danger_level: "warn".to_string(),
-            message: "提示：该命令将清除指定应用的全部数据（包括账号和本地缓存），操作不可逆。".to_string(),
-        };
+        return result(
+            "warn",
+            "提示：该命令将清除指定应用的全部数据（包括账号和本地缓存），操作不可逆。",
+        );
     }
 
-    // 默认安全
-    SafetyCheckResult {
-        is_safe: true,
-        danger_level: "safe".to_string(),
-        message: "".to_string(),
+    result("safe", "")
+}
+
+#[cfg(test)]
+mod safety_tests {
+    use super::verify_command_safety;
+
+    #[test]
+    fn blocks_dd_even_with_quotes() {
+        let res = verify_command_safety("adb shell dd of='/dev/block/by-name/boot'".to_string());
+        assert!(!res.is_safe);
+        assert_eq!(res.danger_level, "blocked");
+    }
+
+    #[test]
+    fn blocks_erase_and_format_on_ab_slot_and_init_boot() {
+        for cmd in [
+            "fastboot erase boot_a",
+            "fastboot erase init_boot_b",
+            "fastboot format system_a",
+            "fastboot erase vbmeta_a",
+        ] {
+            let res = verify_command_safety(cmd.to_string());
+            assert_eq!(res.danger_level, "blocked", "cmd={cmd}");
+            assert!(!res.is_safe, "cmd={cmd}");
+        }
+    }
+
+    #[test]
+    fn blocks_rm_root_wildcard_and_later_harmless_rm() {
+        for cmd in [
+            "adb shell rm -rf /*",
+            "adb shell rm -rf / ; rm -f /data/local/tmp/x",
+            "adb shell rm -rf /system/",
+        ] {
+            let res = verify_command_safety(cmd.to_string());
+            assert_eq!(res.danger_level, "blocked", "cmd={cmd}");
+        }
+    }
+
+    #[test]
+    fn warns_flash_and_deletion_but_allows_safe_command() {
+        let flash = verify_command_safety("fastboot flash boot patched.img".to_string());
+        assert!(flash.is_safe);
+        assert_eq!(flash.danger_level, "warn");
+        let safe = verify_command_safety("adb shell getprop ro.product.model".to_string());
+        assert!(safe.is_safe);
+        assert_eq!(safe.danger_level, "safe");
     }
 }
 
@@ -245,7 +322,7 @@ pub async fn yuanbao_search(
 
     let target_cnt = cnt.unwrap_or(0);
     // 腾讯云 SearchPro 接口：极速版/Lite 不支持 Cnt 和 Mode；标准版要求 10/20/30/40/50
-    let api_cnt = if target_cnt <= 0 {
+    let api_cnt = if target_cnt == 0 {
         0
     } else if target_cnt <= 10 {
         10
@@ -422,7 +499,7 @@ pub async fn yuanbao_search(
         }
     }
 
-    if pages.len() > target_cnt as usize {
+    if target_cnt > 0 && pages.len() > target_cnt as usize {
         pages.truncate(target_cnt as usize);
     }
 

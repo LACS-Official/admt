@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import {makeStyles, mergeClasses, Card, Text} from "@fluentui/react-components";
+import {makeStyles, mergeClasses, Badge, Text} from "@fluentui/react-components";
 import {
   Power24Regular,
   Warning24Regular,
@@ -14,17 +14,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
 const useStyles = makeStyles({
-  card: {
-    padding: "20px 24px",
-    height: "100%",
-    boxSizing: "border-box",
+  section: {
     display: "flex",
     flexDirection: "column",
-    gap: "16px",
-    border: "1px solid var(--colorNeutralStroke2)",
-    borderRadius: "var(--admt-radius-card)",
-    backgroundColor: "var(--colorNeutralBackground1)",
-    boxShadow: "0 2px 12px rgba(0, 0, 0, 0.03)",
+    gap: "12px",
+    minWidth: 0,
   },
   header: {
     display: "flex",
@@ -40,9 +34,8 @@ const useStyles = makeStyles({
   },
   rebootOptions: {
     display: "grid",
-    gridTemplateColumns: "repeat(2, 1fr)",
+    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
     gap: "12px",
-    flex: 1,
   },
   rebootOption: {
     display: "flex",
@@ -70,6 +63,19 @@ const useStyles = makeStyles({
     border: "1px solid var(--colorBrandStroke1)",
     backgroundColor: "rgba(0, 113, 227, 0.08)",
   },
+  rebootOptionDisabled: {
+    opacity: 0.44,
+    cursor: "not-allowed",
+    ":hover": {
+      backgroundColor: "var(--colorNeutralBackground2)",
+      transform: "none",
+      boxShadow: "none",
+    },
+  },
+  optionBadge: {
+    fontSize: "10px",
+    flexShrink: 0,
+  },
   iconBox: {
     width: "32px",
     height: "32px",
@@ -90,9 +96,10 @@ const useStyles = makeStyles({
     color: "var(--colorNeutralForeground3)",
     lineHeight: "1.4",
     marginTop: "2px",
-    whiteSpace: "nowrap",
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
     overflow: "hidden",
-    textOverflow: "ellipsis",
   },
 });
 
@@ -106,6 +113,8 @@ interface RebootOption {
   iconBg?: string;
   iconColor?: string;
   badge?: string;
+  tone?: "normal" | "warn" | "danger";
+  unavailable?: boolean;
 }
 
 interface DeviceRebootCardProps {
@@ -133,6 +142,7 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
       icon: <ArrowClockwise24Regular />,
       iconBg: "var(--colorBrandBackground2)",
       iconColor: "var(--colorBrandForeground1)",
+      tone: "normal",
     },
     {
       id: "recovery",
@@ -141,9 +151,10 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
       command: "recovery",
       warning: true,
       icon: <Wrench24Regular />,
-      iconBg: "var(--colorBrandBackground2)",
-      iconColor: "var(--colorBrandForeground1)",
+      iconBg: "var(--colorStatusWarningBackground1)",
+      iconColor: "var(--colorStatusWarningForeground1)",
       badge: "引导",
+      tone: "warn",
     },
     {
       id: "bootloader",
@@ -152,9 +163,10 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
       command: "bootloader",
       warning: true,
       icon: <DeveloperBoard24Regular />,
-      iconBg: "var(--colorBrandBackground2)",
-      iconColor: "var(--colorBrandForeground1)",
+      iconBg: "var(--colorStatusWarningBackground1)",
+      iconColor: "var(--colorStatusWarningForeground1)",
       badge: "引导",
+      tone: "warn",
     },
     {
       id: "fastboot",
@@ -163,9 +175,10 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
       command: "fastboot",
       warning: true,
       icon: <Flash24Regular />,
-      iconBg: "var(--colorBrandBackground2)",
-      iconColor: "var(--colorBrandForeground1)",
+      iconBg: "var(--colorStatusWarningBackground1)",
+      iconColor: "var(--colorStatusWarningForeground1)",
       badge: "常用",
+      tone: "warn",
     },
     {
       id: "edl",
@@ -174,9 +187,10 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
       command: "edl",
       warning: true,
       icon: <Warning24Regular />,
-      iconBg: "var(--colorBrandBackground2)",
-      iconColor: "var(--colorBrandForeground1)",
-      badge: "底层",
+      iconBg: "var(--colorStatusDangerBackground1)",
+      iconColor: "var(--colorStatusDangerForeground1)",
+      badge: "高危",
+      tone: "danger",
     },
     {
       id: "poweroff",
@@ -185,8 +199,10 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
       command: "poweroff",
       warning: true,
       icon: <Power24Regular />,
-      iconBg: "var(--colorBrandBackground2)",
-      iconColor: "var(--colorBrandForeground1)",
+      iconBg: "var(--colorStatusDangerBackground1)",
+      iconColor: "var(--colorStatusDangerForeground1)",
+      badge: "危险",
+      tone: "danger",
     },
   ];
 
@@ -195,13 +211,13 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
     return selectedDevice?.mode === "fastboot" || selectedDevice?.mode === "fastbootd";
   };
 
-  // 获取可用的重启选项列表
+  // 标记当前模式下不可用的选项（置灰而非直接消失，避免布局跳动）
   const getAvailableRebootOptions = () => {
-    if (isDeviceInFastbootMode()) {
-      // 在fastboot模式下，过滤掉关机模式
-      return rebootOptions.filter(option => option.id !== "poweroff");
-    }
-    return rebootOptions;
+    const inFastboot = isDeviceInFastbootMode();
+    return rebootOptions.map(option => ({
+      ...option,
+      unavailable: inFastboot && option.id === "poweroff",
+    }));
   };
 
   // 清理确认状态的函数
@@ -224,6 +240,14 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
 
   // 处理重启按钮点击 - 双击确认机制
   const handleReboot = async (option: RebootOption) => {
+    if (option.unavailable) {
+      setStatusBarMessage({
+        type: "warning",
+        message: "当前设备模式不支持该操作",
+        duration: 2500,
+      });
+      return;
+    }
     if (!selectedDevice) {
       setStatusBarMessage({
         type: "error",
@@ -378,7 +402,7 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
   }, [confirmationTimeout, countdownTimer]);
 
   return (
-    <Card className={styles.card}>
+    <div className={styles.section}>
       <div className={styles.header}>
         <div className={styles.titleSection}>
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -391,16 +415,19 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
       <div className={styles.rebootOptions}>
         {getAvailableRebootOptions().map((option) => {
           const isPending = pendingRebootOption?.id === option.id;
+          const badgeColor = option.tone === "danger" ? "danger" : option.tone === "warn" ? "warning" : "informative";
           return (
             <div
               key={option.id}
               className={mergeClasses(
                 styles.rebootOption,
-                isPending && styles.rebootOptionPending
+                isPending && styles.rebootOptionPending,
+                option.unavailable && styles.rebootOptionDisabled
               )}
+              title={option.unavailable ? "当前设备模式不支持该操作" : option.description}
               onClick={() => handleReboot(option)}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", width: "100%", marginBottom: "8px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", width: "100%", marginBottom: "8px", gap: "6px" }}>
                 <div
                   className={styles.iconBox}
                   style={{
@@ -410,6 +437,16 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
                 >
                   {option.icon || <ArrowClockwise24Regular />}
                 </div>
+                {option.badge && (
+                  <Badge
+                    className={styles.optionBadge}
+                    appearance="tint"
+                    color={badgeColor}
+                    size="small"
+                  >
+                    {option.badge}
+                  </Badge>
+                )}
               </div>
 
               <div>
@@ -417,7 +454,9 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
                   {option.label}
                 </Text>
                 <div className={styles.rebootOptionDesc}>
-                  {isPending ? (
+                  {option.unavailable ? (
+                    <span>当前模式不可用</span>
+                  ) : isPending ? (
                     <span style={{ color: "var(--colorBrandForeground1)", fontWeight: 600 }}>再次点击确认执行</span>
                   ) : (
                     option.description
@@ -428,7 +467,7 @@ const DeviceRebootCard: React.FC<DeviceRebootCardProps> = ({ device: propDevice 
           );
         })}
       </div>
-    </Card>
+    </div>
   );
 };
 

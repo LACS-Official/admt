@@ -8,6 +8,7 @@
     "logs",
     "device-selection",
     "ai-chat",
+    "settings",
     "companion"
   ],
   "permissions": [
@@ -39,6 +40,7 @@
     "core:window:allow-available-monitors",
     "core:window:allow-scale-factor",
     "core:webview:allow-internal-toggle-devtools",
+    "core:webview:allow-set-webview-zoom",
     "core:window:allow-set-focus",
     "core:window:allow-is-focused",
     "core:window:allow-show",

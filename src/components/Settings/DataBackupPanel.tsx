@@ -1,9 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   makeStyles,
+  shorthands,
   Text,
-  Card,
-  CardHeader,
   Switch,
   Select,
   Button,
@@ -21,8 +20,6 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import {
-  CloudArrowUp24Regular,
-  Database24Regular,
   ArrowDownload24Regular,
   ArrowSync24Regular,
   ArrowCounterclockwise24Regular,
@@ -30,7 +27,7 @@ import {
   CheckmarkCircle24Regular,
   Warning24Regular,
   Info24Regular,
-  Settings24Regular,
+  ChevronRight20Regular,
 } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { confirm } from "../../services/confirmService";
@@ -46,6 +43,7 @@ import {
   hasRollbackPoint,
   importFromFile,
   listWebDavBackups,
+  reconfigureAutoBackupScheduler,
   restoreFromRemote,
   rollbackLastImport,
   saveWebDavConfig,
@@ -58,64 +56,84 @@ const useStyles = makeStyles({
     height: "auto",
     overflow: "visible",
     backgroundColor: "transparent",
+    width: "100%",
   },
   content: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1.1fr 1.3fr",
-    gap: "14px",
-    alignItems: "start",
-    maxWidth: "1000px",
-    margin: "0 auto",
-    "@media (max-width: 1080px)": {
-      gridTemplateColumns: "1fr 1fr",
-    },
-    "@media (max-width: 820px)": {
-      gridTemplateColumns: "1fr",
-    },
-  },
-  stripCard: {
-    gridColumn: "1 / -1",
-    borderRadius: "var(--admt-radius-card)",
-    border: "1px solid var(--colorNeutralStroke2)",
-    backgroundColor: "var(--colorNeutralBackground1)",
-    padding: "10px 16px",
-    display: "flex",
-    alignItems: "center",
-    gap: "12px",
-    flexWrap: "wrap",
-  },
-  column: {
     display: "flex",
     flexDirection: "column",
-    gap: "14px",
-    minWidth: 0,
+    gap: "4px",
+    width: "100%",
+    boxSizing: "border-box",
+  },
+  fullWidth: {
+    gridColumn: "1 / -1",
+  },
+  stripCard: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    flexWrap: "wrap",
+    padding: "10px 4px 0",
+    color: "var(--colorNeutralForeground3)",
   },
   card: {
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
-    boxShadow: "0 4px 20px -2px rgba(0, 0, 0, 0.03), 0 2px 6px -1px rgba(0, 0, 0, 0.02)",
+    boxShadow: "0 1px 2px rgba(0, 0, 0, 0.04)",
     backgroundColor: "var(--colorNeutralBackground1)",
-    height: "fit-content",
+    height: "100%",
+  },
+  clickableCard: {
+    cursor: "pointer",
+    transition: "border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease",
+    ":hover": {
+      ...shorthands.borderColor("var(--colorBrandStroke1)"),
+      backgroundColor: "var(--colorNeutralBackground1Hover)",
+      boxShadow: "0 2px 8px rgba(0, 0, 0, 0.08)",
+    },
+    ":focus-visible": {
+      outline: "2px solid var(--colorBrandForeground1)",
+      outlineOffset: "2px",
+    },
+  },
+  chevron: {
+    display: "flex",
+    alignItems: "center",
+    color: "var(--colorNeutralForeground3)",
+    flexShrink: 0,
   },
   cardHeader: {
-    padding: "12px 16px 6px 16px",
+    padding: "10px 14px 4px 14px",
+    "& .fui-CardHeader__image": {
+      paddingRight: "10px",
+    },
   },
   cardContent: {
-    padding: "6px 16px 14px 16px",
+    padding: "4px 14px 12px 14px",
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
+    gap: "8px",
+    flex: 1,
+  },
+  cardHint: {
+    fontSize: "12px",
+    color: "var(--colorBrandForeground1)",
+    marginTop: "auto",
   },
   titleWithIcon: {
     display: "flex",
     alignItems: "center",
-    gap: "10px",
+    gap: "8px",
+    "& svg": {
+      width: "20px",
+      height: "20px",
+    },
   },
   row: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: "16px",
+    gap: "12px",
     padding: "4px 0",
   },
   rowInfo: {
@@ -146,7 +164,7 @@ const useStyles = makeStyles({
     display: "flex",
     flexDirection: "column",
     gap: "6px",
-    maxHeight: "240px",
+    maxHeight: "280px",
     overflow: "auto",
   },
   listRow: {
@@ -197,6 +215,7 @@ const useStyles = makeStyles({
 });
 
 type StatusKind = "success" | "error" | "info";
+type BackupCard = "file" | "webdav" | "remote";
 
 interface PanelStatus {
   kind: StatusKind;
@@ -231,9 +250,9 @@ const DataBackupPanel: React.FC = () => {
   const [status, setStatus] = useState<PanelStatus | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [canRollback, setCanRollback] = useState(false);
+  const [activeCard, setActiveCard] = useState<BackupCard | null>(null);
 
   // WebDAV 配置弹窗（草稿态，取消不落库）
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [draft, setDraft] = useState<WebDavConfigView>({ ...DEFAULT_WEBDAV_CONFIG, hasPassword: false });
   const [draftPassword, setDraftPassword] = useState("");
   const [dialogStatus, setDialogStatus] = useState<PanelStatus | null>(null);
@@ -297,16 +316,14 @@ const DataBackupPanel: React.FC = () => {
       confirmLabel: t("settings.data_backup.rollback_confirm"),
     });
     if (!ok) return;
-    if (!rollbackLastImport()) {
-      setStatus({ kind: "error", message: t("settings.data_backup.rollback_empty") });
+    setBusy("rollback");
+    try {
+      if (!rollbackLastImport()) {
+        setStatus({ kind: "error", message: t("settings.data_backup.rollback_empty") });
+      }
+    } finally {
+      setBusy(null);
     }
-  };
-
-  const openWebdavDialog = () => {
-    setDraft({ ...config });
-    setDraftPassword("");
-    setDialogStatus(null);
-    setDialogOpen(true);
   };
 
   const persistDraft = async (): Promise<WebDavConfigView> => {
@@ -314,14 +331,22 @@ const DataBackupPanel: React.FC = () => {
     const saved = await saveWebDavConfig(draft, draftPassword.trim() ? draftPassword.trim() : null);
     setConfig(saved);
     setDraftPassword("");
+    // 配置变更后立即重建调度：新启用自动备份时无需等到下次应用启动才生效
+    await reconfigureAutoBackupScheduler();
     return saved;
+  };
+
+  const closeCard = () => {
+    setActiveCard(null);
+    setDraftPassword("");
+    setDialogStatus(null);
   };
 
   const handleDialogSave = async () => {
     setBusy("save");
     try {
       await persistDraft();
-      setDialogOpen(false);
+      closeCard();
       setStatus({ kind: "success", message: t("settings.data_backup.saved") });
     } catch (error) {
       setDialogStatus({ kind: "error", message: String(error) });
@@ -345,13 +370,17 @@ const DataBackupPanel: React.FC = () => {
 
   const handleBackupNow = async () => {
     setBusy("backup");
+    setDialogStatus(null);
     try {
       const fileName = await backupNow();
-      setStatus({ kind: "success", message: t("settings.data_backup.backup_done", { file: fileName }) });
+      const message = t("settings.data_backup.backup_done", { file: fileName });
+      setDialogStatus({ kind: "success", message });
+      setStatus({ kind: "success", message });
       await loadConfig();
-      await refreshList();
     } catch (error) {
-      setStatus({ kind: "error", message: String(error) });
+      const message = String(error);
+      setDialogStatus({ kind: "error", message });
+      setStatus({ kind: "error", message });
     } finally {
       setBusy(null);
     }
@@ -410,6 +439,26 @@ const DataBackupPanel: React.FC = () => {
     }
   };
 
+  const openCard = (card: BackupCard) => {
+    setStatus(null);
+    if (card === "webdav") {
+      setDraft({ ...config });
+      setDraftPassword("");
+      setDialogStatus(null);
+    }
+    setActiveCard(card);
+    if (card === "remote" && config.hasPassword) {
+      void refreshList();
+    }
+  };
+
+  const handleCardKeyDown = (event: React.KeyboardEvent<HTMLElement>, card: BackupCard) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openCard(card);
+    }
+  };
+
   const intervalOptions = useMemo(
     () => [
       { value: "0", label: t("settings.data_backup.interval_manual") },
@@ -422,10 +471,18 @@ const DataBackupPanel: React.FC = () => {
     [t]
   );
 
-  const intervalLabel = useMemo(() => {
-    const found = intervalOptions.find((opt) => opt.value === String(config.intervalHours));
-    return found?.label ?? String(config.intervalHours);
-  }, [intervalOptions, config.intervalHours]);
+  const renderStatus = (st: PanelStatus) => (
+    <div className={styles.status}>
+      {st.kind === "success" ? (
+        <CheckmarkCircle24Regular style={{ color: "var(--colorStatusSuccessBackground)", flexShrink: 0 }} />
+      ) : st.kind === "error" ? (
+        <Warning24Regular style={{ color: "var(--colorStatusDangerBackground)", flexShrink: 0 }} />
+      ) : (
+        <Info24Regular style={{ color: "var(--colorNeutralForeground3)", flexShrink: 0 }} />
+      )}
+      <Text size={200} style={{ wordBreak: "break-word", minWidth: 0 }}>{st.message}</Text>
+    </div>
+  );
 
   const statusIcon =
     status?.kind === "success" ? (
@@ -439,23 +496,113 @@ const DataBackupPanel: React.FC = () => {
   return (
     <div className={styles.container}>
       <div className={styles.content}>
+        <div className="admt-settings-card">
           {/* 本地文件导入导出 */}
-          <Card className={styles.card}>
-            <CardHeader
-              className={styles.cardHeader}
-              header={
-                <div className={styles.titleWithIcon}>
-                  <Database24Regular />
-                  <Text weight="semibold">{t("settings.data_backup.file_title")}</Text>
-                </div>
-              }
-              description={
-                <Text size={200} className={styles.muted}>
-                  {t("settings.data_backup.file_desc")}
-                </Text>
-              }
-            />
-            <div className={styles.cardContent}>
+          <div
+            className="admt-settings-row admt-settings-row--clickable"
+            role="button"
+            tabIndex={0}
+            aria-label={t("settings.data_backup.file_title")}
+            data-settings-section="backup-local"
+            data-setting-id="data.local-backup"
+            onClick={() => openCard("file")}
+            onKeyDown={(event) => handleCardKeyDown(event, "file")}
+          >
+            <div className="admt-settings-row-info">
+              <span className="admt-settings-row-title">{t("settings.data_backup.file_title")}</span>
+              <span className="admt-settings-row-desc">{t("settings.data_backup.file_desc")}</span>
+              <span className="admt-settings-row-desc">{t("settings.data_backup.file_summary")}</span>
+            </div>
+            <div className="admt-settings-row-control">
+              <ChevronRight20Regular style={{ width: 18, height: 18 }} />
+            </div>
+          </div>
+
+          {/* WebDAV 自动备份 */}
+          <div
+            className="admt-settings-row admt-settings-row--clickable"
+            role="button"
+            tabIndex={0}
+            aria-label={t("settings.data_backup.webdav_title")}
+            data-settings-section="backup-webdav"
+            data-setting-id="data.webdav"
+            onClick={() => openCard("webdav")}
+            onKeyDown={(event) => handleCardKeyDown(event, "webdav")}
+          >
+            <div className="admt-settings-row-info">
+              <span className="admt-settings-row-title">{t("settings.data_backup.webdav_title")}</span>
+              <span className="admt-settings-row-desc">{t("settings.data_backup.webdav_desc")}</span>
+              <span className="admt-settings-row-desc">
+                {t("settings.data_backup.auto_enable")}:{" "}
+                {config.enabled
+                  ? t("settings.data_backup.auto_enabled")
+                  : t("settings.data_backup.auto_disabled")}
+                {" · "}
+                {t("settings.data_backup.last_backup")}: {formatTime(config.lastBackupAt)}
+                {config.lastBackupStatus ? `（${config.lastBackupStatus}）` : ""}
+              </span>
+            </div>
+            <div className="admt-settings-row-control">
+              <Badge appearance="tint" color={config.hasPassword ? "success" : "subtle"}>
+                {config.hasPassword
+                  ? t("settings.data_backup.credential_ready")
+                  : t("settings.data_backup.credential_missing")}
+              </Badge>
+              <ChevronRight20Regular style={{ width: 18, height: 18 }} />
+            </div>
+          </div>
+
+          {/* 云端备份版本 */}
+          <div
+            className="admt-settings-row admt-settings-row--clickable"
+            role="button"
+            tabIndex={0}
+            aria-label={t("settings.data_backup.remote_title")}
+            data-settings-section="backup-cloud"
+            data-setting-id="data.cloud-backup"
+            onClick={() => openCard("remote")}
+            onKeyDown={(event) => handleCardKeyDown(event, "remote")}
+          >
+            <div className="admt-settings-row-info">
+              <span className="admt-settings-row-title">{t("settings.data_backup.remote_title")}</span>
+              <span className="admt-settings-row-desc">{t("settings.data_backup.remote_desc")}</span>
+              <span className="admt-settings-row-desc">
+                {entries.length > 0
+                  ? t("settings.data_backup.remote_summary", { count: entries.length })
+                  : t("settings.data_backup.remote_summary_empty")}
+              </span>
+            </div>
+            <div className="admt-settings-row-control">
+              <ChevronRight20Regular style={{ width: 18, height: 18 }} />
+            </div>
+          </div>
+        </div>
+
+        <div className={styles.stripCard}>
+          {statusIcon}
+          <Text size={200}>
+            {status?.message || t("settings.data_backup.status_idle")}
+          </Text>
+          <Text size={200} className={styles.muted} style={{ marginLeft: "auto" }}>
+            {t("settings.data_backup.security_note")}
+          </Text>
+        </div>
+      </div>
+
+      {/* 本地文件导入导出弹窗 */}
+      <Dialog
+        open={activeCard === "file"}
+        onOpenChange={(_, data) => {
+          if (!data.open) closeCard();
+        }}
+      >
+        <DialogSurface className={styles.dialogSurface}>
+          <DialogBody>
+            <DialogTitle>{t("settings.data_backup.file_title")}</DialogTitle>
+            <DialogContent className={styles.dialogForm}>
+              <Text size={200} className={styles.muted}>
+                {t("settings.data_backup.file_desc")}
+              </Text>
               <div className={styles.actions}>
                 <Button
                   appearance="primary"
@@ -477,60 +624,43 @@ const DataBackupPanel: React.FC = () => {
                   onClick={handleRollback}
                   disabled={busy !== null || !canRollback}
                 >
-                  {t("settings.data_backup.rollback")}
+                  {busy === "rollback" ? <Spinner size="tiny" /> : t("settings.data_backup.rollback")}
                 </Button>
               </div>
+              {status && renderStatus(status)}
               <Divider />
               <Text size={200} className={styles.muted}>
                 {t("settings.data_backup.file_scope")}
               </Text>
-            </div>
-          </Card>
+            </DialogContent>
+            <DialogActions style={{ marginTop: "16px" }}>
+              <Button appearance="primary" className={styles.pillButton} onClick={closeCard}>
+                {t("common.close")}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
 
-          {/* WebDAV 自动备份（配置在弹窗中） */}
-          <Card className={styles.card}>
-            <CardHeader
-              className={styles.cardHeader}
-              header={
-                <div className={styles.titleWithIcon}>
-                  <CloudArrowUp24Regular />
-                  <Text weight="semibold">{t("settings.data_backup.webdav_title")}</Text>
-                  <Badge appearance="tint" color={config.hasPassword ? "success" : "subtle"}>
-                    {config.hasPassword
-                      ? t("settings.data_backup.credential_ready")
-                      : t("settings.data_backup.credential_missing")}
-                  </Badge>
-                </div>
-              }
-              description={
-                <Text size={200} className={styles.muted}>
-                  {t("settings.data_backup.webdav_desc")}
-                </Text>
-              }
-            />
-            <div className={styles.cardContent}>
+      {/* WebDAV 配置弹窗 */}
+      <Dialog
+        open={activeCard === "webdav"}
+        onOpenChange={(_, data) => {
+          if (!data.open) closeCard();
+        }}
+      >
+        <DialogSurface className={styles.dialogSurface}>
+          <DialogBody>
+            <DialogTitle>{t("settings.data_security.webdav_settings")}</DialogTitle>
+            <DialogContent className={styles.dialogForm}>
               <div className={styles.row}>
                 <div className={styles.rowInfo}>
-                  <Text size={300}>{t("settings.data_backup.auto_enable")}</Text>
+                  <Text size={300}>{t("settings.data_backup.last_backup")}</Text>
                   <Text size={200} className={styles.muted}>
-                    {config.enabled ? intervalLabel : t("settings.data_backup.interval_manual")}
+                    {formatTime(config.lastBackupAt)}
+                    {config.lastBackupStatus ? `（${config.lastBackupStatus}）` : ""}
                   </Text>
                 </div>
-                <Switch checked={config.enabled} disabled />
-              </div>
-              <Text size={200} className={styles.muted}>
-                {t("settings.data_backup.last_backup")}: {formatTime(config.lastBackupAt)}
-                {config.lastBackupStatus ? `（${config.lastBackupStatus}）` : ""}
-              </Text>
-              <div className={styles.actions}>
-                <Button
-                  appearance="primary"
-                  icon={<Settings24Regular />}
-                  onClick={openWebdavDialog}
-                  disabled={busy !== null}
-                >
-                  {t("settings.data_security.webdav_settings")}
-                </Button>
                 <Button
                   icon={<ArrowDownload24Regular />}
                   onClick={handleBackupNow}
@@ -539,103 +669,6 @@ const DataBackupPanel: React.FC = () => {
                   {busy === "backup" ? <Spinner size="tiny" /> : t("settings.data_backup.backup_now")}
                 </Button>
               </div>
-            </div>
-          </Card>
-
-          <Card className={styles.card}>
-            <CardHeader
-              className={styles.cardHeader}
-              header={
-                <div className={styles.titleWithIcon}>
-                  <ArrowSync24Regular />
-                  <Text weight="semibold">{t("settings.data_backup.remote_title")}</Text>
-                </div>
-              }
-              description={
-                <Text size={200} className={styles.muted}>
-                  {t("settings.data_backup.remote_desc")}
-                </Text>
-              }
-              action={
-                <Button
-                  size="small"
-                  appearance="subtle"
-                  icon={<ArrowSync24Regular />}
-                  onClick={refreshList}
-                  disabled={busy !== null || !config.hasPassword}
-                >
-                  {busy === "list" ? <Spinner size="tiny" /> : t("settings.data_backup.refresh")}
-                </Button>
-              }
-            />
-            <div className={styles.cardContent}>
-              {entries.length === 0 ? (
-                <Text size={200} className={styles.muted}>
-                  {t("settings.data_backup.empty_list")}
-                </Text>
-              ) : (
-                <div className={styles.list}>
-                  {entries.map((entry) => (
-                    <div key={entry.name} className={styles.listRow}>
-                      <div className={styles.listMeta}>
-                        <Text className={styles.fileName}>{entry.name}</Text>
-                        <Text size={200} className={styles.muted}>
-                          {formatBytes(entry.size)} · {entry.modified || "—"}
-                        </Text>
-                      </div>
-                      <div className={styles.actions}>
-                        <Button
-                          size="small"
-                          onClick={() => handleRestore(entry)}
-                          disabled={busy !== null}
-                        >
-                          {busy === `restore:${entry.name}` ? (
-                            <Spinner size="tiny" />
-                          ) : (
-                            t("settings.data_backup.restore")
-                          )}
-                        </Button>
-                        <Button
-                          size="small"
-                          appearance="subtle"
-                          icon={<Delete24Regular />}
-                          onClick={() => handleDelete(entry)}
-                          disabled={busy !== null}
-                          aria-label={t("settings.data_backup.delete")}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Card>
-
-        <div className={styles.stripCard}>
-          {statusIcon}
-          <Text size={200}>
-            {status?.message || t("settings.data_backup.status_idle")}
-          </Text>
-          <Text size={200} className={styles.muted} style={{ marginLeft: "auto" }}>
-            {t("settings.data_backup.security_note")}
-          </Text>
-        </div>
-      </div>
-
-      {/* WebDAV 配置弹窗 */}
-      <Dialog
-        open={dialogOpen}
-        onOpenChange={(_, data) => {
-          if (!data.open) {
-            setDialogOpen(false);
-            setDialogStatus(null);
-          }
-        }}
-      >
-        <DialogSurface className={styles.dialogSurface}>
-          <DialogBody>
-            <DialogTitle>{t("settings.data_security.webdav_settings")}</DialogTitle>
-            <DialogContent className={styles.dialogForm}>
               <Field label={t("settings.data_backup.webdav_url")}>
                 <Input
                   value={draft.baseUrl}
@@ -751,27 +784,13 @@ const DataBackupPanel: React.FC = () => {
                 />
               </div>
 
-              {dialogStatus && (
-                <div className={styles.status}>
-                  {dialogStatus.kind === "success" ? (
-                    <CheckmarkCircle24Regular style={{ color: "var(--colorStatusSuccessBackground)" }} />
-                  ) : dialogStatus.kind === "error" ? (
-                    <Warning24Regular style={{ color: "var(--colorStatusDangerBackground)" }} />
-                  ) : (
-                    <Info24Regular style={{ color: "var(--colorNeutralForeground3)" }} />
-                  )}
-                  <Text size={200}>{dialogStatus.message}</Text>
-                </div>
-              )}
+              {dialogStatus && renderStatus(dialogStatus)}
             </DialogContent>
             <DialogActions style={{ marginTop: "16px" }}>
               <Button
                 appearance="subtle"
                 className={styles.pillButton}
-                onClick={() => {
-                  setDialogOpen(false);
-                  setDialogStatus(null);
-                }}
+                onClick={closeCard}
               >
                 {t("common.cancel", "取消")}
               </Button>
@@ -789,6 +808,81 @@ const DataBackupPanel: React.FC = () => {
                 disabled={busy !== null}
               >
                 {busy === "save" ? <Spinner size="tiny" /> : t("settings.data_backup.save")}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
+
+      {/* 云端备份版本弹窗 */}
+      <Dialog
+        open={activeCard === "remote"}
+        onOpenChange={(_, data) => {
+          if (!data.open) closeCard();
+        }}
+      >
+        <DialogSurface className={styles.dialogSurface} style={{ maxWidth: "600px" }}>
+          <DialogBody>
+            <DialogTitle>{t("settings.data_backup.remote_title")}</DialogTitle>
+            <DialogContent className={styles.dialogForm}>
+              <div className={styles.row}>
+                <Text size={200} className={styles.muted} style={{ flex: 1 }}>
+                  {t("settings.data_backup.remote_desc")}
+                </Text>
+                <Button
+                  size="small"
+                  appearance="subtle"
+                  icon={<ArrowSync24Regular />}
+                  onClick={refreshList}
+                  disabled={busy !== null || !config.hasPassword}
+                >
+                  {busy === "list" ? <Spinner size="tiny" /> : t("settings.data_backup.refresh")}
+                </Button>
+              </div>
+              {status && renderStatus(status)}
+              {entries.length === 0 ? (
+                <Text size={200} className={styles.muted}>
+                  {t("settings.data_backup.empty_list")}
+                </Text>
+              ) : (
+                <div className={styles.list}>
+                  {entries.map((entry) => (
+                    <div key={entry.name} className={styles.listRow}>
+                      <div className={styles.listMeta}>
+                        <Text className={styles.fileName}>{entry.name}</Text>
+                        <Text size={200} className={styles.muted}>
+                          {formatBytes(entry.size)} · {entry.modified || "—"}
+                        </Text>
+                      </div>
+                      <div className={styles.actions}>
+                        <Button
+                          size="small"
+                          onClick={() => handleRestore(entry)}
+                          disabled={busy !== null}
+                        >
+                          {busy === `restore:${entry.name}` ? (
+                            <Spinner size="tiny" />
+                          ) : (
+                            t("settings.data_backup.restore")
+                          )}
+                        </Button>
+                        <Button
+                          size="small"
+                          appearance="subtle"
+                          icon={<Delete24Regular />}
+                          onClick={() => handleDelete(entry)}
+                          disabled={busy !== null}
+                          aria-label={t("settings.data_backup.delete")}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </DialogContent>
+            <DialogActions style={{ marginTop: "16px" }}>
+              <Button appearance="primary" className={styles.pillButton} onClick={closeCard}>
+                {t("common.close")}
               </Button>
             </DialogActions>
           </DialogBody>

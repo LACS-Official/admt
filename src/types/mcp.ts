@@ -42,6 +42,12 @@ export interface AISkillResource {
   tags: string[];
   systemPrompt: string;
   recommendedModels: string[];
+  /** 可执行技能绑定的工具白名单；缺省表示不限制工具（纯提示词技能） */
+  allowedTools?: string[];
+  /** 推荐执行步骤，注入系统提示词指导 AI 编排工具 */
+  steps?: string[];
+  /** 是否为绑定工具集的可执行流程技能 */
+  executable?: boolean;
 }
 
 export interface McpServerResource {

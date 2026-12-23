@@ -1,16 +1,27 @@
-import { enable, isEnabled, disable } from '@tauri-apps/plugin-autostart';
+import { invoke } from "@tauri-apps/api/core";
 import { adminService } from './adminService';
 import { logService } from './logService';
+import type { AutoStartMethod } from '../types/app';
 
+export interface AutoStartState {
+  enabled: boolean;
+  method: AutoStartMethod;
+  supportedMethods: AutoStartMethod[];
+  path?: string | null;
+}
+
+const DEFAULT_METHOD: AutoStartMethod = "taskScheduler";
 
 /**
  * 自启动服务
- * 使用 Tauri 自启动插件提供简单的自启动功能
- * 支持管理员权限检测和自动权限提升
+ * 统一通过后端命令读写开机自启动：
+ * Windows 支持任务计划 / 注册表 Run 项 / 启动文件夹三种方式；
+ * macOS / Linux 沿用 autostart 插件的系统默认方式。
  */
 class AutoStartService {
   private appName: string | null = null;
   private initialized = false;
+  private preferredMethod: AutoStartMethod = DEFAULT_METHOD;
 
   /**
    * 初始化自启动服务
@@ -38,13 +49,44 @@ class AutoStartService {
   }
 
   /**
+   * 读取后端自启动状态
+   */
+  async getAutoStartState(): Promise<AutoStartState> {
+    await this.ensureInitialized();
+    const state = await invoke<AutoStartState>("get_autostart_state");
+    if (state.enabled) {
+      this.preferredMethod = state.method;
+    }
+    return state;
+  }
+
+  /**
+   * 设置自启动开关或切换方式；可选 method 指定方式
+   */
+  async applyAutoStart(enabled: boolean, method?: AutoStartMethod): Promise<AutoStartState> {
+    await this.ensureInitialized();
+    const target = method ?? this.preferredMethod;
+    try {
+      const state = await invoke<AutoStartState>("apply_autostart", { enabled, method: target });
+      if (state.method) {
+        this.preferredMethod = state.method;
+      }
+      return state;
+    } catch (error) {
+      logService.error(`设置自启动失败(method=${target}):`, 'autoStartService', error);
+      throw error;
+    }
+  }
+
+  /**
    * 检查自启动是否支持
    */
   async isAutoStartSupported(): Promise<boolean> {
     try {
-      await isEnabled();
-      return true;
-    } catch {
+      const state = await this.getAutoStartState();
+      return state.supportedMethods.length > 0;
+    } catch (error) {
+      logService.error('检查自启动支持失败:', 'autoStartService', error);
       return false;
     }
   }
@@ -54,20 +96,23 @@ class AutoStartService {
    */
   async getAutoStartStatus(): Promise<{ isEnabled: boolean }> {
     await this.ensureInitialized();
-    const enabled = await isEnabled();
-    return { isEnabled: enabled };
+    try {
+      const state = await this.getAutoStartState();
+      return { isEnabled: state.enabled };
+    } catch (error) {
+      logService.error('读取自启动状态失败:', 'autoStartService', error);
+      return { isEnabled: false };
+    }
   }
 
   /**
    * 启用自启动
    */
-  async enableAutoStart(): Promise<boolean> {
-    await this.ensureInitialized();
+  async enableAutoStart(method?: AutoStartMethod): Promise<boolean> {
     try {
-      await enable();
+      await this.applyAutoStart(true, method ?? this.preferredMethod);
       return true;
-    } catch (error) {
-      logService.error('启用自启动失败:', 'autoStartService', error);
+    } catch {
       return false;
     }
   }
@@ -76,12 +121,10 @@ class AutoStartService {
    * 禁用自启动
    */
   async disableAutoStart(): Promise<boolean> {
-    await this.ensureInitialized();
     try {
-      await disable();
+      await this.applyAutoStart(false, this.preferredMethod);
       return true;
-    } catch (error) {
-      logService.error('禁用自启动失败:', 'autoStartService', error);
+    } catch {
       return false;
     }
   }
@@ -102,9 +145,8 @@ class AutoStartService {
   /**
    * 启用自启动（带验证）
    */
-  async enableAutoStartWithValidation(config: any): Promise<boolean> {
-    // 这里可以添加额外的验证逻辑
-    return await this.enableAutoStart();
+  async enableAutoStartWithValidation(_config?: any, method?: AutoStartMethod): Promise<boolean> {
+    return await this.enableAutoStart(method);
   }
 
   /**
@@ -113,7 +155,7 @@ class AutoStartService {
   async validateAutoStart(): Promise<{ isValid: boolean; message?: string }> {
     await this.ensureInitialized();
     try {
-      await this.getAutoStartStatus();
+      await this.getAutoStartState();
       return { isValid: true };
     } catch (error) {
       return { isValid: false, message: `自启动验证失败: ${error}` };
@@ -126,9 +168,8 @@ class AutoStartService {
   async repairAutoStart(): Promise<boolean> {
     await this.ensureInitialized();
     try {
-      // 先禁用再启用，可能修复一些权限问题
-      await disable();
-      await enable();
+      await this.applyAutoStart(false);
+      await this.applyAutoStart(true);
       return true;
     } catch (error) {
       logService.error('修复自启动失败:', 'autoStartService', error);
@@ -169,9 +210,13 @@ class AutoStartService {
       const currentStatus = await this.getAutoStartStatus();
       const newStatus = !currentStatus.isEnabled;
 
-      const success = newStatus
-        ? await this.enableAutoStart()
-        : await this.disableAutoStart();
+      let success = false;
+      try {
+        await this.applyAutoStart(newStatus, this.preferredMethod);
+        success = true;
+      } catch {
+        success = false;
+      }
 
       return {
         success,

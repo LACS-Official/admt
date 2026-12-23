@@ -104,13 +104,49 @@ const useStyles = makeStyles({
   leftPanel: {
     display: "flex",
     flexDirection: "column",
-    gap: "14px",
+    gap: "12px",
     backgroundColor: "var(--colorNeutralBackground2)",
-    padding: "18px",
+    padding: "14px",
     borderRadius: "var(--admt-radius-card)",
     border: "1px solid var(--colorNeutralStroke2)",
     overflowY: "auto",
     boxSizing: "border-box",
+  },
+  viewGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    gap: "6px",
+  },
+  viewButton: {
+    minWidth: 0,
+    padding: "0 6px",
+    justifyContent: "center",
+    fontSize: "12px",
+  },
+  batchSection: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    marginTop: "4px",
+  },
+  batchGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    gap: "6px",
+  },
+  batchButton: {
+    minWidth: 0,
+    width: "100%",
+    height: "30px",
+    padding: "0 6px",
+    justifyContent: "center",
+    fontSize: "12px",
+  },
+  batchHint: {
+    fontSize: "11px",
+    lineHeight: "1.5",
+    color: "var(--colorNeutralForeground3)",
+    padding: "4px 2px 8px 2px",
   },
   rightPanel: {
     flex: 1,
@@ -197,7 +233,7 @@ const useStyles = makeStyles({
     flexShrink: 0,
   },
   compactTableRow: {
-    height: "44px",
+    height: "40px",
     transition: "background-color 0.15s ease",
     "&:hover": {
       backgroundColor: "var(--colorNeutralBackground1Hover)",
@@ -649,12 +685,13 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
 
   // 应用管理相关函数（超级优化版本）
   const loadApps = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, includeSystemOverride?: boolean) => {
       if (!checkMode()) return;
       if (!device) return;
+      const includeSystem = includeSystemOverride ?? includeSystemApps;
 
       // 检查缓存（方案3：缓存机制优化）
-      const cacheKey = `${device.serial}_${includeSystemApps}`;
+      const cacheKey = `${device.serial}_${includeSystem}`;
 
       const cached = appCache.get(cacheKey);
       const now = Date.now();
@@ -683,7 +720,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
           "get_installed_apps",
           {
             serial: device.serial,
-            includeSystem: includeSystemApps,
+            includeSystem: includeSystem,
           },
         );
 
@@ -736,7 +773,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
               prev.set(cacheKey, {
                 apps: appsWithVersion,
                 timestamp: now,
-                includeSystem: includeSystemApps,
+                includeSystem: includeSystem,
               }),
             ),
         );
@@ -776,12 +813,13 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
 
   // 分批加载应用列表（每10个应用显示一次）- 优化版本
   const loadAppsBatch = useCallback(
-    async (forceRefresh = false) => {
+    async (forceRefresh = false, includeSystemOverride?: boolean) => {
       if (!checkMode()) return;
       if (!device) return;
+      const includeSystem = includeSystemOverride ?? includeSystemApps;
 
       // 检查缓存（方案3：缓存机制优化）
-      const cacheKey = `${device.serial}_${includeSystemApps}`;
+      const cacheKey = `${device.serial}_${includeSystem}`;
 
       const cached = appCache.get(cacheKey);
       const now = Date.now();
@@ -817,7 +855,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
             "get_installed_apps_batch",
             {
               serial: device.serial,
-              includeSystem: includeSystemApps,
+              includeSystem: includeSystem,
               batchSize: BATCH_SIZE,
               batchIndex: batchIndex,
             },
@@ -901,7 +939,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
               prev.set(cacheKey, {
                 apps: allApps,
                 timestamp: now,
-                includeSystem: includeSystemApps,
+                includeSystem: includeSystem,
               }),
             ),
         );
@@ -938,6 +976,19 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
     ],
   );
 
+  /** 卸载 / 批量变更后清掉该设备的应用缓存，避免 5 分钟内继续命中旧列表 */
+  const invalidateAppCache = useCallback(() => {
+    if (!device) return;
+    const prefix = `${device.serial}_`;
+    setAppCache((prev) => {
+      const next = new Map(prev);
+      for (const key of Array.from(next.keys())) {
+        if (key.startsWith(prefix)) next.delete(key);
+      }
+      return next;
+    });
+  }, [device]);
+
   useEffect(() => {
     const query = (searchQuery || "").toLowerCase();
     let source: InstalledApp[] = [];
@@ -948,12 +999,6 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
       // 使用带有版本信息的已冻结应用列表
       source = frozenAppsWithVersion;
 
-      // 如果还没有获取版本信息，触发loadFrozenApps来获取版本信息
-      if (frozenAppsWithVersion.length === 0) {
-        setTimeout(() => {
-          loadFrozenApps();
-        }, 0);
-      }
     } else if (viewSource === "current") {
       if (currentApp) {
         const found = apps.find((a) => a.packageName === currentApp);
@@ -1004,7 +1049,6 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
     currentApp,
     searchQuery,
     viewSource,
-    loadFrozenApps,
     loadCurrentApp,
     t,
   ]);
@@ -1040,10 +1084,11 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
               packageName: appToUninstall.packageName,
             }),
           });
+          invalidateAppCache();
           if (useBatchLoading) {
-            loadAppsBatch(); // 重新加载应用列表
+            loadAppsBatch(true); // 重新加载应用列表
           } else {
-            loadApps();
+            loadApps(true);
           }
         } else {
           setStatusBarMessage({
@@ -1185,11 +1230,12 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
       // 清空选择
       setSelectedApps(new Set());
 
-      // 重新加载应用列表
+      // 重新加载应用列表（卸载后必须跳过旧缓存）
+      invalidateAppCache();
       if (useBatchLoading) {
-        loadAppsBatch();
+        loadAppsBatch(true);
       } else {
-        loadApps();
+        loadApps(true);
       }
     } catch (error) {
       setStatusBarMessage({
@@ -1948,19 +1994,16 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
 
             {/* 视图切换按钮组 */}
             <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "6px",
-                marginTop: "8px",
-              }}
+              className={styles.viewGrid}
+              style={{ marginTop: "2px" }}
             >
               <Text
                 weight="semibold"
                 size={200}
                 style={{
                   color: "var(--colorNeutralForeground3)",
-                  marginBottom: "4px",
+                  marginBottom: "2px",
+                  gridColumn: "1 / -1",
                 }}
               >
                 {t("common.info")} / {t("app_manager.status")}
@@ -1976,11 +2019,11 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
                 onClick={() => {
                   setIncludeSystemApps(false);
                   setViewSource("apps");
-                  if (useBatchLoading) loadAppsBatch();
-                  else loadApps();
+                  if (useBatchLoading) loadAppsBatch(false, false);
+                  else loadApps(false, false);
                 }}
                 disabled={isLoadingApps}
-                style={{ justifyContent: "flex-start" }}
+                className={styles.viewButton}
               >
                 {t("app_manager.tab_apps")}
               </Button>
@@ -1995,18 +2038,18 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
                 onClick={() => {
                   setIncludeSystemApps(true);
                   setViewSource("apps");
-                  if (useBatchLoading) loadAppsBatch();
-                  else loadApps();
+                  if (useBatchLoading) loadAppsBatch(false, true);
+                  else loadApps(false, true);
                 }}
                 disabled={isLoadingApps}
-                style={{ justifyContent: "flex-start" }}
+                className={styles.viewButton}
               >
                 {t("app_manager.system_app")}
                 {includeSystemApps && (
                   <Badge
                     size="tiny"
                     appearance="filled"
-                    style={{ marginLeft: "auto" }}
+                    style={{ marginLeft: "2px" }}
                   >
                     {filteredApps.filter((a) => a.isSystemApp).length}
                   </Badge>
@@ -2018,7 +2061,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
                 shape="circular"
                 onClick={loadCurrentApp}
                 disabled={isLoadingApps}
-                style={{ justifyContent: "flex-start" }}
+                className={styles.viewButton}
               >
                 {t("app_manager.tab_current")}
               </Button>
@@ -2028,14 +2071,14 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
                 shape="circular"
                 onClick={loadFrozenApps}
                 disabled={isLoadingApps}
-                style={{ justifyContent: "flex-start" }}
+                className={styles.viewButton}
               >
                 {t("app_manager.tab_frozen")}
                 {viewSource === "frozen" && (
                   <Badge
                     size="tiny"
                     appearance="filled"
-                    style={{ marginLeft: "auto" }}
+                    style={{ marginLeft: "2px" }}
                   >
                     {filteredApps.length}
                   </Badge>
@@ -2043,112 +2086,115 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
               </Button>
             </div>
 
-            {/* 批量操作按钮组 */}
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "6px",
-                marginTop: "12px",
-              }}
-            >
+            {/* 批量操作按钮组：未勾选时仅显示提示，勾选后展开紧凑网格 */}
+            <div className={styles.batchSection}>
               <Text
                 weight="semibold"
                 size={200}
                 style={{
                   color: "var(--colorNeutralForeground3)",
-                  marginBottom: "4px",
                 }}
               >
                 {t("app_manager.batch_ops")}{" "}
                 {selectedApps.size > 0 && `(${selectedApps.size})`}
               </Text>
-              <Button
-                appearance="primary"
-                shape="circular"
-                icon={<Delete24Regular />}
-                onClick={handleBatchUninstall}
-                disabled={isLoadingApps || selectedApps.size === 0}
-                style={
-                  selectedApps.size > 0
-                    ? {
-                        backgroundColor: "var(--colorPaletteRedBackground3)",
-                        color: "white",
-                      }
-                    : {}
-                }
-              >
-                {t("app_manager.uninstall")}
-              </Button>
-              <Button
-                appearance="secondary"
-                shape="circular"
-                icon={<LockClosed24Regular />}
-                onClick={() => handleBatchFreezeToggle(true)}
-                disabled={isLoadingApps || selectedApps.size === 0}
-              >
-                {t("app_manager.freeze")}
-              </Button>
-              <Button
-                appearance="secondary"
-                shape="circular"
-                icon={<LockOpen24Regular />}
-                onClick={() => handleBatchFreezeToggle(false)}
-                disabled={isLoadingApps || selectedApps.size === 0}
-              >
-                {t("app_manager.unfreeze")}
-              </Button>
-              <Button
-                appearance="secondary"
-                shape="circular"
-                icon={<ShieldLock24Regular />}
-                onClick={handleBatchForceStop}
-                disabled={isLoadingApps || selectedApps.size === 0}
-              >
-                {t("app_manager.force_stop")}
-              </Button>
-              <Button
-                appearance="secondary"
-                shape="circular"
-                icon={<Save24Regular />}
-                onClick={handleBatchExportApk}
-                disabled={isLoadingApps || selectedApps.size === 0}
-              >
-                {t("app_manager.export_apk")}
-              </Button>
-              <Button
-                appearance="secondary"
-                shape="circular"
-                icon={<Eraser24Regular />}
-                onClick={handleBatchClearData}
-                disabled={isLoadingApps || selectedApps.size === 0}
-              >
-                {t("app_manager.clear_data")}
-              </Button>
-              <div style={{ display: "flex", gap: "6px", marginTop: "4px" }}>
-                <Button
-                  appearance="subtle"
-                  shape="circular"
-                  icon={<ArrowDownload24Regular />}
-                  onClick={handleExportAppList}
-                  disabled={isLoadingApps || selectedApps.size === 0}
-                  style={{ flex: 1 }}
-                  size="small"
-                >
-                  {t("common.export")}
-                </Button>
-                <Button
-                  appearance="subtle"
-                  shape="circular"
-                  icon={<ArrowUpload24Regular />}
-                  onClick={handleImportAppList}
-                  disabled={isLoadingApps}
-                  style={{ flex: 1 }}
-                  size="small"
-                >
-                  {t("common.import")}
-                </Button>
-              </div>
+              {selectedApps.size === 0 ? (
+                <Text className={styles.batchHint}>
+                  {t("app_manager.batch_select_hint")}
+                </Text>
+              ) : (
+                <div className={styles.batchGrid}>
+                  <Button
+                    appearance="secondary"
+                    shape="circular"
+                    size="small"
+                    className={styles.batchButton}
+                    icon={<Delete24Regular />}
+                    onClick={handleBatchUninstall}
+                    disabled={isLoadingApps}
+                    style={{ color: "var(--colorPaletteRedForeground1)" }}
+                  >
+                    {t("app_manager.uninstall")}
+                  </Button>
+                  <Button
+                    appearance="secondary"
+                    shape="circular"
+                    size="small"
+                    className={styles.batchButton}
+                    icon={<LockClosed24Regular />}
+                    onClick={() => handleBatchFreezeToggle(true)}
+                    disabled={isLoadingApps}
+                  >
+                    {t("app_manager.freeze")}
+                  </Button>
+                  <Button
+                    appearance="secondary"
+                    shape="circular"
+                    size="small"
+                    className={styles.batchButton}
+                    icon={<LockOpen24Regular />}
+                    onClick={() => handleBatchFreezeToggle(false)}
+                    disabled={isLoadingApps}
+                  >
+                    {t("app_manager.unfreeze")}
+                  </Button>
+                  <Button
+                    appearance="secondary"
+                    shape="circular"
+                    size="small"
+                    className={styles.batchButton}
+                    icon={<ShieldLock24Regular />}
+                    onClick={handleBatchForceStop}
+                    disabled={isLoadingApps}
+                  >
+                    {t("app_manager.force_stop")}
+                  </Button>
+                  <Button
+                    appearance="secondary"
+                    shape="circular"
+                    size="small"
+                    className={styles.batchButton}
+                    icon={<Save24Regular />}
+                    onClick={handleBatchExportApk}
+                    disabled={isLoadingApps}
+                  >
+                    {t("app_manager.export_apk")}
+                  </Button>
+                  <Button
+                    appearance="secondary"
+                    shape="circular"
+                    size="small"
+                    className={styles.batchButton}
+                    icon={<Eraser24Regular />}
+                    onClick={handleBatchClearData}
+                    disabled={isLoadingApps}
+                  >
+                    {t("app_manager.clear_data")}
+                  </Button>
+                  <Button
+                    appearance="subtle"
+                    shape="circular"
+                    size="small"
+                    className={styles.batchButton}
+                    icon={<ArrowDownload24Regular />}
+                    onClick={handleExportAppList}
+                    disabled={isLoadingApps}
+                  >
+                    {t("common.export")}
+                  </Button>
+                  <Button
+                    appearance="subtle"
+                    shape="circular"
+                    size="small"
+                    className={styles.batchButton}
+                    icon={<ArrowUpload24Regular />}
+                    onClick={handleImportAppList}
+                    disabled={isLoadingApps}
+                  >
+                    {t("common.import")}
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -2220,6 +2266,7 @@ const AppManagerPanel: React.FC<AppManagerPanelProps> = ({
                         <TableRow
                           key={app.packageName}
                           className={styles.compactTableRow}
+                          data-app-context-menu="true"
                           onContextMenu={(e) => handleContextMenu(e, app)}
                         >
                           <TableCell className={styles.compactCell}>

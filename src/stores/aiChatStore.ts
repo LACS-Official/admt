@@ -2,17 +2,26 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { useAppStore } from "./appStore";
 import { logService } from '../services/logService';
+import type { TokenUsage } from "../utils/tokenUsage";
 
 
 export interface Message {
   id: string;
   role: "user" | "assistant" | "system" | "tool";
   content: string;
+  /** 推理模型输出的思考过程（可折叠展示） */
+  reasoning?: string;
   timestamp: string;
   tool_calls?: any[];
   tool_call_id?: string;
   toolName?: string;
   toolResult?: any;
+  /** 工具执行是否成功（用于区分失败与空输出） */
+  toolSuccess?: boolean;
+  /** 工具执行失败原因 */
+  toolError?: string;
+  /** 本轮 AI 响应消耗的 Tokens（服务商返回的 usage，或本地估算） */
+  usage?: TokenUsage;
 }
 
 export interface Conversation {
@@ -38,6 +47,10 @@ interface AIChatState {
   currentConversationId: string | null;
   isAgentMode: boolean;
   isAutoExecute: boolean;
+  /** MCP 协同开关：关闭时 AI 助手（即使处于智能代理模式）也不得调用任何本地工具 */
+  isMcpCollaborationEnabled: boolean;
+  /** 用户点击推荐对话方案的主题偏好统计，用于生成/自动切换推荐文案 */
+  recommendationStats: Record<string, number>;
   aiPresets: AIPreset[];
   activePresetId: string | null;
   
@@ -53,6 +66,8 @@ interface AIChatState {
   subscribeToStorageChanges: () => () => void;
   setAgentMode: (mode: boolean) => void;
   setAutoExecute: (auto: boolean) => void;
+  setMcpCollaborationEnabled: (enabled: boolean) => void;
+  recordRecommendationClick: (topic: string) => void;
 
   // Preset Actions
   savePreset: (preset: Omit<AIPreset, "id"> & { id?: string }) => string;
@@ -70,11 +85,23 @@ export const useAIChatStore = create<AIChatState>()(
       currentConversationId: null,
       isAgentMode: false,
       isAutoExecute: false,
+      isMcpCollaborationEnabled: true,
+      recommendationStats: {},
       aiPresets: [],
       activePresetId: null,
 
       setAgentMode: (mode: boolean) => set({ isAgentMode: mode }),
       setAutoExecute: (auto: boolean) => set({ isAutoExecute: auto }),
+      setMcpCollaborationEnabled: (enabled: boolean) => set({ isMcpCollaborationEnabled: enabled }),
+      recordRecommendationClick: (topic: string) => {
+        if (!topic) return;
+        set((state) => ({
+          recommendationStats: {
+            ...state.recommendationStats,
+            [topic]: (state.recommendationStats?.[topic] || 0) + 1,
+          },
+        }));
+      },
 
       createNewConversation: () => {
         const id = `conv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -261,6 +288,12 @@ export const useAIChatStore = create<AIChatState>()(
               if (newState.state.isAutoExecute !== currentState.isAutoExecute) {
                 updates.isAutoExecute = newState.state.isAutoExecute;
               }
+              if (newState.state.isMcpCollaborationEnabled !== currentState.isMcpCollaborationEnabled) {
+                updates.isMcpCollaborationEnabled = newState.state.isMcpCollaborationEnabled;
+              }
+              if (JSON.stringify(newState.state.recommendationStats ?? {}) !== JSON.stringify(currentState.recommendationStats ?? {})) {
+                updates.recommendationStats = newState.state.recommendationStats ?? {};
+              }
               if (JSON.stringify(newState.state.aiPresets) !== JSON.stringify(currentState.aiPresets)) {
                 updates.aiPresets = newState.state.aiPresets;
               }
@@ -289,6 +322,15 @@ export const useAIChatStore = create<AIChatState>()(
     }),
     {
       name: "admt-ai-chat-storage",
+      // v1：旧版本可能持久化了未经免责协议确认的 isAutoExecute=true，统一重置为默认关闭（需用户确认）
+      version: 1,
+      migrate: (persistedState: any, version: number) => {
+        if (!persistedState) return persistedState;
+        if (version < 1) {
+          return { ...persistedState, isAutoExecute: false };
+        }
+        return persistedState;
+      },
       storage: createJSONStorage(() => ({
         getItem: (name) => localStorage.getItem(name),
         setItem: (name, value) => {

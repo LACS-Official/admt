@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import {Dialog, DialogSurface, DialogBody, makeStyles, mergeClasses} from "@fluentui/react-components";
 import {Search20Regular, Home20Regular, Code20Regular, CloudArrowUp20Regular, Settings20Regular, DocumentText20Regular, Bot20Regular, Camera20Regular, ArrowClockwise20Regular, WifiSettings20Regular, PhoneDesktop20Regular, Apps20Regular, Folder20Regular, WeatherMoon20Regular, WeatherSunny20Regular, Copy20Regular, Globe20Regular, Dismiss16Regular, Play20Regular, Checkmark16Regular, PanelLeftContract20Regular, PanelLeftExpand20Regular} from "@fluentui/react-icons";
 import { useAppStore } from "../../stores/appStore";
+import { openAIChatWindow, openCommandLineWindow, openSettingsWindow } from "../../services/windowManagerService";
 import { useDeviceStore } from "../../stores/deviceStore";
 import { useThemeStore } from "../../stores/themeStore";
 import { deviceService } from "../../services/deviceService";
@@ -248,7 +249,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const { setCurrentView, setCommandLineModalOpen, setLogsModalOpen, setWirelessDebuggingDialogOpen, setStatusBarMessage, isSidebarCollapsed, toggleSidebar } = useAppStore();
+  const { setCurrentView, setLogsModalOpen, setWirelessDebuggingDialogOpen, setStatusBarMessage, isSidebarCollapsed, toggleSidebar } = useAppStore();
   const { selectedDevice, devices, selectDevice } = useDeviceStore();
   const { isDarkMode, toggleTheme } = useThemeStore();
 
@@ -493,7 +494,7 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         description: "常规设置、日志等级、快捷键与深浅外观",
         keywords: ["settings", "config", "shezhi", "sz", "设置", "偏好"],
         icon: <Settings20Regular />,
-        onExecute: () => setCurrentView("settings"),
+        onExecute: () => { void openSettingsWindow(); },
       }
     );
 
@@ -503,19 +504,19 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         id: "tool_terminal",
         section: "tool",
         sectionTitle: "终端与工具",
-        title: "终端命令行 (ADB / Fastboot / PS / CMD)",
+        title: "命令行工具 (ADB / Fastboot / PS / CMD)",
         description: "内置多环境极速终端命令行窗口",
         keywords: ["terminal", "command", "cmd", "powershell", "ps", "adb", "zhongduan", "zd", "终端", "命令行"],
         icon: <Code20Regular />,
         onExecute: () => {
-          setCommandLineModalOpen(true);
+          void openCommandLineWindow();
         },
       },
       {
         id: "tool_logs",
         section: "tool",
         sectionTitle: "终端与工具",
-        title: "日志管理器",
+        title: "软件日志管理",
         description: "查看 ADMT 运行日志与 Android Logcat 流",
         keywords: ["log", "logcat", "rizhi", "rz", "日志", "调试日志"],
         icon: <DocumentText20Regular />,
@@ -532,13 +533,13 @@ export const SearchModal: React.FC<SearchModalProps> = ({
         keywords: ["ai", "chat", "assistant", "zhushou", "zs", "智能助手", "问答"],
         icon: <Bot20Regular />,
         onExecute: () => {
-          setCurrentView("ai-chat");
+          void openAIChatWindow();
         },
       }
     );
 
     return list;
-  }, [selectedDevice, devices, isDarkMode, isSidebarCollapsed, selectDevice, setCurrentView, setCommandLineModalOpen, setLogsModalOpen, setStatusBarMessage, setWirelessDebuggingDialogOpen, toggleTheme, toggleSidebar]);
+  }, [selectedDevice, devices, isDarkMode, isSidebarCollapsed, selectDevice, setCurrentView, setLogsModalOpen, setStatusBarMessage, setWirelessDebuggingDialogOpen, toggleTheme, toggleSidebar]);
 
   // 模糊匹配搜索
   const filteredCommands = useMemo(() => {

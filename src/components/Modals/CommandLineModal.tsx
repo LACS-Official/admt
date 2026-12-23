@@ -42,6 +42,7 @@ export const CommandLineModal: React.FC = () => {
   const [pendingCommand, setPendingCommand] = useState<string | null>(null);
 
   useEffect(() => {
+    let disposed = false;
     let unlistenOpen: (() => void) | undefined;
     let unlistenAi: (() => void) | undefined;
 
@@ -50,16 +51,23 @@ export const CommandLineModal: React.FC = () => {
       if (event.payload?.command) {
         setPendingCommand(event.payload.command);
       }
-    }).then((fn) => (unlistenOpen = fn)).catch((error) => { logService.error("未处理的异步操作失败", "CommandLineModal", error instanceof Error ? error : { error: String(error) }); });
+    }).then((fn) => {
+      if (disposed) { fn(); return; }
+      unlistenOpen = fn;
+    }).catch((error) => { logService.error("未处理的异步操作失败", "CommandLineModal", error instanceof Error ? error : { error: String(error) }); });
 
     listen<{ command?: string }>("execute-command-from-ai", (event) => {
       setCommandLineModalOpen(true);
       if (event.payload?.command) {
         setPendingCommand(event.payload.command);
       }
-    }).then((fn) => (unlistenAi = fn)).catch((error) => { logService.error("未处理的异步操作失败", "CommandLineModal", error instanceof Error ? error : { error: String(error) }); });
+    }).then((fn) => {
+      if (disposed) { fn(); return; }
+      unlistenAi = fn;
+    }).catch((error) => { logService.error("未处理的异步操作失败", "CommandLineModal", error instanceof Error ? error : { error: String(error) }); });
 
     return () => {
+      disposed = true;
       if (unlistenOpen) unlistenOpen();
       if (unlistenAi) unlistenAi();
     };

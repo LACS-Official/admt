@@ -66,7 +66,7 @@ export class LogService {
   };
 
   /**
-   * 判断指定日志级别是否允许被记录（由 软件设置-基础设置 决定，默认记录错误和警告）
+   * 判断指定日志级别是否允许被记录（由 日志页面-日志记录设置 决定，默认记录错误和警告）
    */
   public isLevelAllowed(level: LogLevel): boolean {
     try {
@@ -786,9 +786,15 @@ export class LogService {
     this.listeners.push(listener);
     // 异步推送当前日志，避免 React 渲染周期同步触发 setState 警告
     const current = [...this.logs];
-    setTimeout(() => listener(current), 0);
+    const pendingPush = setTimeout(() => {
+      // 订阅已在异步推送前取消则不再回调，避免向旧组件实例 setState
+      if (this.listeners.includes(listener)) {
+        listener(current);
+      }
+    }, 0);
 
     return () => {
+      clearTimeout(pendingPush);
       const index = this.listeners.indexOf(listener);
       if (index > -1) {
         this.listeners.splice(index, 1);
@@ -953,11 +959,13 @@ export class LogService {
     }
   }
 
-  /** 按保留天数清理历史日志文件。days<=0 表示永久保留，不执行清理。返回实际删除的文件数。 */
+  /** 按保留天数清理历史日志文件。days<=0 表示永久保留，不删除文件，但仍需同步后端全局状态。返回实际删除的文件数。 */
   async applyLogRetention(days: number): Promise<number> {
-    if (!days || days <= 0) return 0;
+    // 即使 days<=0 也必须调用后端：后端据此同步全局保留天数，后台定时清理任务依赖该值
+    // 判断是否跳过清理。若此处直接 return，后台任务会继续按旧值误删日志。
+    const safeDays = Number.isFinite(days) && days >= 0 ? Math.floor(days) : 0;
     try {
-      return await invoke<number>("cleanup_logs_by_retention", { days });
+      return await invoke<number>("cleanup_logs_by_retention", { days: safeDays });
     } catch (error) {
       this.logError("清理过期日志失败", "LogService", {
         error: error instanceof Error ? error.message : String(error),

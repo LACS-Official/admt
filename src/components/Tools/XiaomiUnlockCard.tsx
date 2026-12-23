@@ -85,11 +85,15 @@ const useStyles = makeStyles({
   },
   toolButton: {
     height: "auto",
+    minHeight: "96px",
     padding: "16px",
     display: "flex",
     flexDirection: "column",
     alignItems: "flex-start",
+    justifyContent: "flex-start",
     gap: "8px",
+    whiteSpace: "normal",
+    textAlign: "left",
     "&:hover": {
       backgroundColor: "var(--colorNeutralBackground1Hover)",
       ...shorthands.borderColor("var(--colorNeutralStroke1Hover)"),
@@ -325,7 +329,7 @@ const XiaomiUnlockCard: React.FC<XiaomiUnlockCardProps> = ({ device }) => {
               <Button
                 key={tool.id}
                 appearance={tool.dangerous ? "primary" : "secondary"}
-                className={styles.toolButton}
+                className={`${styles.toolButton} admt-unlock-tile`}
                 onClick={() => handleToolClick(tool.id)}
                 disabled={!tool.available || isExecuting}
               >
@@ -334,10 +338,9 @@ const XiaomiUnlockCard: React.FC<XiaomiUnlockCardProps> = ({ device }) => {
                 ) : (
                   tool.icon
                 )}
-                <div style={{ textAlign: "left" }}>
-                  <Text weight="semibold">{tool.label}</Text>
-                  <br />
-                  <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>
+                <div style={{ textAlign: "left", display: "flex", flexDirection: "column", gap: "2px" }}>
+                  <Text weight="semibold" style={{ color: "inherit" }}>{tool.label}</Text>
+                  <Text size={200} style={{ color: "inherit", opacity: 0.82 }}>
                     {tool.description}
                   </Text>
                 </div>

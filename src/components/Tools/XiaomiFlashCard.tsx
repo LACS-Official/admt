@@ -1,16 +1,24 @@
-import React, { useState, useEffect } from 'react';
-import {makeStyles, Card, Text, Button, ProgressBar, Badge, Tooltip} from "@fluentui/react-components";
-import {Folder24Regular, Play24Regular, CheckmarkCircle24Regular, ErrorCircle24Regular, LockClosed24Regular, ShieldCheckmark24Regular, ShieldError24Regular} from "@fluentui/react-icons";
+import React, { useState, useEffect, useCallback } from 'react';
+import {makeStyles, Card, Text, Button, ProgressBar, Badge, Tooltip, Spinner} from "@fluentui/react-components";
+import {Folder24Regular, Play24Regular, CheckmarkCircle24Regular, ErrorCircle24Regular, LockClosed24Regular, ShieldCheckmark24Regular, ShieldError24Regular, Edit24Regular, Wrench24Regular} from "@fluentui/react-icons";
 import { DeviceInfo } from "../../types/device";
 import { useDeviceService } from "../../services/deviceService";
 
 import { useAppStore } from "../../stores/appStore";
 import BatchExecutorDialog from "../Common/BatchExecutorDialog";
+import FlashScriptEditorDialog from "./FlashScriptEditorDialog";
 import { useTranslation } from "react-i18next";
 
-import { readDir, readTextFile } from "@tauri-apps/plugin-fs";
+import { readDir } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
 import { logService } from '../../services/logService';
+import { confirm } from '../../services/confirmService';
+import { FlashScriptInfo, patchFlashPackageArb, readFlashScript } from '../../services/flashPackageService';
+
+function joinDir(dir: string, name: string): string {
+  const sep = dir.includes('\\') ? '\\' : '/';
+  return `${dir.replace(/[\\/]+$/, '')}${sep}${name}`;
+}
 
 
 const useStyles = makeStyles({
@@ -112,6 +120,15 @@ const useStyles = makeStyles({
     alignItems: "center",
     gap: "8px",
   },
+  arbPatchedAlert: {
+    padding: "12px 16px",
+    borderRadius: "var(--admt-radius-panel)",
+    backgroundColor: "rgba(247, 99, 12, 0.12)",
+    border: "1px solid rgba(247, 99, 12, 0.4)",
+    display: "flex",
+    flexDirection: "column",
+    gap: "6px",
+  },
   actions: {
     display: "flex",
     gap: "12px",
@@ -186,8 +203,70 @@ const XiaomiFlashCard: React.FC<XiaomiFlashCardProps> = ({ device, onFastbootReq
 
   const [deviceAnti, setDeviceAnti] = useState<string | null>(null);
   const [romAnti, setRomAnti] = useState<string | null>(null);
+  const [originalRomAnti, setOriginalRomAnti] = useState<string | null>(null);
   const [romProduct, setRomProduct] = useState<string | null>(null);
   const [arbStatus, setArbStatus] = useState<"safe" | "danger" | "unknown">("unknown");
+  const [arbPatched, setArbPatched] = useState<boolean>(false);
+  const [patchingArb, setPatchingArb] = useState<boolean>(false);
+  const [scriptEditorOpen, setScriptEditorOpen] = useState<boolean>(false);
+
+  // 读取 flash_all.bat 的 ARB / 机型信息（含是否已改写绕过防回滚）
+  const refreshScriptMeta = useCallback(async (dir: string): Promise<FlashScriptInfo | null> => {
+    try {
+      const info = await readFlashScript(joinDir(dir, 'flash_all.bat'));
+      setRomAnti(info.antiVersion ?? null);
+      setOriginalRomAnti(info.originalAnti ?? null);
+      setRomProduct(info.product ?? null);
+      setArbPatched(info.arbPatched);
+      return info;
+    } catch {
+      setRomAnti(null);
+      setOriginalRomAnti(null);
+      setRomProduct(null);
+      setArbPatched(false);
+      return null;
+    }
+  }, []);
+
+  // 降级触发防回滚时：一键自动改写脚本（CURRENT_ANTI_VER 提升到设备等级 / 注释拦截块），原脚本备份 .admt.bak
+  const handleAutoPatchArb = useCallback(async () => {
+    if (!selectedFolderPath || !deviceAnti || patchingArb) return;
+    const approved = await confirm({
+      title: t('flash.arb_patch_title'),
+      message: t('flash.arb_patch_confirm', { device: deviceAnti, rom: romAnti ?? '?' }),
+      confirmLabel: t('flash.arb_patch_confirm_label'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    });
+    if (!approved) return;
+    setPatchingArb(true);
+    try {
+      const res = await patchFlashPackageArb(selectedFolderPath, deviceAnti);
+      if (res.changedCount > 0) {
+        const info = await refreshScriptMeta(selectedFolderPath);
+        setArbPatched(true);
+        const detail = info?.antiVersion ? `ARB=${info.antiVersion}` : '';
+        setStatusBarMessage({
+          type: 'success',
+          message: `${t('flash.arb_patch_success', { count: res.changedCount })}${detail ? ` (${detail})` : ''}`,
+        });
+      } else {
+        await refreshScriptMeta(selectedFolderPath);
+        setStatusBarMessage({ type: 'warning', message: t('flash.arb_patch_none') });
+      }
+    } catch (e) {
+      logService.error(t('flash.arb_patch_fail', { error: String(e) }), 'XiaomiFlashCard', e);
+      setStatusBarMessage({ type: 'error', message: t('flash.arb_patch_fail', { error: String(e) }) });
+    } finally {
+      setPatchingArb(false);
+    }
+  }, [selectedFolderPath, deviceAnti, patchingArb, romAnti, t, refreshScriptMeta, setStatusBarMessage]);
+
+  const handleScriptSaved = useCallback(async () => {
+    if (selectedFolderPath) {
+      await refreshScriptMeta(selectedFolderPath);
+    }
+  }, [selectedFolderPath, refreshScriptMeta]);
 
   // 监听设备变化，在 Fastboot 模式下自动读取设备 ARB 硬件等级
   useEffect(() => {
@@ -287,27 +366,9 @@ const XiaomiFlashCard: React.FC<XiaomiFlashCardProps> = ({ device, onFastbootReq
       setMissingFiles(missing);
       setSelectedPackage(dir.split(/[/\\]/).pop() || dir);
 
-      // 读取 flash_all.bat 解析 ARB 和 product
-      try {
-        const batPath = `${dir}\\flash_all.bat`;
-        const content = await readTextFile(batPath);
-        const antiMatch = content.match(/CURRENT_ANTI_VER\s*=\s*(\d+)/i);
-        if (antiMatch) {
-          setRomAnti(antiMatch[1]);
-        } else {
-          setRomAnti(null);
-        }
-
-        const productMatch = content.match(/\^product:\s*\*([a-zA-Z0-9_-]+)/i) || content.match(/TARGET_PRODUCT\s*=\s*([a-zA-Z0-9_-]+)/i);
-        if (productMatch) {
-          setRomProduct(productMatch[1]);
-        } else {
-          setRomProduct(null);
-        }
-      } catch {
-        setRomAnti(null);
-        setRomProduct(null);
-      }
+      // 读取 flash_all.bat 解析 ARB、机型与是否已绕过防回滚
+      setScriptEditorOpen(false);
+      await refreshScriptMeta(dir);
 
       setFlashLog("");
       setFlashStatus("idle");
@@ -344,7 +405,9 @@ const XiaomiFlashCard: React.FC<XiaomiFlashCardProps> = ({ device, onFastbootReq
                           setMissingFiles([]);
                           setSelectedPackage("");
                           setRomAnti(null);
+                          setOriginalRomAnti(null);
                           setRomProduct(null);
+                          setArbPatched(false);
                           setArbStatus("unknown");
                         }}>{t('common.clear')}</Button>
                   </>
@@ -392,6 +455,22 @@ const XiaomiFlashCard: React.FC<XiaomiFlashCardProps> = ({ device, onFastbootReq
                     </Badge>
                   </div>
 
+                  {/* 脚本编辑：查看 / 修改 flash_all*.bat 等文本脚本 */}
+                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', marginTop: '12px' }}>
+                    <Button
+                      appearance="outline"
+                      size="small"
+                      icon={<Edit24Regular />}
+                      onClick={() => setScriptEditorOpen(true)}
+                      disabled={isFlashing || patchingArb}
+                    >
+                      {t('flash.arb_edit_btn')}
+                    </Button>
+                    <Text size={200} style={{ color: 'var(--colorNeutralForeground3)' }}>
+                      {t('flash.arb_edit_hint')}
+                    </Text>
+                  </div>
+
                   {/* ARB 防回滚安全告警与状态展示 */}
                   {arbStatus === "danger" && (
                     <div className={styles.arbDangerAlert} style={{ marginTop: '12px' }}>
@@ -404,10 +483,50 @@ const XiaomiFlashCard: React.FC<XiaomiFlashCardProps> = ({ device, onFastbootReq
                       <Text size={200} style={{ color: 'var(--colorNeutralForeground2)' }}>
                         {t('flash.arb_device_level')}: {deviceAnti} | {t('flash.arb_rom_level')}: {romAnti}
                       </Text>
+                      <Text size={200} style={{ color: 'var(--colorNeutralForeground2)', whiteSpace: 'pre-wrap' }}>
+                        {t('flash.arb_patch_hint')}
+                      </Text>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
+                        <Button
+                          appearance="primary"
+                          size="small"
+                          style={{ backgroundColor: 'var(--colorPaletteRedBackground3)', borderColor: 'var(--colorPaletteRedBorderActive)' }}
+                          icon={patchingArb ? <Spinner size="tiny" /> : <Wrench24Regular />}
+                          onClick={handleAutoPatchArb}
+                          disabled={patchingArb || !deviceAnti || !romAnti}
+                        >
+                          {t('flash.arb_patch_btn')}
+                        </Button>
+                        <Button
+                          appearance="outline"
+                          size="small"
+                          icon={<Edit24Regular />}
+                          onClick={() => setScriptEditorOpen(true)}
+                          disabled={patchingArb}
+                        >
+                          {t('flash.arb_edit_btn')}
+                        </Button>
+                      </div>
                     </div>
                   )}
 
-                  {arbStatus === "safe" && (
+                  {arbPatched && arbStatus !== "danger" && (
+                    <div className={styles.arbPatchedAlert} style={{ marginTop: '12px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <ShieldError24Regular style={{ color: 'var(--colorPaletteDarkOrangeForeground1)', flexShrink: 0 }} />
+                        <Text weight="semibold" style={{ color: 'var(--colorPaletteDarkOrangeForeground1)' }}>
+                          {t('flash.arb_patched_title')}
+                        </Text>
+                      </div>
+                      <Text size={200} style={{ color: 'var(--colorNeutralForeground2)' }}>
+                        {originalRomAnti
+                          ? t('flash.arb_patched_desc', { original: originalRomAnti, device: deviceAnti ?? romAnti ?? '?' })
+                          : t('flash.arb_patched_manual_desc')}
+                      </Text>
+                    </div>
+                  )}
+
+                  {arbStatus === "safe" && !arbPatched && (
                     <div className={styles.arbSafeAlert} style={{ marginTop: '12px' }}>
                       <ShieldCheckmark24Regular style={{ color: 'var(--colorPaletteGreenForeground1)', flexShrink: 0 }} />
                       <Text size={200} style={{ color: 'var(--colorPaletteGreenForeground1)' }}>
@@ -423,7 +542,7 @@ const XiaomiFlashCard: React.FC<XiaomiFlashCardProps> = ({ device, onFastbootReq
                       </Badge>
                       {romProduct && (
                         <Badge appearance="outline" color="informative">
-                          目标型号: {romProduct}
+                          {t('flash.arb_product_label')}: {romProduct}
                         </Badge>
                       )}
                     </div>
@@ -534,6 +653,15 @@ const XiaomiFlashCard: React.FC<XiaomiFlashCardProps> = ({ device, onFastbootReq
         batchFileName={batchFileName}
         workingDirectory={batchWorkingDirectory}
         onClose={handleBatchDialogClose}
+      />
+
+      {/* 刷机脚本编辑器 */}
+      <FlashScriptEditorDialog
+        open={scriptEditorOpen}
+        directory={selectedFolderPath}
+        initialScript={selectedFolderPath ? joinDir(selectedFolderPath, "flash_all.bat") : ""}
+        onClose={() => setScriptEditorOpen(false)}
+        onSaved={handleScriptSaved}
       />
     </>
   );

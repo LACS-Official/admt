@@ -60,7 +60,7 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
   const [downloadProgress, setDownloadProgress] = useState<UpdateDownloadProgress | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
-  // 组件挂载时自动检查更新（受「软件设置 → 自动检查更新」门控）
+  // 组件挂载时自动检查更新（始终开启；按「更新检查频率」决定启动即查或每日一次）
   useEffect(() => {
     if (!autoCheck) return;
     const skipped = () => {
@@ -69,10 +69,6 @@ const VersionChecker: React.FC<VersionCheckerProps> = ({
         .then((v) => onNoUpdate?.(v))
         .catch(() => onNoUpdate?.('current'));
     };
-    if (!config.autoCheckUpdate || config.updateCheckInterval === 'manual') {
-      skipped();
-      return;
-    }
     if (config.updateCheckInterval === 'daily') {
       // 每日一次：距上次检查不足 24 小时则跳过
       const last = Number(localStorage.getItem('admt-last-update-check') || 0);

@@ -38,11 +38,37 @@ pub fn get_app_downloads_dir() -> Result<PathBuf> {
     Ok(std::env::temp_dir().join("admt_downloads"))
 }
 
+/// 校验下载文件名必须是单个普通路径组件。
+/// 拒绝 ../、绝对路径、Windows 盘符/UNC、正斜杠与反斜杠，杜绝路径穿越与覆盖任意文件。
+fn sanitize_download_file_name(file_name: &str) -> Result<()> {
+    use std::path::Component;
+    let trimmed = file_name.trim();
+    if trimmed.is_empty() || trimmed != file_name {
+        return Err(AdmtError::Io("非法文件名：为空或含首尾空白".to_string()));
+    }
+    // 跨平台显式拒绝分隔符：Unix 下 '\' 不是分隔符，仅靠 components 无法拦截。
+    if trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains("..")
+    {
+        return Err(AdmtError::Io(format!("非法文件名：{}", file_name)));
+    }
+    let mut components = std::path::Path::new(trimmed).components();
+    let is_single_normal = matches!(components.next(), Some(Component::Normal(_)))
+        && components.next().is_none();
+    if !is_single_normal {
+        return Err(AdmtError::Io(format!("非法文件名：{}", file_name)));
+    }
+    Ok(())
+}
+
 /// 下载APK文件
 #[tauri::command]
 pub async fn download_apk(url: String, file_name: String, is_direct: bool) -> Result<String> {
     use tokio::fs;
     use tokio::io::AsyncWriteExt;
+
+    sanitize_download_file_name(&file_name)?;
 
     if let Some(label) = detect_netdisk_url(&url) {
         return Err(AdmtError::Network(format!(
@@ -57,6 +83,9 @@ pub async fn download_apk(url: String, file_name: String, is_direct: bool) -> Re
         .map_err(|e| AdmtError::Io(format!("Failed to create downloads directory: {}", e)))?;
 
     let file_path = downloads_dir.join(&file_name);
+    let part_path = downloads_dir.join(format!("{}.part", file_name));
+    // 先清掉可能残留的同名半成品，避免误当作完成文件
+    let _ = fs::remove_file(&part_path).await;
     let download_url = if is_direct {
         url
     } else {
@@ -77,22 +106,37 @@ pub async fn download_apk(url: String, file_name: String, is_direct: bool) -> Re
         )));
     }
 
-    let mut file = fs::File::create(&file_path)
+    let mut file = fs::File::create(&part_path)
         .await
         .map_err(|e| AdmtError::Io(format!("Failed to create file: {}", e)))?;
 
     let mut stream = response.bytes_stream();
     use futures_util::StreamExt;
     while let Some(chunk) = stream.next().await {
-        let chunk =
-            chunk.map_err(|e| AdmtError::Network(format!("Failed to read chunk: {}", e)))?;
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| AdmtError::Io(format!("Failed to write chunk: {}", e)))?;
+        let chunk = match chunk {
+            Ok(c) => c,
+            Err(e) => {
+                drop(file);
+                let _ = fs::remove_file(&part_path).await;
+                return Err(AdmtError::Network(format!("Failed to read chunk: {}", e)));
+            }
+        };
+        if let Err(e) = file.write_all(&chunk).await {
+            drop(file);
+            let _ = fs::remove_file(&part_path).await;
+            return Err(AdmtError::Io(format!("Failed to write chunk: {}", e)));
+        }
     }
-    file.flush()
+    if let Err(e) = file.flush().await {
+        drop(file);
+        let _ = fs::remove_file(&part_path).await;
+        return Err(AdmtError::Io(format!("Failed to flush file: {}", e)));
+    }
+    drop(file);
+    // 全部写成功才原子改名为最终文件，避免残留半成品被误判为已下载
+    fs::rename(&part_path, &file_path)
         .await
-        .map_err(|e| AdmtError::Io(format!("Failed to flush file: {}", e)))?;
+        .map_err(|e| AdmtError::Io(format!("Failed to finalize file: {}", e)))?;
 
     Ok(file_path.to_string_lossy().to_string())
 }
@@ -162,6 +206,8 @@ pub async fn download_file(
     // 允许同一个 taskId 重新下载，先清掉可能残留的取消标记
     clear_cancel(&task_id);
 
+    sanitize_download_file_name(&file_name)?;
+
     if let Some(label) = detect_netdisk_url(&url) {
         return Err(AdmtError::Network(format!(
             "NETDISK_REDIRECT_REQUIRED: {}分享链接，请在浏览器中完成下载",
@@ -177,6 +223,8 @@ pub async fn download_file(
         .map_err(|e| AdmtError::Io(format!("Failed to create downloads directory: {}", e)))?;
 
     let file_path = daily_dir.join(&file_name);
+    let part_path = daily_dir.join(format!("{}.part", file_name));
+    let _ = fs::remove_file(&part_path).await;
     let client = reqwest::Client::new();
     let response = client
         .get(&url)
@@ -204,23 +252,31 @@ pub async fn download_file(
 
     let total_size = response.content_length().unwrap_or(0);
     let mut downloaded_size = 0u64;
-    let mut file = fs::File::create(&file_path)
+    let mut file = fs::File::create(&part_path)
         .await
         .map_err(|e| AdmtError::Io(format!("Failed to create file: {}", e)))?;
 
     let mut stream = response.bytes_stream();
     let mut cancelled = false;
+    // 任何错误路径都删除 .part 半成品，绝不留下用最终文件名命名的残缺文件
+    let mut write_error: Option<AdmtError> = None;
     while let Some(chunk_result) = stream.next().await {
         // 每个分块写盘前检查取消标记，避免 UI 显示已取消但磁盘仍在写入
         if is_cancelled(&task_id) {
             cancelled = true;
             break;
         }
-        let chunk =
-            chunk_result.map_err(|e| AdmtError::Network(format!("Failed to read chunk: {}", e)))?;
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| AdmtError::Io(format!("Failed to write chunk: {}", e)))?;
+        let chunk = match chunk_result {
+            Ok(c) => c,
+            Err(e) => {
+                write_error = Some(AdmtError::Network(format!("Failed to read chunk: {}", e)));
+                break;
+            }
+        };
+        if let Err(e) = file.write_all(&chunk).await {
+            write_error = Some(AdmtError::Io(format!("Failed to write chunk: {}", e)));
+            break;
+        }
         downloaded_size += chunk.len() as u64;
         let progress = if total_size > 0 {
             (downloaded_size as f64 / total_size as f64 * 100.0) as u32
@@ -232,16 +288,26 @@ pub async fn download_file(
         }));
     }
 
-    if cancelled {
+    if cancelled || write_error.is_some() {
         drop(file);
-        let _ = fs::remove_file(&file_path).await; // 不留半截文件
+        let _ = fs::remove_file(&part_path).await;
         clear_cancel(&task_id);
-        return Err(AdmtError::Network("DOWNLOAD_CANCELLED: 下载已取消".to_string()));
+        if cancelled {
+            return Err(AdmtError::Network("DOWNLOAD_CANCELLED: 下载已取消".to_string()));
+        }
+        return Err(write_error.unwrap_or_else(|| AdmtError::Io("下载失败".to_string())));
     }
 
-    file.flush()
+    if let Err(e) = file.flush().await {
+        drop(file);
+        let _ = fs::remove_file(&part_path).await;
+        return Err(AdmtError::Io(format!("Failed to flush file: {}", e)));
+    }
+    drop(file);
+    // 写满整段响应并 flush 后才原子改名为最终文件
+    fs::rename(&part_path, &file_path)
         .await
-        .map_err(|e| AdmtError::Io(format!("Failed to flush file: {}", e)))?;
+        .map_err(|e| AdmtError::Io(format!("Failed to finalize file: {}", e)))?;
     clear_cancel(&task_id);
     Ok(file_path.to_string_lossy().to_string())
 }

@@ -1,7 +1,9 @@
 import React from "react";
-import { makeStyles } from "@fluentui/react-components";
+import { makeStyles, mergeClasses } from "@fluentui/react-components";
 import ConsoleTitleBar from "./ConsoleTitleBar";
 import CommandExecutePanel from "../Others/CommandExecutePanel";
+import ConfirmDialogHost from "../Common/ConfirmDialogHost";
+import WindowStatusToast from "../Common/WindowStatusToast";
 
 const useStyles = makeStyles({
   container: {
@@ -23,11 +25,13 @@ const CommandLineWindow: React.FC = () => {
   const styles = useStyles();
 
   return (
-    <div className={styles.container}>
+    <div className={mergeClasses(styles.container, "admt-window-shell")}>
       <ConsoleTitleBar />
       <div className={styles.content}>
         <CommandExecutePanel />
       </div>
+      <ConfirmDialogHost />
+      <WindowStatusToast />
     </div>
   );
 };

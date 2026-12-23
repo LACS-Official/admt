@@ -58,6 +58,26 @@ describe('Tauri 命令注册契约', () => {
     expect(registered.has('get_rom_download_url')).toBe(true);
     expect(registered.has('watch_fastboot_config_file')).toBe(true);
   });
+
+  it('MCP 前端统一执行入口已注册', () => {
+    const registered = registeredCommands();
+    expect(registered.has('mcp_execute_tool')).toBe(true);
+  });
+
+  it('会话产物目录命令已注册', () => {
+    const registered = registeredCommands();
+    expect(registered.has('set_active_conversation')).toBe(true);
+    expect(registered.has('get_conversation_workspace')).toBe(true);
+  });
+
+  it('mcp_execute_tool 的前端入参使用 Tauri 2 要求的 camelCase 键名', () => {
+    const executor = readFileSync(resolve(ROOT, 'src/services/mcpExecutor.ts'), 'utf-8');
+    expect(executor).toContain('toolName,');
+    expect(executor).not.toContain('tool_name:');
+    const rust = readFileSync(resolve(ROOT, 'src-tauri/src/mcp/mod.rs'), 'utf-8');
+    expect(rust).toMatch(/fn mcp_execute_tool\([\s\S]*?tool_name: String/);
+    expect(rust).toMatch(/#\[serde\(rename_all = "camelCase"\)\]\s*pub struct McpExecutionResult/);
+  });
 });
 
 describe('系统托盘能力契约', () => {
@@ -141,7 +161,9 @@ describe('托盘参数与下载取消契约', () => {
     );
     expect(backend).toContain('is_cancelled(&task_id)');
     expect(backend).toContain('DOWNLOAD_CANCELLED');
-    expect(backend).toContain('fs::remove_file(&file_path)');
+    // 下载改为写 .part 临时文件，取消/失败清理临时文件，成功后才原子改名
+    expect(backend).toContain('fs::remove_file(&part_path)');
+    expect(backend).toContain('fs::rename(&part_path, &file_path)');
 
     const front = readFileSync(
       resolve(ROOT, 'src/services/onlineResourcesService.ts'),
@@ -207,6 +229,82 @@ describe('Root 镜像修补（Magisk / KernelSU / APatch）契约', () => {
     expect(src).toContain('disable_avb: Option<bool>');
     expect(src).toContain('"--disable-verification"');
   });
+
+  it('推荐分区按设备真实分区表判断，不再仅凭 SDK>=33 推荐 init_boot', () => {
+    const src = readFileSync(
+      resolve(ROOT, 'src-tauri/src/root/workflow.rs'),
+      'utf-8',
+    );
+    expect(src).toContain('ls -1 /dev/block/by-name');
+    expect(src).toContain('parse_root_relevant_partitions');
+    expect(src).toContain('infer_recommended_partition');
+    expect(src).toContain('available_partitions');
+    expect(src).toContain('partition_table_detected');
+    // 设备不存在 init_boot 时阻断，避免刷入不存在的分区
+    expect(src).toContain('设备分区表中不存在');
+    // 旧逻辑：只要 sdk>=33 就无条件推荐 init_boot
+    expect(src).not.toContain('let recommended = if sdk.map(|v| v >= 33).unwrap_or(false) {');
+
+    const service = readFileSync(
+      resolve(ROOT, 'src/services/oneClickRootService.ts'),
+      'utf-8',
+    );
+    expect(service).toContain('availablePartitions');
+    expect(service).toContain('if (availablePartitions.includes("init_boot")) return "init_boot"');
+    const panel = readFileSync(
+      resolve(ROOT, 'src/components/Root/OneClickRootPanel.tsx'),
+      'utf-8',
+    );
+    expect(panel).toContain('availablePartitions');
+  });
+
+  it('新增 root_check_image_version 并接入一键 Root 流程，拦截旧版本镜像', () => {
+    const registered = registeredCommands();
+    expect(registered.has('root_check_image_version')).toBe(true);
+    const src = readFileSync(
+      resolve(ROOT, 'src-tauri/src/root/workflow.rs'),
+      'utf-8',
+    );
+    expect(src).toContain('pub async fn root_check_image_version');
+    expect(src).toContain('extract_version_tokens');
+    expect(src).toContain('evaluate_image_version');
+    expect(src).toContain('"mismatch"');
+
+    const service = readFileSync(
+      resolve(ROOT, 'src/services/oneClickRootService.ts'),
+      'utf-8',
+    );
+    expect(service).toContain('root_check_image_version');
+    expect(service).toContain('checkImageVersion');
+    expect(service).toContain('镜像版本与设备系统不匹配');
+  });
+
+  it('Root 校验区分等待授权与未安装 su，等待授权不触发回滚', () => {
+    const rust = readFileSync(
+      resolve(ROOT, 'src-tauri/src/root/workflow.rs'),
+      'utf-8',
+    );
+    expect(rust).toContain('pub authorization_pending: bool');
+    expect(rust).toContain('pub su_installed: bool');
+    expect(rust).toContain('"su -v"');
+    expect(rust).toContain('su 尚未授权');
+
+    const service = readFileSync(
+      resolve(ROOT, 'src/services/oneClickRootService.ts'),
+      'utf-8',
+    );
+    expect(service).toContain('verification.authorizationPending');
+    expect(service).toContain('等待手机授权 Root');
+    // 等待授权分支只记录状态与提示，不能 throw 触发回滚
+    expect(service).toContain('pendingRootAuthorization = true');
+
+    const panel = readFileSync(
+      resolve(ROOT, 'src/components/Root/OneClickRootPanel.tsx'),
+      'utf-8',
+    );
+    expect(panel).toContain('已刷入 Root，等待手机授权');
+    expect(panel).toContain('重新校验 Root');
+  });
 });
 
 describe('标准日志规则与工具下载链路', () => {
@@ -245,11 +343,12 @@ describe('标准日志规则与工具下载链路', () => {
     expect(store).toContain('logRecordingLevels: ["error", "warning", "info"]');
     const svc = readFileSync(resolve(ROOT, 'src/services/logService.ts'), 'utf-8');
     expect(svc).toContain('["error", "warning", "info"]');
-    const settings = readFileSync(
-      resolve(ROOT, 'src/components/Settings/OtherSettingsPanel.tsx'),
+    const logsPanel = readFileSync(
+      resolve(ROOT, 'src/components/Others/LogsPanel.tsx'),
       'utf-8',
     );
-    expect(settings).toContain('["error", "warning", "info"] as LogRecordingLevel[]');
+    expect(logsPanel).toContain('["error", "warning", "info"]');
+    expect(logsPanel).toContain('logRecordingLevels');
   });
 
   it('工具下载改走 GitHub API，并支持系统代理与镜像兜底', () => {
@@ -315,5 +414,33 @@ describe('主窗口关闭确认与防后台残留契约', () => {
     expect(dialog).toContain('closeConfirmEnabled');
     expect(dialog).toContain('minimizeToTrayOnClose');
     expect(dialog).toContain('systemTrayEnabled');
+  });
+});
+
+describe("在线 ROM 按需提取镜像契约（不下载整包）", () => {
+  it("在线提取统一走 extract_online_image_sync，支持 tgz 流式与 zip Range 分片", () => {
+    const src = readFileSync(
+      resolve(ROOT, "src-tauri/src/commands/rom.rs"),
+      "utf-8",
+    );
+    expect(src).toContain("pub fn extract_online_image_sync");
+    expect(src).toContain("MultiGzDecoder::new");
+    expect(src).toContain("extract_image_from_tar_stream");
+    expect(src).toContain("ota_zip_payload_range");
+    expect(src).toContain("zip_partition_image");
+    expect(src).toContain("direct_image");
+    // Range 读取必须拒绝整包 200 回退，避免悄悄下载完整 ROM
+    expect(src).toContain("避免下载整个固件包");
+    // Tauri 命令复用同一实现并推送进度
+    expect(src).toContain("extract_online_partition");
+    expect(src).toContain("extract_online_image_streaming(&url, &part_name, &out_dir");
+  });
+
+  it("MCP 暴露 admt_extract_rom_image_from_url 并受指令开关管控", () => {
+    const mcp = readFileSync(resolve(ROOT, "src-tauri/src/mcp/mod.rs"), "utf-8");
+    expect(mcp).toContain('"name": "admt_extract_rom_image_from_url"');
+    expect(mcp).toContain('"admt_extract_rom_image_from_url" =>');
+    expect(mcp).toContain("crate::commands::rom::extract_online_image_sync");
+    expect(mcp).toContain('"admt_download_rom_file", "admt_extract_rom_image_from_url"');
   });
 });

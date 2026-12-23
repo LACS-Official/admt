@@ -86,6 +86,20 @@ export class DeviceConnectionTrackingService {
   }
 
   /**
+   * 同步当前在线设备序列号：把已断开的设备从「已上报」集合移除。
+   * 既避免集合无限增长，也让同一设备断开重连后能重新上报。
+   */
+  public syncActiveSerials(activeSerials: string[]): void {
+    if (this.reportedSerials.size === 0) return;
+    const active = new Set(activeSerials);
+    for (const serial of Array.from(this.reportedSerials)) {
+      if (!active.has(serial)) {
+        this.reportedSerials.delete(serial);
+      }
+    }
+  }
+
+  /**
    * 记录设备连接
    */
   public async recordDeviceConnection(connectionData: Omit<DeviceConnectionData, 'userDeviceFingerprint' | 'softwareId'>): Promise<void> {

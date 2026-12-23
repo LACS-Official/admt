@@ -7,13 +7,21 @@ import {
   Select,
   Input,
   Tooltip,
+  Switch,
+  Dialog,
+  DialogSurface,
+  DialogBody,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from "@fluentui/react-components";
-import {Delete24Regular, ArrowDownload24Regular, ArrowClockwise24Regular, Copy20Regular, Checkmark20Regular, Search20Regular, Dismiss20Regular, Pin20Regular, PinOff20Regular, ChevronRight16Regular, ChevronDown16Regular, DocumentBulletList24Regular, TextAlignLeft20Regular, Folder24Regular} from "@fluentui/react-icons";
+import {Delete24Regular, ArrowDownload24Regular, ArrowClockwise24Regular, Copy20Regular, Checkmark20Regular, Search20Regular, Dismiss20Regular, Pin20Regular, PinOff20Regular, ChevronRight16Regular, ChevronDown16Regular, DocumentBulletList24Regular, TextAlignLeft20Regular, Folder24Regular, Settings20Regular, ErrorCircle20Regular, Warning20Regular, Info20Regular, Bug20Regular} from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { StructuredLogEntry, LogLevel, LogCategory, LogFilter } from "../../services/logTypes";
 import logService from "../../services/logService";
 import { useAppStore } from "../../stores/appStore";
+import { LogRecordingLevel } from "../../types/app";
 
 const useStyles = makeStyles({
   container: {
@@ -383,6 +391,64 @@ const useStyles = makeStyles({
     fontSize: "12px",
     color: "var(--colorNeutralForeground3)",
   },
+
+  // Log recording settings dialog
+  dialogSurface: {
+    maxWidth: "520px",
+    width: "100%",
+    borderRadius: "var(--admt-radius-card)",
+    padding: "20px 24px",
+  },
+  dialogContent: {
+    display: "flex",
+    flexDirection: "column",
+    marginTop: "8px",
+    gap: "4px",
+  },
+  settingsRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "16px",
+    padding: "10px 0",
+    borderBottom: "1px solid var(--colorNeutralStroke2)",
+    "&:last-of-type": {
+      borderBottom: "none",
+    },
+  },
+  settingsInfo: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "4px",
+    minWidth: 0,
+    flex: 1,
+  },
+  settingsTitle: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    fontWeight: 600,
+    fontSize: "13px",
+    color: "var(--colorNeutralForeground1)",
+  },
+  settingsDesc: {
+    fontSize: "12px",
+    color: "var(--colorNeutralForeground2)",
+    lineHeight: "1.4",
+  },
+  settingsSelect: {
+    minWidth: "150px",
+  },
+  settingsHint: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    padding: "8px 10px",
+    borderRadius: "var(--admt-radius-control)",
+    backgroundColor: "var(--colorNeutralBackground2)",
+    border: "1px solid var(--colorNeutralStroke2)",
+    marginTop: "4px",
+  },
 });
 
 export interface LogsPanelProps {
@@ -393,8 +459,9 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
   const styles = useStyles();
   const { t } = useTranslation();
 
-  const recordingLevels = useAppStore((state) => state.config.logRecordingLevels ?? ["error", "warning"]);
+  const recordingLevels = useAppStore((state) => state.config.logRecordingLevels ?? ["error", "warning", "info"]);
   const retentionDays = useAppStore((state) => state.config.logRetentionDays ?? 7);
+  const updateConfig = useAppStore((state) => state.updateConfig);
   const [logs, setLogs] = useState<StructuredLogEntry[]>([]);
   const [levelFilter, setLevelFilter] = useState<string>("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
@@ -406,6 +473,8 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
   const [isCopiedAll, setIsCopiedAll] = useState<boolean>(false);
   const [copiedRowId, setCopiedRowId] = useState<string | null>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState<boolean>(false);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [logSettingsStatus, setLogSettingsStatus] = useState<string | null>(null);
 
   const logContentRef = useRef<HTMLDivElement>(null);
 
@@ -499,6 +568,33 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
       });
     }
   }, []);
+
+  const handleLogRetentionChange = useCallback(async (value: string) => {
+    const days = Number(value);
+    updateConfig({ logRetentionDays: days });
+    try {
+      const removed = await logService.applyLogRetention(days);
+      setLogSettingsStatus(days === 0
+        ? t("settings.log_retention_applied", "日志保留策略已更新")
+        : t("settings.log_retention_cleanup_done", "已清理 {{count}} 个过期日志文件", { count: removed }));
+    } catch (error) {
+      setLogSettingsStatus(String(error));
+    }
+  }, [t, updateConfig]);
+
+  const handleToggleLogLevel = useCallback((level: LogRecordingLevel, checked: boolean) => {
+    const current: LogRecordingLevel[] =
+      useAppStore.getState().config.logRecordingLevels ?? ["error", "warning", "info"];
+    let next: LogRecordingLevel[];
+    if (checked) {
+      next = current.includes(level) ? current : [...current, level];
+    } else {
+      next = current.filter((l) => l !== level);
+    }
+    updateConfig({ logRecordingLevels: next });
+    logService.applyRecordedLevelsFilter();
+    setLogSettingsStatus(t("logs_panel.settings_saved", "日志记录设置已更新"));
+  }, [t, updateConfig]);
 
   const handleExportLogs = useCallback(() => {
     try {
@@ -598,11 +694,11 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
   };
 
   return (
-    <div className={styles.container}>
+    <div className={mergeClasses(styles.container, "admt-window-flat")}>
       {/* 顶部标题栏与快捷工具 */}
       <div className={styles.header}>
         <div className={styles.headerLeft}>
-          <Text className={styles.title}>{t('logs_panel.title', '运行日志')}</Text>
+          <Text className={styles.title}>{t('logs_panel.title', '软件日志管理')}</Text>
           <div className={styles.liveIndicator}>
             <span className={styles.liveDot} />
             <span>实时监听</span>
@@ -620,6 +716,15 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
         </div>
 
         <div className={styles.toolbarActions}>
+          <Tooltip content={t("logs_panel.log_settings", "日志记录设置")} relationship="label">
+            <Button
+              appearance="subtle"
+              icon={<Settings20Regular />}
+              className={mergeClasses(styles.actionBtn, settingsOpen && styles.actionBtnActive)}
+              onClick={() => { setLogSettingsStatus(null); setSettingsOpen(true); }}
+            />
+          </Tooltip>
+
           <Tooltip content={autoScroll ? "已启用自动滚动" : "已暂停自动滚动"} relationship="label">
             <Button
               appearance="subtle"
@@ -719,7 +824,7 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
               !recordingLevels.includes("info") && styles.levelTabItemUnrecorded
             )}
             onClick={() => setLevelFilter("info")}
-            title={!recordingLevels.includes("info") ? "基础设置中未开启记录此级别" : undefined}
+            title={!recordingLevels.includes("info") ? "日志设置中未开启记录此级别" : undefined}
           >
             <span>信息</span>
             <span className={styles.levelTabCount}>{counts.info}</span>
@@ -732,7 +837,7 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
               !recordingLevels.includes("warning") && styles.levelTabItemUnrecorded
             )}
             onClick={() => setLevelFilter("warning")}
-            title={!recordingLevels.includes("warning") ? "基础设置中未开启记录此级别" : undefined}
+            title={!recordingLevels.includes("warning") ? "日志设置中未开启记录此级别" : undefined}
           >
             <span>警告</span>
             <span className={mergeClasses(styles.levelTabCount, counts.warning > 0 && styles.levelTabCountWarn)}>
@@ -747,7 +852,7 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
               !recordingLevels.includes("error") && styles.levelTabItemUnrecorded
             )}
             onClick={() => setLevelFilter("error")}
-            title={!recordingLevels.includes("error") ? "基础设置中未开启记录此级别" : undefined}
+            title={!recordingLevels.includes("error") ? "日志设置中未开启记录此级别" : undefined}
           >
             <span>错误</span>
             <span className={mergeClasses(styles.levelTabCount, counts.error > 0 && styles.levelTabCountAlert)}>
@@ -762,7 +867,7 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
               !recordingLevels.includes("debug") && styles.levelTabItemUnrecorded
             )}
             onClick={() => setLevelFilter("debug")}
-            title={!recordingLevels.includes("debug") ? "基础设置中未开启记录此级别" : undefined}
+            title={!recordingLevels.includes("debug") ? "日志设置中未开启记录此级别" : undefined}
           >
             <span>调试</span>
             <span className={styles.levelTabCount}>{counts.debug}</span>
@@ -822,7 +927,7 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
             <span className={styles.emptyTitle}>暂无日志记录</span>
             <span className={styles.emptySubtitle}>
               {levelFilter !== "all" && !recordingLevels.includes(levelFilter as any)
-                ? `当前基础设置未启用「${levelFilter === "error" ? "错误" : levelFilter === "warning" ? "警告" : levelFilter === "info" ? "信息" : "调试"}」采集，可在“软件设置 → 基础设置”中开启`
+                ? `当前日志设置未启用「${levelFilter === "error" ? "错误" : levelFilter === "warning" ? "警告" : levelFilter === "info" ? "信息" : "调试"}」采集，可在「日志记录设置」中开启`
                 : logs.length === 0
                 ? "系统运行事件将实时输出至此"
                 : "没有符合当前筛选条件的日志项"}
@@ -892,6 +997,78 @@ export const LogsPanel: React.FC<LogsPanelProps> = ({ onClose }) => {
           </div>
         )}
       </div>
+
+      {/* 日志记录设置：保留时长与记录级别（自「基础设置」迁移） */}
+      <Dialog open={settingsOpen} onOpenChange={(_, data) => { if (!data.open) setSettingsOpen(false); }}>
+        <DialogSurface className={styles.dialogSurface}>
+          <DialogBody>
+            <DialogTitle>{t("logs_panel.log_settings", "日志记录设置")}</DialogTitle>
+            <DialogContent className={styles.dialogContent}>
+              <Text size={200} style={{ color: "var(--colorNeutralForeground2)" }}>
+                {t("settings.log_section_desc", "保留时长与记录级别，支持按需多选开启")}
+              </Text>
+
+              <div className={styles.settingsRow}>
+                <div className={styles.settingsInfo}>
+                  <span className={styles.settingsTitle}>
+                    <DocumentBulletList24Regular style={{ fontSize: "16px" }} />
+                    {t("settings.log_retention", "日志保留时长")}
+                  </span>
+                  <span className={styles.settingsDesc}>
+                    {t("settings.log_retention_desc", "超过设定时长的历史日志将被自动清理，释放磁盘空间")}
+                  </span>
+                </div>
+                <Select
+                  size="small"
+                  className={styles.settingsSelect}
+                  value={String(retentionDays)}
+                  onChange={(_, data) => { void handleLogRetentionChange(data.value); }}
+                >
+                  <option value="7">{t("settings.log_retention_1week", "一周（7 天）")}</option>
+                  <option value="14">{t("settings.log_retention_2week", "两周（14 天）")}</option>
+                  <option value="21">{t("settings.log_retention_3week", "三周（21 天）")}</option>
+                  <option value="28">{t("settings.log_retention_4week", "四周（28 天）")}</option>
+                  <option value="0">{t("settings.log_retention_permanent", "永久保留")}</option>
+                </Select>
+              </div>
+
+              {([
+                { level: "error" as LogRecordingLevel, label: "错误 (Error)", icon: <ErrorCircle20Regular /> },
+                { level: "warning" as LogRecordingLevel, label: "警告 (Warning)", icon: <Warning20Regular /> },
+                { level: "info" as LogRecordingLevel, label: "信息 (Info)", icon: <Info20Regular /> },
+                { level: "debug" as LogRecordingLevel, label: "调试 (Debug)", icon: <Bug20Regular /> },
+              ]).map(({ level, label, icon }) => (
+                <div key={level} className={styles.settingsRow}>
+                  <span className={styles.settingsTitle}>
+                    {icon}
+                    {label}
+                  </span>
+                  <Switch
+                    checked={recordingLevels.includes(level)}
+                    onChange={(_, data) => handleToggleLogLevel(level, data.checked === true)}
+                  />
+                </div>
+              ))}
+
+              {logSettingsStatus && (
+                <div className={styles.settingsHint}>
+                  <Checkmark20Regular style={{ color: "var(--colorPaletteGreenForeground1)", flexShrink: 0 }} />
+                  <Text size={200}>{logSettingsStatus}</Text>
+                </div>
+              )}
+            </DialogContent>
+            <DialogActions style={{ marginTop: "16px" }}>
+              <Button
+                appearance="primary"
+                style={{ borderRadius: "var(--admt-radius-pill)", padding: "0 16px", height: "32px" }}
+                onClick={() => setSettingsOpen(false)}
+              >
+                {t("common.close", "关闭")}
+              </Button>
+            </DialogActions>
+          </DialogBody>
+        </DialogSurface>
+      </Dialog>
     </div>
   );
 };

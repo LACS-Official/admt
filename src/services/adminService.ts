@@ -50,11 +50,17 @@ class AdminService {
     registry_path: string;
   }> {
     try {
-      const config = await invoke<any>('get_autostart_config');
+      const state = await invoke<{
+        enabled: boolean;
+        method: string;
+        path?: string | null;
+      }>('get_autostart_state');
       return {
-        enabled: config.enabled,
-        path: config.path,
-        registry_path: config.registry_path || ''
+        enabled: state.enabled,
+        path: state.path ?? '',
+        registry_path: state.method === 'registry'
+          ? 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'
+          : ''
       };
     } catch (error) {
       logService.error('获取自启动配置失败:', 'adminService', error);
@@ -68,17 +74,11 @@ class AdminService {
 
   /**
    * 设置自启动状态
-   * 走 Tauri 官方 autostart 插件；旧实现调用的 set_autostart_enabled 后端并不存在。
-   * 动态 import 是为了避免与 autoStartService 形成循环依赖。
+   * 统一走后端 apply_autostart（Windows 可指定方式，其余平台走系统默认方式）。
    */
-  async setAutostartEnabled(enabled: boolean): Promise<boolean> {
+  async setAutostartEnabled(enabled: boolean, method?: string): Promise<boolean> {
     try {
-      const { enable, disable } = await import('@tauri-apps/plugin-autostart');
-      if (enabled) {
-        await enable();
-      } else {
-        await disable();
-      }
+      await invoke('apply_autostart', { enabled, method: method ?? null });
       return true;
     } catch (error) {
       logService.error('设置自启动失败:', 'adminService', error);

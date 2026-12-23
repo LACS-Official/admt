@@ -1,19 +1,15 @@
 import React from "react";
-import { makeStyles, Divider, Text } from "@fluentui/react-components";
+import { makeStyles } from "@fluentui/react-components";
 import { useTranslation } from "react-i18next";
 import PrivacyManagementPanel from "./PrivacyManagementPanel";
 import DataBackupPanel from "./DataBackupPanel";
 
 const useStyles = makeStyles({
   container: {
-    padding: "4px 8px 20px 8px",
-    height: "100%",
-    overflowY: "auto",
+    padding: "0",
     display: "flex",
     flexDirection: "column",
-    gap: "16px",
-    maxWidth: "1000px",
-    margin: "0 auto",
+    gap: "26px",
     width: "100%",
     boxSizing: "border-box",
     backgroundColor: "transparent",
@@ -21,22 +17,24 @@ const useStyles = makeStyles({
   section: {
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
+    gap: "8px",
     width: "100%",
+    minWidth: 0,
     boxSizing: "border-box",
   },
-  sectionHeader: {
+  sectionHead: {
     display: "flex",
-    alignItems: "center",
-    gap: "12px",
+    flexDirection: "column",
+    gap: "2px",
+    padding: "0 4px",
   },
   sectionTitle: {
+    margin: 0,
+    fontSize: "12.5px",
     fontWeight: 600,
-    fontSize: "14px",
-    letterSpacing: "-0.01em",
-    color: "var(--colorNeutralForeground1)",
-    whiteSpace: "nowrap",
-    flexShrink: 0,
+    lineHeight: "1.45",
+    letterSpacing: "0.01em",
+    color: "var(--colorNeutralForeground2)",
   },
 });
 
@@ -48,21 +46,15 @@ const DataSecurityPanel: React.FC = () => {
   return (
     <div className={styles.container}>
       <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <Text className={styles.sectionTitle}>
-            {t("settings.data_security.privacy_section")}
-          </Text>
-          <Divider style={{ flex: 1 }} />
+        <div className={styles.sectionHead}>
+          <h2 className={styles.sectionTitle}>{t("settings.data_security.privacy_section")}</h2>
         </div>
         <PrivacyManagementPanel />
       </section>
 
       <section className={styles.section}>
-        <div className={styles.sectionHeader}>
-          <Text className={styles.sectionTitle}>
-            {t("settings.data_security.backup_section")}
-          </Text>
-          <Divider style={{ flex: 1 }} />
+        <div className={styles.sectionHead}>
+          <h2 className={styles.sectionTitle}>{t("settings.data_security.backup_section")}</h2>
         </div>
         <DataBackupPanel />
       </section>

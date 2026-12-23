@@ -140,15 +140,10 @@ pub async fn execute_adb_command(
     let mut cmd_args = vec!["-s", &serial];
     cmd_args.push(&command);
 
-    let string_args: Vec<String> = args
-        .iter()
-        .map(|s| s.as_str())
-        .collect::<Vec<&str>>()
-        .join(" ")
-        .split_whitespace()
-        .map(|s| s.to_string())
-        .collect();
-    let str_args: Vec<&str> = string_args.iter().map(|s| s.as_str()).collect();
+    // 每个 args 元素都是一个完整参数，直接按 &str 透传。
+    // 不能先 join(" ") 再 split_whitespace()：那会把含空格的路径（如
+    // "C:\Users\Test User\app.apk"）拆成两个参数，导致安装/推送等操作失败。
+    let str_args: Vec<&str> = args.iter().map(String::as_str).collect();
     cmd_args.extend(str_args);
 
     utils_execute_adb_command(&cmd_args, timeout).await
@@ -163,15 +158,8 @@ pub async fn execute_adb_command_direct(
 ) -> Result<CommandResult> {
     let mut cmd_args = vec![command.as_str()];
 
-    let string_args: Vec<String> = args
-        .iter()
-        .map(|s| s.as_str())
-        .collect::<Vec<&str>>()
-        .join(" ")
-        .split_whitespace()
-        .map(|s| s.to_string())
-        .collect();
-    let str_args: Vec<&str> = string_args.iter().map(|s| s.as_str()).collect();
+    // 同上：参数边界必须保留，不能 join/split，否则含空格路径会被拆开。
+    let str_args: Vec<&str> = args.iter().map(String::as_str).collect();
     cmd_args.extend(str_args);
 
     utils_execute_adb_command(&cmd_args, timeout).await

@@ -25,6 +25,7 @@ import { StartupFlow } from "./components/StartupFlow/StartupFlow";
 import { useAppStyles } from "./styles/appStyles";
 import { useAppStartup } from "./hooks/useAppStartup";
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { startAutoBackupScheduler } from "./services/settingsBackupService";
 import { useThemeStore } from "./stores/themeStore";
 
@@ -49,7 +50,16 @@ function App() {
     handleStartupFlowComplete
   } = useAppStartup();
   
-  const { isDarkMode } = useThemeStore();
+  const { eyeCare, lowSaturation } = useThemeStore();
+  const overlays = typeof document !== "undefined"
+    ? createPortal(
+        <>
+          {eyeCare && <div className="admt-eyecare-overlay" aria-hidden="true" />}
+          {lowSaturation && <div className="admt-saturation-overlay" aria-hidden="true" />}
+        </>,
+        document.body,
+      )
+    : null;
 
   // WebDAV 自动备份：等启动流程跑完再挂上，避免和版本检查抢网络
   useEffect(() => {
@@ -90,7 +100,7 @@ function App() {
   // 显示主应用界面
   return (
     <div 
-      className={styles.app}
+      className={`${styles.app} admt-app-shell`}
     >
       <TitleBar />
       <MainContent />
@@ -98,6 +108,7 @@ function App() {
       <SecurityVerificationDialog />
       <ConfirmDialogHost />
       <CloseConfirmDialog />
+      {overlays}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   makeStyles,
   Text,
@@ -15,7 +15,6 @@ import {
   History20Regular,
 } from "@fluentui/react-icons";
 import { useTranslation } from "react-i18next";
-import { listen } from "@tauri-apps/api/event";
 import {
   getClipboardHistory,
   getClipboardText,
@@ -23,10 +22,14 @@ import {
   companionErrorMessage,
   type ClipHistoryEntry,
 } from "../../services/companionService";
+import {
+  isClipboardAutoSyncEnabled,
+  setClipboardAutoSyncEnabled,
+  setLastPhoneText,
+  setLastPushedText,
+} from "../../services/companionClipboardSync";
 import { useAppStore } from "../../stores/appStore";
 import { logService } from "../../services/logService";
-
-const AUTO_KEY = "admt_companion_clipboard_auto";
 
 const useStyles = makeStyles({
   container: {
@@ -101,34 +104,17 @@ export const ClipboardSyncTab: React.FC<Props> = ({ ready }) => {
   const [loading, setLoading] = useState(false);
   const [pushing, setPushing] = useState(false);
   const [history, setHistory] = useState<ClipHistoryEntry[]>([]);
-  const [autoSync, setAutoSync] = useState(() => {
-    try {
-      return localStorage.getItem(AUTO_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-  // 防回环：lastPushed = 我们推给手机的最后文本；lastPhoneText = 手机侧最新文本
-  const lastPushedRef = useRef("");
-  const lastPhoneTextRef = useRef("");
-  const autoSyncRef = useRef(autoSync);
-  const readyRef = useRef(ready);
-  autoSyncRef.current = autoSync;
-  readyRef.current = ready;
+  const [autoSync, setAutoSync] = useState(() => isClipboardAutoSyncEnabled());
 
   const toggleAuto = useCallback((v: boolean) => {
     setAutoSync(v);
-    try {
-      localStorage.setItem(AUTO_KEY, v ? "1" : "0");
-    } catch {
-      /* 忽略存储失败 */
-    }
+    setClipboardAutoSyncEnabled(v);
   }, []);
 
   const pushSilent = useCallback(async (text: string): Promise<boolean> => {
     try {
       await setClipboardText(text);
-      lastPushedRef.current = text;
+      setLastPushedText(text);
       return true;
     } catch (error) {
       logService.debug("自动同步剪贴板失败", "ClipboardSyncTab", error);
@@ -146,17 +132,6 @@ export const ClipboardSyncTab: React.FC<Props> = ({ ready }) => {
       ]);
       setPhoneText(text);
       setHistory(hist);
-      if (text && text !== lastPhoneTextRef.current) {
-        lastPhoneTextRef.current = text;
-        // 自动模式：手机侧新文本回填电脑剪贴板（事件回环由 lastPhoneTextRef 拦截）
-        if (autoSyncRef.current && text !== lastPushedRef.current) {
-          try {
-            await navigator.clipboard.writeText(text);
-          } catch {
-            /* 无焦点/权限时忽略 */
-          }
-        }
-      }
     } catch (error) {
       const msg = companionErrorMessage(error);
       logService.debug("读取手机剪贴板失败", "ClipboardSyncTab", error);
@@ -180,27 +155,6 @@ export const ClipboardSyncTab: React.FC<Props> = ({ ready }) => {
     return () => window.clearInterval(timer);
   }, [ready, refresh]);
 
-  // 电脑剪贴板变更 → 自动推送手机（Rust 轮询事件）
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    let disposed = false;
-    listen<string>("companion://pc-clipboard-changed", (event) => {
-      const text = event.payload;
-      if (!autoSyncRef.current || !readyRef.current || !text.trim()) return;
-      if (text === lastPushedRef.current || text === lastPhoneTextRef.current) return;
-      void pushSilent(text);
-    }).then((fn) => {
-      if (disposed) fn();
-      else unlisten = fn;
-    }).catch(() => {
-      /* 事件不可用时自动同步降级为手动 */
-    });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, [pushSilent]);
-
   const restoreHistoryItem = useCallback(
     async (item: ClipHistoryEntry) => {
       try {
@@ -210,7 +164,7 @@ export const ClipboardSyncTab: React.FC<Props> = ({ ready }) => {
       }
       const ok = await pushSilent(item.text);
       if (ok) {
-        lastPhoneTextRef.current = item.text;
+        setLastPhoneText(item.text);
         setPhoneText(item.text);
         setStatusBarMessage({ type: "success", message: t("companion.msg_clipboard_sent") });
       } else {
@@ -225,7 +179,7 @@ export const ClipboardSyncTab: React.FC<Props> = ({ ready }) => {
     setPushing(true);
     const ok = await pushSilent(sendText);
     if (ok) {
-      lastPhoneTextRef.current = sendText;
+      setLastPhoneText(sendText);
       setStatusBarMessage({ type: "success", message: t("companion.msg_clipboard_sent") });
       setSendText("");
       refresh();
@@ -239,6 +193,7 @@ export const ClipboardSyncTab: React.FC<Props> = ({ ready }) => {
   const copyToPc = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(phoneText);
+      setLastPhoneText(phoneText);
       setStatusBarMessage({ type: "success", message: t("companion.msg_clipboard_copied") });
     } catch (error) {
       logService.warn("复制到系统剪贴板失败", "ClipboardSyncTab", error);

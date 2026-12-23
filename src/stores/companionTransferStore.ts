@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { invoke } from "@tauri-apps/api/core";
 import { appendTransferHistory, prepareCompanionUpload, uploadFileWithProgress } from "../services/companionService";
 import { logService } from "../services/logService";
 
@@ -83,12 +84,14 @@ export const useCompanionTransfer = create<TransferState>()((set, get) => {
       (async () => {
         let lastTotal = 0;
         let displayName = next.name;
+        let uploadPath: string | null = null;
         try {
           // 目录 → 压缩为 zip；文件 → 原样。prepare 幂等，统一先过一遍。
           update(id, { status: "zipping" });
-          const [uploadPath, name] = await prepareCompanionUpload(source);
+          const [preparedPath, name] = await prepareCompanionUpload(source);
+          uploadPath = preparedPath;
           displayName = name;
-          update(id, { uploadPath, name, status: "uploading", sent: 0, total: 0 });
+          update(id, { uploadPath: preparedPath, name, status: "uploading", sent: 0, total: 0 });
           await uploadFileWithProgress(uploadPath, (sent, total) => {
             lastTotal = total;
             update(id, { sent, total });
@@ -111,6 +114,14 @@ export const useCompanionTransfer = create<TransferState>()((set, get) => {
             status: `failed:${reason}`,
           });
         } finally {
+          // 目录压缩出的临时 zip 上传结束即清理，避免临时目录堆积
+          if (uploadPath && uploadPath !== source) {
+            try {
+              await invoke("cleanup_companion_upload", { path: uploadPath });
+            } catch {
+              /* 清理失败不影响后续传输 */
+            }
+          }
           set({ running: false });
           get().pump();
         }

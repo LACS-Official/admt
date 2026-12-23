@@ -12,10 +12,39 @@ import { useTranslation } from "react-i18next";
 import {
   listNotifications,
   companionErrorMessage,
+  getCompanionHost,
   type CompanionNotification,
 } from "../../services/companionService";
 import { useAppStore } from "../../stores/appStore";
 import { logService } from "../../services/logService";
+
+/** 本地「清空」记录：手机端没有清空接口，已清空的通知按 id 记在本地，轮询不再显示回来 */
+const DISMISSED_PREFIX = "admt_companion_dismissed_notify_";
+const DISMISSED_MAX = 200;
+
+function dismissedKey(): string {
+  return `${DISMISSED_PREFIX}${getCompanionHost() || "default"}`;
+}
+
+function loadDismissedIds(): Set<number> {
+  try {
+    const raw = localStorage.getItem(dismissedKey());
+    const arr = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(arr)) return new Set();
+    return new Set(arr.filter((id): id is number => typeof id === "number" && Number.isFinite(id)));
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDismissedIds(ids: Set<number>): void {
+  try {
+    const arr = Array.from(ids).slice(-DISMISSED_MAX);
+    localStorage.setItem(dismissedKey(), JSON.stringify(arr));
+  } catch {
+    /* 忽略存储失败 */
+  }
+}
 
 const useStyles = makeStyles({
   container: {
@@ -100,27 +129,37 @@ export const NotificationBridgeTab: React.FC<Props> = ({ ready }) => {
   const [auto, setAuto] = useState(true);
   const seenIds = useRef<Set<number>>(new Set());
   const autoRef = useRef(true);
+  const seededRef = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!ready) return;
     setLoading(true);
     try {
       const list = await listNotifications();
-      setItems(list);
-      // 新通知提示
-      if (autoRef.current && list.length > 0) {
-        const fresh = list.filter((n) => !seenIds.current.has(n.id));
-        if (fresh.length > 0 && seenIds.current.size > 0) {
-          setStatusBarMessage({
-            type: "info",
-            message: t("companion.msg_notify_new", { count: fresh.length }),
-          });
-        }
-        fresh.forEach((n) => seenIds.current.add(n.id));
-        if (seenIds.current.size === 0) {
-          list.forEach((n) => seenIds.current.add(n.id));
-        }
+      const currentIds = new Set(list.map((n) => n.id));
+      // 已清空 id 只保留手机端仍在列表里的，避免本地记录越积越多
+      const dismissed = loadDismissedIds();
+      for (const id of Array.from(dismissed)) {
+        if (!currentIds.has(id)) dismissed.delete(id);
       }
+      saveDismissedIds(dismissed);
+
+      const visible = list.filter((n) => !dismissed.has(n.id));
+      const fresh = visible.filter((n) => !seenIds.current.has(n.id));
+      if (!seededRef.current) {
+        // 首次拉取仅建立基线，不把历史通知全部当成新通知提示
+        seededRef.current = true;
+      } else if (autoRef.current && fresh.length > 0) {
+        setStatusBarMessage({
+          type: "info",
+          message: t("companion.msg_notify_new", { count: fresh.length }),
+        });
+      }
+      visible.forEach((n) => seenIds.current.add(n.id));
+      for (const id of Array.from(seenIds.current)) {
+        if (!currentIds.has(id)) seenIds.current.delete(id);
+      }
+      setItems(visible);
     } catch (error) {
       logService.debug("拉取手机通知失败", "NotificationBridgeTab", error);
       const msg = companionErrorMessage(error);
@@ -178,8 +217,10 @@ export const NotificationBridgeTab: React.FC<Props> = ({ ready }) => {
             icon={<Delete20Regular />}
             disabled={items.length === 0}
             onClick={() => {
+              const dismissed = loadDismissedIds();
+              items.forEach((n) => dismissed.add(n.id));
+              saveDismissedIds(dismissed);
               setItems([]);
-              seenIds.current = new Set();
             }}
           >
             {t("companion.notify_clear")}

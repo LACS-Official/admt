@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import {makeStyles, Card, Button, Text, Tab, TabList, Spinner, mergeClasses, tokens, Badge} from '@fluentui/react-components';
+import {makeStyles, Card, Button, Text, Tab, TabList, Spinner, Switch, mergeClasses, tokens, Badge} from '@fluentui/react-components';
 import {
   Pulse24Regular,
   Play24Filled,
@@ -33,7 +33,6 @@ import { logService } from '../../services/logService';
 const useStyles = makeStyles({
   card: {
     padding: "20px 24px",
-    height: "100%",
     display: "flex",
     flexDirection: "column",
     gap: "16px",
@@ -111,7 +110,11 @@ const useStyles = makeStyles({
   actionBtns: {
     display: "flex",
     alignItems: "center",
-    gap: "4px",
+    gap: "2px",
+    padding: "2px",
+    borderRadius: "var(--admt-radius-pill)",
+    backgroundColor: "var(--colorNeutralBackground3)",
+    border: "1px solid var(--colorNeutralStroke2)",
   },
   tabsContainer: {
     display: "flex",
@@ -175,13 +178,12 @@ const useStyles = makeStyles({
     border: 0,
   },
   chartContainer: {
-    height: "380px",
-    minHeight: "340px",
+    height: "clamp(280px, 48vh, 380px)",
+    minHeight: "260px",
     position: "relative",
     backgroundColor: "var(--colorNeutralBackground2)",
     borderRadius: "var(--admt-radius-panel)",
     padding: "16px",
-    border: "1px solid var(--colorNeutralStroke2)",
     overflow: "hidden",
   },
   legendItem: {
@@ -197,6 +199,24 @@ const useStyles = makeStyles({
     transition: "background 0.2s",
     "&:hover": {
       backgroundColor: "var(--colorNeutralBackground3)",
+    },
+  },
+  legendToggle: {
+    display: "inline-flex",
+    alignItems: "center",
+    height: "26px",
+    padding: "0 10px",
+    border: "1px solid var(--colorNeutralStroke2)",
+    borderRadius: "var(--admt-radius-pill)",
+    backgroundColor: "var(--colorNeutralBackground2)",
+    color: "var(--colorNeutralForeground2)",
+    fontSize: "11px",
+    fontWeight: 500,
+    cursor: "pointer",
+    transition: "all 0.15s ease",
+    ":hover": {
+      backgroundColor: "var(--colorNeutralBackground3)",
+      color: "var(--colorNeutralForeground1)",
     },
   },
   customTooltip: {
@@ -278,6 +298,7 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
   const [memDisplayMode, setMemDisplayMode] = useState<'percent' | 'space'>('percent');
   const [topProcesses, setTopProcesses] = useState<any[]>([]);
   const [hiddenLines, setHiddenLines] = useState<string[]>([]);
+  const [legendExpanded, setLegendExpanded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
   const csvFileRef = useRef<string | null>(null);
@@ -297,32 +318,32 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
     );
   };
 
-  // 全显/全隐该页线段
-  const toggleCurrentTabLines = () => {
-    let currentKeys: string[] = [];
+  // 当前标签页参与绘制的数据键
+  const getCurrentTabKeys = () => {
     if (activeTab === 'cpu') {
-      if (cpuDisplayMode === 'utilization') {
-        currentKeys = ['totalCpuUsage', ...cpuCoreNames];
-      } else {
-        currentKeys = cpuCoreNames.map(name => `freq_${name}`);
-      }
-    } else if (activeTab === 'memory') {
-      currentKeys = memDisplayMode === 'percent' ? ['memUsedPercent', 'memFreePercent'] : ['memUsedGb', 'memFreeGb'];
-    } else if (activeTab === 'temperature') {
-      currentKeys = ['cpuTemp', 'battTemp'];
-    } else if (activeTab === 'power') {
-      currentKeys = ['battCap', 'battPower'];
-    } else if (activeTab === 'network') {
-      currentKeys = ['rxSpeed', 'txSpeed'];
-    } else if (activeTab === 'gpu') {
-      currentKeys = ['gpuLoad', 'gpuFreq'];
+      return cpuDisplayMode === 'utilization'
+        ? ['totalCpuUsage', ...cpuCoreNames]
+        : cpuCoreNames.map(name => `freq_${name}`);
     }
+    if (activeTab === 'memory') {
+      return memDisplayMode === 'percent' ? ['memUsedPercent', 'memFreePercent'] : ['memUsedGb', 'memFreeGb'];
+    }
+    if (activeTab === 'temperature') return ['cpuTemp', 'battTemp'];
+    if (activeTab === 'power') return ['battCap', 'battPower'];
+    if (activeTab === 'network') return ['rxSpeed', 'txSpeed'];
+    if (activeTab === 'gpu') return ['gpuLoad', 'gpuFreq'];
+    return [];
+  };
 
-    const allHidden = currentKeys.every(k => hiddenLines.includes(k));
-    if (allHidden) {
-      setHiddenLines(prev => prev.filter(k => !currentKeys.includes(k)));
+  const currentTabKeys = getCurrentTabKeys();
+  const allCurrentLinesVisible = currentTabKeys.length === 0 || currentTabKeys.every(k => !hiddenLines.includes(k));
+
+  // 全显/全隐该页线段（Switch 语义：开启=至少显示曲线，关闭=全部隐藏）
+  const setCurrentTabLinesVisible = (visible: boolean) => {
+    if (visible) {
+      setHiddenLines(prev => prev.filter(k => !currentTabKeys.includes(k)));
     } else {
-      setHiddenLines(prev => Array.from(new Set([...prev, ...currentKeys])));
+      setHiddenLines(prev => Array.from(new Set([...prev, ...currentTabKeys])));
     }
   };
 
@@ -339,6 +360,8 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
   // 监控循环
   useEffect(() => {
     let timer: any;
+    // cancelled 标记：effect 重跑或组件卸载后，在途请求返回时不得再安排下一次轮询
+    let cancelled = false;
     if (isMonitoring && selectedDevice && selectedDevice.mode === 'sys') {
       logService.debug(`[Monitor] Starting monitoring for device: ${selectedDevice.serial}`, 'DeviceMonitorCard');
 
@@ -391,7 +414,7 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
             res = await invoke('get_device_realtime_monitor_data', { serial: selectedDevice.serial });
           }
 
-          if (!isMonitoringRef.current) return;
+          if (!isMonitoringRef.current || cancelled) return;
 
           if (!res || !res.cpu) {
             throw new Error("Invalid data received from backend");
@@ -445,7 +468,7 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
         } finally {
           isFetching.current = false;
           lastFetchTime.current = Date.now();
-          if (isMonitoringRef.current) {
+          if (!cancelled && isMonitoringRef.current) {
             timer = setTimeout(fetchData, config.cpuMonitorInterval);
           }
         }
@@ -453,6 +476,7 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
       fetchData();
     }
     return () => {
+      cancelled = true;
       clearTimeout(timer);
       isFetching.current = false;
     };
@@ -606,7 +630,7 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
                 boxShadow: isMonitoring ? "0 0 6px rgba(16, 185, 129, 0.4)" : "none",
               }}
             />
-            <span>{isMonitoring ? "实时监控中" : "已暂停"}</span>
+            <span>{isMonitoring ? t('monitor.status_recording', '录制中') : t('monitor.status_paused', '已暂停')}</span>
           </div>
         </div>
 
@@ -638,30 +662,37 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
               appearance="subtle"
               icon={isMonitoring ? <Stop24Filled style={{ color: "var(--colorStatusDangerForeground1)" }} /> : <Play24Filled style={{ color: "var(--colorStatusSuccessForeground1)" }} />}
               onClick={() => setIsMonitoring(!isMonitoring)}
-              title={isMonitoring ? "暂停监控" : "开始监控"}
+              title={isMonitoring ? t('monitor.pause_monitor', '暂停监控') : t('monitor.resume_monitor', '继续监控')}
+              aria-label={isMonitoring ? t('monitor.pause_monitor', '暂停监控') : t('monitor.resume_monitor', '继续监控')}
             />
             <Button
               size="small"
               appearance="subtle"
+              shape="circular"
               icon={<ArrowDownload24Regular />}
               onClick={exportCsvManually}
               disabled={dataPoints.length === 0}
               title={t('monitor.export')}
+              aria-label={t('monitor.export')}
             />
             <Button
               size="small"
               appearance="subtle"
+              shape="circular"
               icon={<Image24Regular />}
               onClick={exportImage}
               disabled={dataPoints.length === 0}
               title={t('monitor.screenshot')}
+              aria-label={t('monitor.screenshot')}
             />
             <Button
               size="small"
               appearance="subtle"
+              shape="circular"
               icon={<Delete24Regular />}
               onClick={clearData}
               title={t('monitor.clear')}
+              aria-label={t('monitor.clear')}
             />
           </div>
         </div>
@@ -673,6 +704,7 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
           onTabSelect={(_, data) => {
             setActiveTab(data.value as any);
             setHiddenLines([]);
+            setLegendExpanded(false);
           }}
           className={styles.monitorTabList}
         >
@@ -721,9 +753,11 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
               </button>
             </div>
           )}
-          <Button size="small" appearance="subtle" onClick={toggleCurrentTabLines}>
-            {t('monitor.switching_all')}
-          </Button>
+          <Switch
+            checked={allCurrentLinesVisible}
+            onChange={(_, data) => setCurrentTabLinesVisible(data.checked)}
+            label={t('monitor.switching_all', '显示全部曲线')}
+          />
         </div>
       </div>
 
@@ -791,15 +825,19 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
                 height={40}
                 onClick={handleLegendClick}
                 content={(props) => {
-                  const { payload } = props;
+                  const payload = props.payload || [];
+                  const maxVisible = 5;
+                  const showAll = activeTab !== 'cpu' || legendExpanded || payload.length <= maxVisible;
+                  const visibleEntries = showAll ? payload : payload.slice(0, maxVisible);
                   return (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', marginBottom: '12px', gap: '8px' }}>
-                      {payload?.map((entry: any, index: number) => {
+                    <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', marginBottom: '12px', gap: '8px' }}>
+                      {visibleEntries.map((entry: any, index: number) => {
                         const isHidden = hiddenLines.includes(entry.dataKey);
                         return (
                           <div
                             key={`item-${index}`}
                             className={styles.legendItem}
+                            title={isHidden ? "点击显示该曲线" : "点击隐藏该曲线"}
                             onClick={() => handleLegendClick(entry)}
                             style={{
                               opacity: isHidden ? 0.4 : 1,
@@ -815,6 +853,20 @@ const DeviceMonitorCard: React.FC<DeviceMonitorCardProps> = ({ device: propDevic
                           </div>
                         );
                       })}
+                      {activeTab === 'cpu' && payload.length > maxVisible && (
+                        <button
+                          type="button"
+                          className={styles.legendToggle}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setLegendExpanded(prev => !prev);
+                          }}
+                        >
+                          {legendExpanded
+                            ? t('monitor.legend_collapse', '收起图例')
+                            : t('monitor.legend_expand', { count: payload.length })}
+                        </button>
+                      )}
                     </div>
                   );
                 }}

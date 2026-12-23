@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import {makeStyles, Card, Text, Spinner, Dialog, DialogSurface, DialogTitle, DialogContent, DialogBody, DialogActions, Button} from "@fluentui/react-components";
+import {makeStyles, Badge, Text, Spinner, Dialog, DialogSurface, DialogTitle, DialogContent, DialogBody, DialogActions, Button} from "@fluentui/react-components";
 import {Wrench24Regular, Warning24Regular, ArrowClockwise24Regular, Dismiss24Regular, Desktop24Regular, PlugDisconnected24Regular, AppsListDetail24Regular} from "@fluentui/react-icons";
 
 import { useTranslation } from "react-i18next";
@@ -8,17 +8,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { useBatchExecutor } from "../Common/BatchExecutorDialog";
 
 const useStyles = makeStyles({
-  card: {
-    padding: "20px 24px",
-    height: "100%",
-    boxSizing: "border-box",
+  section: {
     display: "flex",
     flexDirection: "column",
-    gap: "16px",
-    border: "1px solid var(--colorNeutralStroke2)",
-    borderRadius: "var(--admt-radius-card)",
-    backgroundColor: "var(--colorNeutralBackground1)",
-    boxShadow: "0 2px 12px rgba(0, 0, 0, 0.03)",
+    gap: "12px",
+    minWidth: 0,
   },
   cardHeader: {
     display: "flex",
@@ -34,9 +28,8 @@ const useStyles = makeStyles({
   },
   cardContent: {
     display: "grid",
-    gridTemplateColumns: "repeat(2, 1fr)",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     gap: "12px",
-    flex: 1,
   },
   functionItem: {
     display: "flex",
@@ -80,9 +73,14 @@ const useStyles = makeStyles({
     color: "var(--colorNeutralForeground3)",
     lineHeight: "1.4",
     marginTop: "2px",
-    whiteSpace: "nowrap",
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
     overflow: "hidden",
-    textOverflow: "ellipsis",
+  },
+  itemBadge: {
+    fontSize: "10px",
+    flexShrink: 0,
   },
   disabledItem: {
     opacity: 0.5,
@@ -126,6 +124,7 @@ interface MiscFunction {
   iconBg: string;
   iconColor: string;
   badge?: string;
+  tone?: "normal" | "warn" | "danger";
 }
 
 interface MiscellaneousCardProps {
@@ -332,16 +331,19 @@ const MiscellaneousCard: React.FC<MiscellaneousCardProps> = ({ className }) => {
       iconBg: "var(--colorBrandBackground2)",
       iconColor: "var(--colorBrandForeground1)",
       badge: "常用",
+      tone: "normal",
     },
     {
       id: "finish-adb",
       title: t('misc.finish_adb'),
       description: "终止全部 ADB 进程",
-      isRisky: false,
+      isRisky: true,
       action: handleFinishAdb,
       icon: <Dismiss24Regular />,
-      iconBg: "var(--colorBrandBackground2)",
-      iconColor: "var(--colorBrandForeground1)",
+      iconBg: "var(--colorStatusDangerBackground1)",
+      iconColor: "var(--colorStatusDangerForeground1)",
+      badge: "中断",
+      tone: "danger",
     },
     {
       id: "install-driver",
@@ -350,9 +352,10 @@ const MiscellaneousCard: React.FC<MiscellaneousCardProps> = ({ className }) => {
       isRisky: true,
       action: handleInstallDriver,
       icon: <Wrench24Regular />,
-      iconBg: "var(--colorBrandBackground2)",
-      iconColor: "var(--colorBrandForeground1)",
+      iconBg: "var(--colorStatusWarningBackground1)",
+      iconColor: "var(--colorStatusWarningForeground1)",
       badge: "驱动",
+      tone: "warn",
     },
     {
       id: "fix-usb3",
@@ -361,9 +364,10 @@ const MiscellaneousCard: React.FC<MiscellaneousCardProps> = ({ className }) => {
       isRisky: true,
       action: handleFixUsb3,
       icon: <PlugDisconnected24Regular />,
-      iconBg: "var(--colorBrandBackground2)",
-      iconColor: "var(--colorBrandForeground1)",
+      iconBg: "var(--colorStatusWarningBackground1)",
+      iconColor: "var(--colorStatusWarningForeground1)",
       badge: "修复",
+      tone: "warn",
     },
     {
       id: "open-device-manager",
@@ -375,6 +379,7 @@ const MiscellaneousCard: React.FC<MiscellaneousCardProps> = ({ className }) => {
       iconBg: "var(--colorBrandBackground2)",
       iconColor: "var(--colorBrandForeground1)",
       badge: "系统",
+      tone: "normal",
     },
     {
       id: "open-task-manager",
@@ -383,9 +388,10 @@ const MiscellaneousCard: React.FC<MiscellaneousCardProps> = ({ className }) => {
       isRisky: true,
       action: handleOpenTaskManager,
       icon: <AppsListDetail24Regular />,
-      iconBg: "var(--colorBrandBackground2)",
-      iconColor: "var(--colorBrandForeground1)",
+      iconBg: "var(--colorStatusWarningBackground1)",
+      iconColor: "var(--colorStatusWarningForeground1)",
       badge: "系统",
+      tone: "warn",
     },
   ];
 
@@ -404,7 +410,7 @@ const MiscellaneousCard: React.FC<MiscellaneousCardProps> = ({ className }) => {
 
   return (
     <>
-      <Card className={`${styles.card} ${className || ''}`}>
+      <div className={`${styles.section} ${className || ''}`}>
         <div className={styles.cardHeader}>
           <div className={styles.titleSection}>
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -417,13 +423,15 @@ const MiscellaneousCard: React.FC<MiscellaneousCardProps> = ({ className }) => {
         <div className={styles.cardContent}>
           {miscFunctions.map((func) => {
             const isExecuting = executingFunction === func.id;
+            const badgeColor = func.tone === "danger" ? "danger" : func.tone === "warn" ? "warning" : "informative";
             return (
               <div
                 key={func.id}
                 className={getItemClassName(func)}
+                title={func.description}
                 onClick={() => handleFunctionClick(func)}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", width: "100%", marginBottom: "8px" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", width: "100%", marginBottom: "8px", gap: "6px" }}>
                   <div
                     className={styles.iconBox}
                     style={{
@@ -433,6 +441,16 @@ const MiscellaneousCard: React.FC<MiscellaneousCardProps> = ({ className }) => {
                   >
                     {func.icon}
                   </div>
+                  {func.badge && (
+                    <Badge
+                      className={styles.itemBadge}
+                      appearance="tint"
+                      color={badgeColor}
+                      size="small"
+                    >
+                      {func.badge}
+                    </Badge>
+                  )}
                 </div>
 
                 <div>
@@ -451,7 +469,7 @@ const MiscellaneousCard: React.FC<MiscellaneousCardProps> = ({ className }) => {
             );
           })}
         </div>
-      </Card>
+      </div>
 
       {/* USB修复对话框 */}
       <Dialog
